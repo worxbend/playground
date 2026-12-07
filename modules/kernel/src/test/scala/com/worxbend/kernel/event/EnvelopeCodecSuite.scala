@@ -23,6 +23,8 @@ package com.worxbend.kernel.event
 
 import io.circe.Json
 import io.circe.parser
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import org.scalacheck.Prop.forAll
 
 /** The CloudEvents JSON Format 1.0 codec.
@@ -136,6 +138,29 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
 
   test("an attribute of the wrong JSON type is rejected"):
     assert(Envelope.parse("""{"specversion":"1.0","id":7,"source":"/s","type":"t"}""").isLeft)
+
+  test("a timestamp extension keeps a zero seconds field"):
+    val when = OffsetDateTime.parse("2018-04-05T17:31:00Z")
+    val time = AttrValue.Time(when)
+    assertEquals(time.toJson, Json.fromString("2018-04-05T17:31:00Z"))
+    assertEquals(time.canonical, AttrValue.Text("2018-04-05T17:31:00Z"))
+
+  test("toJson does not emit an expanded year or an offset with seconds"):
+    val base = Envelope(
+      id = Generators.force(EventId("t-1")),
+      source = Generators.force(Source("/sensors/clock")),
+      eventType = Generators.force(EventType("com.example.tick")),
+      time = None,
+      subject = None,
+      dataContentType = None,
+      schema = None,
+      extensions = Map.empty,
+      payload = Payload.Empty
+    )
+    val expanded = OffsetDateTime.parse("+10000-01-01T00:00:00Z")
+    val offsetSeconds = OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(3601))
+    intercept[IllegalArgumentException](base.copy(time = Some(expanded)).toJson)
+    intercept[IllegalArgumentException](base.copy(time = Some(offsetSeconds)).toJson)
 
   test("an explicit null optional attribute is read as absent"):
     val text = """{"specversion":"1.0","id":"x","source":"/s","type":"t","subject":null}"""

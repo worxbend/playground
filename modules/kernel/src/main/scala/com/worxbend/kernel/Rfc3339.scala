@@ -39,11 +39,12 @@ import scala.util.Try
   */
 object Rfc3339:
 
-  /** The years this codec accepts, and the only ones it can honestly render.
+  /** The years this codec accepts, and the only ones [[render]] will spell.
     *
-    * RFC 3339's `date-fullyear` is `4DIGIT`, so a year outside 0000–9999 is not an RFC 3339 timestamp at all: the
-    * formatter below would spell it with ISO 8601's expanded form (`+10000-01-01T00:00:00Z`), which is exactly the
-    * "renders something no conformant parser accepts" failure this object exists to prevent.
+    * RFC 3339's `date-fullyear` is `4DIGIT`, so a year outside 0000–9999 is not an RFC 3339 timestamp at all. The
+    * formatter below would spell it with ISO 8601's expanded form (`+10000-01-01T00:00:00Z`), and `appendOffsetId`
+    * would spell a non-zero offset second as `+hh:mm:ss`. [[parse]] rejects both, so [[render]] refuses them instead of
+    * emitting a string this codec cannot read back.
     *
     * The same number is the storage bound, from two directions. `events.cloud_event` is partitioned into
     * `cloud_event_YYYY_MM` leaves whose name pattern is four digits wide — `MonthPartition` refuses to build a name
@@ -75,7 +76,10 @@ object Rfc3339:
       .appendOffsetId()
       .toFormatter()
 
-  def render(value: OffsetDateTime): String = formatter.format(value)
+  def render(value: OffsetDateTime): String =
+    require(inRange(value), s"year ${value.getYear} is outside $MinYear-$MaxYear that RFC 3339 can spell")
+    require(value.getOffset.getTotalSeconds % 60 == 0, "an RFC 3339 offset is ±HH:MM and has no seconds field")
+    formatter.format(value)
 
   /** Parsing stays lenient about **shape** — the built-in ISO parser — because rejecting an inbound event over a
     * missing `:00` would lose data to punish someone else's serialiser. Strictness about shape belongs on the way out,

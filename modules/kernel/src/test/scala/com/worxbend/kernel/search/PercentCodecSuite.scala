@@ -26,9 +26,9 @@ import org.scalacheck.Prop.forAll
 
 /** The permalink's escaping rule.
   *
-  * This codec exists as a public type because it was duplicated once and the two copies disagreed. The properties
-  * below are the contract the second copy failed: a round trip is the identity for *any* string, and the two readings
-  * of a broken escape agree on everything the strict one accepts.
+  * This codec exists as a public type because it was duplicated once and the two copies disagreed. The properties below
+  * are the contract the second copy failed: a round trip is the identity for *any* string, and the two readings of a
+  * broken escape agree on everything the strict one accepts.
   */
 final class PercentCodecSuite extends munit.ScalaCheckSuite:
 

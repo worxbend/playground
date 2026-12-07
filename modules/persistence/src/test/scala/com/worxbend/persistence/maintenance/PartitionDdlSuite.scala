@@ -21,7 +21,16 @@
 
 package com.worxbend.persistence.maintenance
 
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
+import java.sql.Connection
+import java.sql.ResultSet
+import java.sql.SQLException
+import java.sql.Statement
+import java.time.Instant
 import java.time.YearMonth
+import javax.sql.DataSource
 import scala.concurrent.duration.DurationInt
 
 /** The generated DDL, asserted as text.
@@ -133,3 +142,85 @@ final class PartitionDdlSuite extends munit.FunSuite:
   test("a year outside four digits is refused rather than rendered into DDL"):
     intercept[IllegalArgumentException](MonthPartition(YearMonth.of(12345, 6)).name)
     intercept[IllegalArgumentException](MonthPartition(YearMonth.of(-1, 6)).name)
+
+  test("a month that already exists still gets its storage options"):
+    val now = Instant.parse("2026-09-15T00:00:00Z")
+    val recording = StatementLog(attached = Vector(september.name))
+    val report = maintenance.runOn(recording.connection, now)
+    assert(recording.sql.contains(PartitionDdl.applyStorageOptions(september)), recording.sql.mkString("\n"))
+    assertEquals(report.created, Vector.empty)
+
+  test("a duplicate create still applies storage options"):
+    val now = Instant.parse("2026-09-15T00:00:00Z")
+    val recording = StatementLog(attached = Vector.empty, duplicateCreate = true)
+    val _ = maintenance.runOn(recording.connection, now)
+    assert(recording.sql.contains(PartitionDdl.applyStorageOptions(september)), recording.sql.mkString("\n"))
+
+  private def maintenance: PartitionMaintenance =
+    val source = StatementLog.proxy(classOf[DataSource], "dataSource"): (method, _) =>
+      StatementLog.unexpected(method.getName)
+    PartitionMaintenance(source, PartitionPolicy(0, None, 1.second))
+
+/** Records the DDL a pass executes and answers the two catalog queries from a fixed list. */
+final private class StatementLog(attached: Vector[String], duplicateCreate: Boolean = false):
+
+  private var statements: Vector[String] = Vector.empty
+
+  def sql: Vector[String] = statements
+
+  def connection: Connection = StatementLog.proxy(classOf[Connection], "connection"): (method, _) =>
+    method.getName match
+      case "createStatement" => statement
+      case "close"           => null
+      case other             => StatementLog.unexpected(other)
+
+  private def statement: Statement = StatementLog.proxy(classOf[Statement], "statement"): (method, args) =>
+    method.getName match
+      case "executeQuery" =>
+        val query = args(0).asInstanceOf[String]
+        if query == PartitionDdl.attachedPartitions then rows(attached)
+        else if query == PartitionDdl.defaultRowsByMonth then rows(Vector.empty)
+        else StatementLog.unexpected(query)
+      case "execute" =>
+        val command = args(0).asInstanceOf[String]
+        statements = statements :+ command
+        if duplicateCreate && command.startsWith("CREATE TABLE") then
+          throw new SQLException("duplicate", PartitionMaintenance.DuplicateTable)
+        Boolean.box(false)
+      case "close" => null
+      case other   => StatementLog.unexpected(other)
+
+  private def rows(names: Vector[String]): ResultSet =
+    val pending = names.iterator
+    var current = ""
+    StatementLog.proxy(classOf[ResultSet], "results"): (method, _) =>
+      method.getName match
+        case "next" =>
+          if pending.hasNext then
+            current = pending.next()
+            Boolean.box(true)
+          else Boolean.box(false)
+        case "getString" => current
+        case "close"     => null
+        case other       => StatementLog.unexpected(other)
+
+private object StatementLog:
+
+  def unexpected(name: String): Nothing = throw new UnsupportedOperationException(name)
+
+  def proxy[A](cls: Class[A], label: String)(handler: (Method, Array[AnyRef]) => AnyRef): A =
+    cls.cast(
+      Proxy.newProxyInstance(
+        cls.getClassLoader,
+        Array[Class[?]](cls),
+        new InvocationHandler:
+          def invoke(receiver: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+            if method.getDeclaringClass == classOf[Object] then
+              method.getName match
+                case "toString" => label
+                case "hashCode" => Int.box(System.identityHashCode(receiver))
+                case "equals"   => Boolean.box(receiver eq args(0))
+                case _          => null
+            else handler(method, if args == null then Array.empty[AnyRef] else args)
+      )
+    )

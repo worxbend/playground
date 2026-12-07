@@ -126,3 +126,22 @@ final class RequestSuite extends munit.FunSuite:
     // would be bucketed on different boundaries and every join would miss.
     val offset = java.time.Duration.between(from, request.lastBucketStart).getSeconds
     assertEquals(offset % request.width.toSeconds, 0L)
+
+  test("a fractional second keeps the bucket that still starts before until"):
+    // `getSeconds` drops the `.250`. When that truncated length divides the width, `(span - 1) / step` is one short
+    // and the tail events have no bar.
+    val from = OffsetDateTime.parse("2026-07-01T00:00:00Z")
+    val until = from.plusHours(1).plusNanos(250_000_000)
+    val request = force(HistogramRequest.of(None, from, until))
+    val next = request.lastBucketStart.plusSeconds(request.width.toSeconds)
+    assert(request.lastBucketStart.isBefore(until), request.lastBucketStart.toString)
+    assert(!next.isBefore(until), s"$next still starts before $until")
+
+  test("a fractional second counts toward the histogram cap"):
+    val from = OffsetDateTime.parse("2026-07-01T00:00:00Z")
+    val until = from.plusSeconds(HistogramRequest.MaxBuckets.toLong).plusNanos(1)
+    val width = HistogramRequest.widthFor(from, until)
+    assert(
+      width.toSeconds > 1L,
+      s"$width still treats ${HistogramRequest.MaxBuckets}s + 1ns as ${HistogramRequest.MaxBuckets} buckets"
+    )

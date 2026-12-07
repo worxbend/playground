@@ -306,6 +306,10 @@ object DeadLetterReplay:
     */
   val PreviewBytes: Int = 512
 
+  /** Caps a listing string at [[PreviewBytes]] characters. Attribute text, detail and keys are attacker-controlled. */
+  private def listed(value: String): String =
+    if value.length <= PreviewBytes then value else value.take(PreviewBytes)
+
   /** The CloudEvents attributes a listing entry reports, in the order they are useful. */
   private val Attributes: Vector[String] = Vector("id", "type", "source", "subject", "time")
 
@@ -399,14 +403,14 @@ object DeadLetterReplay:
     */
   def identity(deadLetter: DeadLetter): Map[String, String] =
     val fromHeaders = Attributes.flatMap: name =>
-      deadLetter.headers.get(CloudEventHeaders.attribute(name)).filter(_.nonEmpty).map(name -> _)
+      deadLetter.headers.get(CloudEventHeaders.attribute(name)).filter(_.nonEmpty).map(name -> listed(_))
     if fromHeaders.nonEmpty then fromHeaders.toMap
     else
       deadLetter.payload
-        .flatMap(bytes => parser.parse(String(bytes.toArray, UTF_8)).toOption)
+        .flatMap(bytes => parser.parse(String(bytes.copyPrefix(PreviewBytes), UTF_8)).toOption)
         .flatMap(_.asObject)
         .map: obj =>
-          Attributes.flatMap(name => obj(name).flatMap(_.asString).filter(_.nonEmpty).map(name -> _)).toMap
+          Attributes.flatMap(name => obj(name).flatMap(_.asString).filter(_.nonEmpty).map(name -> listed(_))).toMap
         .getOrElse(Map.empty)
 
   /** The first [[PreviewBytes]] of the payload as text, plus its true length.
@@ -420,38 +424,37 @@ object DeadLetterReplay:
     deadLetter.payload match
       case None        => Json.obj("bytes" -> Json.fromInt(0), "truncated" -> Json.False, "text" -> Json.Null)
       case Some(value) =>
-        val bytes = value.toArray
-        val head = if bytes.length > PreviewBytes then bytes.take(PreviewBytes) else bytes
+        val head = value.copyPrefix(PreviewBytes)
         Json.obj(
-          "bytes" -> Json.fromInt(bytes.length),
-          "truncated" -> Json.fromBoolean(bytes.length > PreviewBytes),
+          "bytes" -> Json.fromInt(value.length),
+          "truncated" -> Json.fromBoolean(value.length > PreviewBytes),
           "text" -> Json.fromString(String(head, UTF_8))
         )
 
   /** One listing entry: why it died, where it came from, who it claims to be, and enough payload to tell. */
   def render(record: DlqRecord): Json =
     val base = Vector(
-      "ref" -> Json.fromString(record.ref),
+      "ref" -> Json.fromString(listed(record.ref)),
       "dlqPartition" -> Json.fromInt(record.partition),
       "dlqOffset" -> Json.fromLong(record.offset),
       "dlqTimestamp" -> record.timestamp.fold(Json.Null)(Json.fromLong)
     )
     record.entry match
       case Left(problem) =>
-        Json.fromFields(base ++ Vector("readable" -> Json.False, "problem" -> Json.fromString(problem)))
+        Json.fromFields(base ++ Vector("readable" -> Json.False, "problem" -> Json.fromString(listed(problem))))
       case Right(deadLetter) =>
         Json.fromFields(
           base ++ Vector(
             "readable" -> Json.True,
-            "reason" -> Json.fromString(deadLetter.reason),
-            "detail" -> Json.fromString(deadLetter.detail),
+            "reason" -> Json.fromString(listed(deadLetter.reason)),
+            "detail" -> Json.fromString(listed(deadLetter.detail)),
             "failedAt" -> Json.fromString(Rfc3339.render(deadLetter.failedAt)),
-            "consumer" -> Json.fromString(deadLetter.source),
+            "consumer" -> Json.fromString(listed(deadLetter.source)),
             "origin" -> Json.obj(
-              "topic" -> Json.fromString(deadLetter.origin.topic),
+              "topic" -> Json.fromString(listed(deadLetter.origin.topic)),
               "partition" -> Json.fromInt(deadLetter.origin.partition),
               "offset" -> Json.fromLong(deadLetter.origin.offset),
-              "key" -> deadLetter.origin.key.fold(Json.Null)(Json.fromString)
+              "key" -> deadLetter.origin.key.fold(Json.Null)(key => Json.fromString(listed(key)))
             ),
             "event" -> Json.fromFields(
               identity(deadLetter).toVector.sortBy((name, _) => name).map((k, v) => k -> Json.fromString(v))

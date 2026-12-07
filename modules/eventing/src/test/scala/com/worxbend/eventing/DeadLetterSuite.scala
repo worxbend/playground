@@ -22,7 +22,9 @@
 package com.worxbend.eventing
 
 import com.worxbend.kernel.event.Binary
+import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.Topics
+import io.circe.Json
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Optional
 import munit.ScalaCheckSuite
@@ -108,6 +110,29 @@ class DeadLetterSuite extends ScalaCheckSuite:
     assertEquals(decoded.map(_.id: String), Right("events.cloudevents.v1/1/2"))
     assertEquals(decoded.map(_.subject.map(s => s: String)), Right(Some(Topics.CloudEvents)))
     assert(String(record.value, UTF_8).contains("unknown-encoding"))
+
+  test("fromEnvelope keeps the JSON path on a missing or mistyped field"):
+    val deadLetter = DeadLetter(
+      origin = RecordOrigin(Topics.CloudEvents, 1, 2L, None, None),
+      reason = "unknown-encoding",
+      detail = "no CloudEvents headers",
+      failedAt = java.time.OffsetDateTime.of(2024, 5, 1, 8, 0, 0, 0, java.time.ZoneOffset.UTC),
+      headers = Map.empty,
+      payload = None,
+      source = DeadLetter.DefaultSource
+    )
+    val envelope = deadLetter.toEnvelope
+    val json = envelope.payload match
+      case Payload.Structured(value) => value
+      case other                     => fail(s"expected a JSON payload, got $other")
+    def decoded(updated: Json): Either[String, DeadLetter] =
+      DeadLetter.fromEnvelope(envelope.copy(payload = Payload.Structured(updated)))
+    val missingTime = decoded(json.mapObject(_.remove("failedAt")))
+    assert(missingTime.left.exists(_.contains(".failedAt")), missingTime)
+    val badTime = decoded(json.mapObject(_.add("failedAt", Json.fromInt(1))))
+    assert(badTime.left.exists(_.contains(".failedAt")), badTime)
+    val badPayload = decoded(json.mapObject(_.add("payload", Json.fromInt(1))))
+    assert(badPayload.left.exists(_.contains(".payload")), badPayload)
 
   test("an envelope that is not a dead letter is refused rather than half-decoded"):
     val envelope = WireGenerators.force(

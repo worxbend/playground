@@ -147,6 +147,12 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
     val defaultRows = defaultRowsByMonth(connection)
     val wanted = PartitionCalendar.window(now, policy.monthsAhead)
 
+    // A committed CREATE plus a thrown ALTER leaves the leaf without its reloptions, and the next pass used to see
+    // the table and never retry. ALTER SET of the same options is idempotent, so every wanted month that already
+    // exists is touched again, including one this pass did not create.
+    wanted.filter(attached.contains).foreach: month =>
+      execute(connection, PartitionDdl.applyStorageOptions(month))
+
     // Split before touching the database: a month whose rows are already in DEFAULT must not even be attempted, or
     // the attempt itself takes ACCESS EXCLUSIVE on the parent and blocks ingest while it scans its way to failing.
     val (occupied, creatable) =
@@ -206,6 +212,7 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
     catch
       case error: SQLException if error.getSQLState == PartitionMaintenance.DuplicateTable =>
         logger.debug(s"partition ${partition.name} already existed")
+        execute(connection, PartitionDdl.applyStorageOptions(partition))
         CreateOutcome.AlreadyPresent
       case error: SQLException if error.getSQLState == PartitionMaintenance.CheckViolation =>
         logger.warn(s"partition ${partition.name} is blocked by rows in ${MonthPartition.DefaultPartition}")

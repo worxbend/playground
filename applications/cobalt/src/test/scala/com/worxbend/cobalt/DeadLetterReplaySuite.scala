@@ -335,6 +335,26 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     assertEquals(json.get[String]("problem").toOption, Some("not a dead letter"))
     assertEquals(json.get[Long]("dlqOffset").toOption, Some(5L))
 
+  test("a listing caps attacker-controlled strings and parses only the payload prefix"):
+    val over = DeadLetterReplay.PreviewBytes + 8
+    val huge = "d" * over
+    val letters = letter("evt").copy(detail = huge, origin = letter("evt").origin.copy(key = Some(huge)))
+    val json = DeadLetterReplay.render(Fixtures.dlqRecord(letters)).hcursor
+    assertEquals(json.get[String]("detail").toOption.map(_.length), Some(DeadLetterReplay.PreviewBytes))
+    assertEquals(
+      json.downField("origin").get[String]("key").toOption.map(_.length),
+      Some(DeadLetterReplay.PreviewBytes)
+    )
+    val longId = "i" * over
+    val fromHeader = letter("short").copy(headers = Map(CloudEventHeaders.attribute("id") -> longId))
+    assertEquals(
+      DeadLetterReplay.identity(fromHeader).get("id").map(_.length),
+      Some(DeadLetterReplay.PreviewBytes)
+    )
+    val late = (" " * DeadLetterReplay.PreviewBytes) + """{"id":"late","source":"/x","type":"t"}"""
+    val structured = letter("ignored").copy(headers = Map.empty, payload = Some(Binary.copyOf(late.getBytes(UTF_8))))
+    assertEquals(DeadLetterReplay.identity(structured).get("id"), None)
+
   test("a listing entry carries the reason, the origin and the replay generation"):
     val letters = letter("evt-render", partition = 3, offset = 42L)
     val json = DeadLetterReplay.render(Fixtures.dlqRecord(letters, partition = 1, offset = 7L)).hcursor

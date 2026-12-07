@@ -105,10 +105,8 @@ final case class OverviewRequest private (
     * whose window is a round number of hours — and every window here is.
     */
   def lastBucketStart: OffsetDateTime =
-    val span = Duration.between(from, until).getSeconds
-    val stride = step.width.toSeconds
-    val steps = if span <= 0 then 0L else (span - 1) / stride
-    from.plusSeconds(steps * stride)
+    val steps = HistogramRequest.stepsBefore(Duration.between(from, until), step.width.toSeconds)
+    from.plusSeconds(steps * step.width.toSeconds)
 
   /** The interval literal both `generate_series` and `date_bin` are given, as a bind parameter and never as text. */
   def interval: String = s"${step.width.toSeconds} seconds"
@@ -134,7 +132,9 @@ object OverviewRequest:
     topN: Int = DefaultTopN
   ): Either[String, OverviewRequest] =
     val stride = step.width.toSeconds
-    val aligned = from.minusSeconds(Math.floorMod(from.toEpochSecond, stride))
+    // Zero the nanos first. `minusSeconds` keeps them, and a `.250` origin misses `date_trunc` buckets at `.000`.
+    val whole = from.withNano(0)
+    val aligned = whole.minusSeconds(Math.floorMod(whole.toEpochSecond, stride))
     if !aligned.isBefore(until) then Left(s"overview window is empty: '$aligned' is not before '$until'")
     else if topN < 1 then Left("overview breakdown size must be at least 1")
     else if topN > MaxTopN then Left(s"overview breakdown size must be at most $MaxTopN")

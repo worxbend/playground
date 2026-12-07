@@ -171,10 +171,15 @@ object ContentMode:
         Right(KafkaBinaryMessageReaderImpl(specVersion, headers, value.orNull).toEvent())
       catch
         case NonFatal(error) =>
-          Left(DecodeFailure.MalformedBinary(Option(error.getMessage).getOrElse(error.getClass.getName)))
+          Left(DecodeFailure.MalformedBinary(binaryDetail(error)))
     event
       .flatMap(CloudEventAdapter.toEnvelope(_).left.map(DecodeFailure.Unconvertible.apply))
-      .map(envelope => envelope.copy(payload = CloudEventAdapter.payloadOf(value, envelope.dataContentType)))
+      .flatMap: envelope =>
+        CloudEventAdapter
+          .decodePayload(value, envelope.dataContentType)
+          .left
+          .map(DecodeFailure.MalformedBinary.apply)
+          .map(payload => envelope.copy(payload = payload))
 
   /** Binary encode is written out here rather than delegated to `io.cloudevents.kafka.CloudEventSerializer`.
     *
@@ -215,3 +220,20 @@ object ContentMode:
   private def writeStructured(envelope: Envelope, headers: Headers): Either[String, Option[Array[Byte]]] =
     val _ = CloudEventHeaders.put(headers, CloudEventHeaders.ContentType, StructuredMediaType)
     Right(Some(envelope.render.getBytes(UTF_8)))
+
+  /** `getMessage` on the SDK wrapper is only the attribute name. A bad `ce_time` or `ce_source` leaves
+    * `DateTimeParseException` or `URISyntaxException` on the cause, and that is what the DLQ detail has to show.
+    */
+  private def binaryDetail(error: Throwable): String =
+    val own = Option(error.getMessage).getOrElse(error.getClass.getName)
+    val causes = causeLines(error.getCause, Set(error), 0)
+    if causes.isEmpty then own else s"$own; ${causes.mkString("; ")}"
+
+  private def causeLines(error: Throwable, seen: Set[Throwable], depth: Int): List[String] =
+    if error == null || depth >= MaxCauseDepth || seen.contains(error) then Nil
+    else
+      val line = s"${error.getClass.getName}: ${Option(error.getMessage).getOrElse("")}"
+      line :: causeLines(error.getCause, seen + error, depth + 1)
+
+  // A cause that points at itself must not hang decode.
+  private val MaxCauseDepth: Int = 32

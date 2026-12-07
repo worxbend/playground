@@ -126,3 +126,19 @@ final class OverviewSqlSuite extends FunSuite:
   test("an empty or inverted window is refused"):
     assert(OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 1), RollupStep.Hour).isLeft)
     assert(OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 20), RollupStep.Day).isLeft)
+
+  test("a fractional second aligns onto a zero-nano stride boundary"):
+    // `date_trunc('hour')` stores `.000`. Flooring the epoch second and then subtracting keeps the nano, so
+    // `14:23:45.250` used to become `14:00:00.250` and `bucket >= from` dropped that hour.
+    val from = OffsetDateTime.of(2026, 7, 26, 14, 23, 45, 250_000_000, ZoneOffset.UTC)
+    val request = OverviewRequest.of(from, from.plusHours(2), RollupStep.Hour).fold(problem => fail(problem), identity)
+    assertEquals(request.from, OffsetDateTime.of(2026, 7, 26, 14, 0, 0, 0, ZoneOffset.UTC))
+    assertEquals(request.from.getNano, 0)
+
+  test("a fractional second keeps the last overview bucket that starts before until"):
+    val from = OffsetDateTime.parse("2026-07-26T14:00:00Z")
+    val until = from.plusHours(2).plusNanos(250_000_000)
+    val request = OverviewRequest.of(from, until, RollupStep.Hour).fold(problem => fail(problem), identity)
+    val next = request.lastBucketStart.plusSeconds(request.step.width.toSeconds)
+    assert(request.lastBucketStart.isBefore(until), request.lastBucketStart.toString)
+    assert(!next.isBefore(until), s"$next still starts before $until")

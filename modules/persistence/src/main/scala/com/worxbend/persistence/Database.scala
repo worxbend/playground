@@ -26,6 +26,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.metrics.MetricsTrackerFactory
 import javax.sql.DataSource
+import scala.util.control.NonFatal
 
 /** A source of a `DataSource`.
   *
@@ -110,8 +111,11 @@ object HikariPool:
 final class Database private (val read: HikariPool, val write: HikariPool) extends AutoCloseable:
 
   def close(): Unit =
+    // Close the write pool even when the read pool throws, and keep the read failure: a throwing write.close()
+    // used to replace it.
     try read.close()
-    finally write.close()
+    catch case error: Throwable => Database.preserving(error)(write.close())
+    write.close()
 
 object Database:
 
@@ -125,8 +129,11 @@ object Database:
     val read = HikariPool.open(config, config.read, metrics)
     val write =
       try HikariPool.open(config, config.write, metrics)
-      catch
-        case error: Throwable =>
-          read.close()
-          throw error
+      catch case error: Throwable => Database.preserving(error)(read.close())
     Database(read, write)
+
+  /** Runs `cleanup`. A [[scala.util.control.NonFatal]] failure there is attached to `primary`, which still escapes. */
+  private[persistence] def preserving(primary: Throwable)(cleanup: => Unit): Nothing =
+    try cleanup
+    catch case NonFatal(suppressed) => primary.addSuppressed(suppressed)
+    throw primary

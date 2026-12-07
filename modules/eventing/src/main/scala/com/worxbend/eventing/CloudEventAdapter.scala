@@ -204,14 +204,34 @@ object CloudEventAdapter:
 
   /** The inverse of [[dataOf]] for a given media type. Used by both directions of the adapter *and* by [[canonical]],
     * which is what makes encode and decode agree by construction rather than by review.
+    *
+    * Total, because [[canonical]] cannot fail. A present JSON media type that does not parse is not opaque; that
+    * failure is [[decodePayload]]. The recovery here exists only so a total caller still gets bytes back.
     */
-  def payloadOf(data: Option[Array[Byte]], contentType: Option[ContentType]): Payload = data match
-    case None        => Payload.Empty
+  def payloadOf(data: Option[Array[Byte]], contentType: Option[ContentType]): Payload =
+    decodePayload(data, contentType).getOrElse(
+      Payload.Opaque(
+        Binary.copyOf(data.getOrElse(Array.emptyByteArray)),
+        contentType.getOrElse(ContentType.OctetStream)
+      )
+    )
+
+  /** [[payloadOf]], but a present JSON media type that does not parse is the parser message.
+    *
+    * An absent content type still falls back to opaque: that is the documented classifier. A declared JSON type is not.
+    */
+  private[eventing] def decodePayload(
+    data: Option[Array[Byte]],
+    contentType: Option[ContentType]
+  ): Either[String, Payload] = data match
+    case None        => Right(Payload.Empty)
     case Some(bytes) =>
       val opaque = Payload.Opaque(Binary.copyOf(bytes), contentType.getOrElse(ContentType.OctetStream))
-      if contentType.forall(isJsonMediaType) then
-        parser.parse(String(bytes, UTF_8)).fold(_ => opaque, json => Payload.Structured(json))
-      else opaque
+      contentType match
+        case Some(media) if isJsonMediaType(media) =>
+          parser.parse(String(bytes, UTF_8)).left.map(_.message).map(Payload.Structured.apply)
+        case None    => Right(parser.parse(String(bytes, UTF_8)).fold(_ => opaque, Payload.Structured.apply))
+        case Some(_) => Right(opaque)
 
   private def representable(value: AttrValue): AttrValue = value match
     case AttrValue.Other(json) => AttrValue.Text(json.noSpaces)

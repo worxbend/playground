@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.event
 
+import com.worxbend.kernel.Rfc3339
 import io.circe.Json
 import java.net.URI
 import java.time.OffsetDateTime
@@ -55,7 +56,7 @@ enum AttrValue:
     case Text(v)  => Json.fromString(v)
     case Num(v)   => Json.fromInt(v)
     case Flag(v)  => Json.fromBoolean(v)
-    case Time(v)  => Json.fromString(v.toString)
+    case Time(v)  => Json.fromString(Rfc3339.render(v))
     case Ref(v)   => Json.fromString(v.toString)
     case Bytes(v) => Json.fromString(v.base64)
     case Other(v) => v
@@ -67,7 +68,7 @@ enum AttrValue:
     * makes that erasure explicit and testable instead of leaving it as a surprise in a round-trip property.
     */
   def canonical: AttrValue = this match
-    case Time(v)  => Text(v.toString)
+    case Time(v)  => Text(Rfc3339.render(v))
     case Ref(v)   => Text(v.toString)
     case Bytes(v) => Text(v.base64)
     case Other(v) => AttrValue.fromJson(v)

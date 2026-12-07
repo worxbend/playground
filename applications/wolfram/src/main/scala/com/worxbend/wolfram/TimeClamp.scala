@@ -80,18 +80,23 @@ final case class TimeClamp(maxFutureSkew: FiniteDuration, maxPastSkew: FiniteDur
         if instant.isAfter(latest(now)) then
           Left(
             Rejection.ImplausibleTime(
-              s"time ${Rfc3339.render(value)} is more than ${describe(maxFutureSkew)} in the future " +
+              s"time ${shown(value)} is more than ${describe(maxFutureSkew)} in the future " +
                 s"(ingest clock reads $now); check the producer's clock"
             )
           )
         else if instant.isBefore(earliest(now)) then
           Left(
             Rejection.ImplausibleTime(
-              s"time ${Rfc3339.render(value)} is more than ${describe(maxPastSkew)} in the past " +
+              s"time ${shown(value)} is more than ${describe(maxPastSkew)} in the past " +
                 s"(ingest clock reads $now); backfill beyond that window needs an operator-run import"
             )
           )
         else Right(value)
+
+  /** A rejection still has to name the timestamp when [[Rfc3339.render]] refuses it. */
+  private def shown(value: OffsetDateTime): String =
+    try Rfc3339.render(value)
+    catch case _: IllegalArgumentException => value.toString
 
   /** Durations are rendered for humans rather than with `FiniteDuration#toString`, which prints
     * `2073600000 milliseconds` for 24 days once HOCON has normalised the unit.

@@ -86,6 +86,15 @@ final class Rfc3339Suite extends munit.ScalaCheckSuite:
     assert(!Rfc3339.inRange(OffsetDateTime.MAX))
     assert(!Rfc3339.inRange(OffsetDateTime.MIN))
 
+  test("render refuses an expanded year and a non-zero offset second"):
+    intercept[IllegalArgumentException](Rfc3339.render(OffsetDateTime.parse("+10000-01-01T00:00:00Z")))
+    intercept[IllegalArgumentException](
+      Rfc3339.render(OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(3601)))
+    )
+    intercept[IllegalArgumentException](
+      Rfc3339.render(OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(-61)))
+    )
+
   property("render then parse is the identity"):
     forAll(genTimestamp): timestamp =>
       Rfc3339.parse(Rfc3339.render(timestamp)) == Right(timestamp)

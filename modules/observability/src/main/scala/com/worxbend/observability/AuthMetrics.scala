@@ -89,7 +89,9 @@ object AuthMetrics:
     if lower.contains("no bearer") || lower.contains("no credential") || lower.contains("no authorization") then
       Meters.AuthReasons.Absent
     else if lower.contains("expired") then Meters.AuthReasons.Expired
-    else if lower.contains("not yet valid") || lower.contains("nbf") then Meters.AuthReasons.NotYetValid
+    else if lower.contains("not yet valid") || lower.contains("the token is not valid yet") || lower.contains("nbf")
+    then Meters.AuthReasons.NotYetValid
+    else if lower.contains("the token signature is not base64url") then Meters.AuthReasons.Malformed
     else if lower.contains("signature") then Meters.AuthReasons.BadSignature
     else if lower.contains("issuer") || lower.contains("audience") then Meters.AuthReasons.WrongAudience
     else if lower.contains("scope") then Meters.AuthReasons.ScopeMissing

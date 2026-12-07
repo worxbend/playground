@@ -158,7 +158,9 @@ object JsonPath:
   private val Segment = "^[A-Za-z_][A-Za-z0-9_]{0,62}$".r
 
   /** Dot-separated, as it appears in a permalink: `data.sensor.temperature` arrives here as `sensor.temperature`. */
-  def parse(raw: String): Either[String, JsonPath] = of(raw.split('.').toVector)
+  def parse(raw: String): Either[String, JsonPath] =
+    // -1 keeps a trailing empty segment, so `sensor.` fails here instead of searching `$.sensor`.
+    of(raw.split("\\.", -1).toVector)
 
   def of(segments: Vector[String]): Either[String, JsonPath] =
     if segments.isEmpty then Left("a payload path needs at least one segment")

@@ -315,6 +315,11 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
       case FilterError.Invalid("data.temperature", _) => true; case _ => false
     })
     assert(reason("v=1&data.=>1").exists { case FilterError.Invalid("data.", _) => true; case _ => false })
+    // `String.split` drops a trailing empty segment, so `sensor.` used to parse as `sensor` and search `$.sensor`.
+    assert(reason("v=1&data.sensor.=>1").exists {
+      case FilterError.Invalid("data.sensor.", _) => true
+      case _                                      => false
+    })
     assert(reason("v=1&data.a%20b=>1").exists { case FilterError.Invalid("data.a b", _) => true; case _ => false })
     assert(reason("v=1&data.value=%3E%3C1").exists {
       case FilterError.Invalid("data.value", _) => true; case _ => false

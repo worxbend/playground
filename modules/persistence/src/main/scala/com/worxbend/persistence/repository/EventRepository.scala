@@ -189,10 +189,8 @@ final case class HistogramRequest private (
     * number of hours, which is most of them.
     */
   def lastBucketStart: OffsetDateTime =
-    val span = Duration.between(from, until).getSeconds
-    val step = width.toSeconds
-    val steps = if span <= 0 then 0L else (span - 1) / step
-    from.plusSeconds(steps * step)
+    val steps = HistogramRequest.stepsBefore(Duration.between(from, until), width.toSeconds)
+    from.plusSeconds(steps * width.toSeconds)
 
 object HistogramRequest:
 
@@ -250,8 +248,22 @@ object HistogramRequest:
     * `OffsetDateTime`s that never came from a URL must not be able to defeat it.
     */
   def widthFor(from: OffsetDateTime, until: OffsetDateTime): FiniteDuration =
-    val span = math.max(1L, Duration.between(from, until).getSeconds)
+    val span = math.max(1L, coveredSeconds(Duration.between(from, until)))
     Ladder.find(step => span / step.toSeconds <= MaxBuckets).getOrElse(beyondLadder(span))
+
+  /** Seconds in `span`, rounding a leftover nanosecond up.
+    *
+    * `Duration.getSeconds` drops that fraction. When the truncated length is an exact multiple of the stride,
+    * `(seconds - 1) / stride` is one short and the bucket that still starts before the end is never drawn.
+    */
+  private[repository] def coveredSeconds(span: Duration): Long =
+    val seconds = span.getSeconds
+    if seconds >= 0 && span.getNano > 0 && seconds != Long.MaxValue then seconds + 1L else seconds
+
+  /** How many strides begin strictly before the end of `span`. */
+  private[repository] def stepsBefore(span: Duration, strideSeconds: Long): Long =
+    val covered = coveredSeconds(span)
+    if covered <= 0 || strideSeconds <= 0 then 0L else (covered - 1) / strideSeconds
 
   private def beyondLadder(span: Long): FiniteDuration =
     val rung = Ladder.last.toSeconds
@@ -270,7 +282,7 @@ object HistogramRequest:
     if !from.isBefore(until) then Left(s"histogram window is empty: '$from' is not before '$until'")
     else
       val width = widthFor(from, until)
-      val buckets = Duration.between(from, until).getSeconds / width.toSeconds
+      val buckets = coveredSeconds(Duration.between(from, until)) / width.toSeconds
       if buckets > MaxBuckets then
         Left(s"histogram window '$from' to '$until' needs $buckets buckets, more than the $MaxBuckets this chart draws")
       else Right(HistogramRequest(filter, from, until, width))

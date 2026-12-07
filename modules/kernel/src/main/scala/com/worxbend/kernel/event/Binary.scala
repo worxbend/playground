@@ -45,6 +45,10 @@ final class Binary private (private val repr: Array[Byte]):
   /** A fresh mutable array. Callers may do as they like with it; the `Binary` is unaffected. */
   def toArray: Array[Byte] = repr.clone()
 
+  /** Copies at most `limit` leading bytes, so a preview does not clone the rest of the payload. */
+  def copyPrefix(limit: Int): Array[Byte] =
+    java.util.Arrays.copyOf(repr, math.min(math.max(limit, 0), repr.length))
+
   /** The ADR's `IArray[Byte]` view. */
   def toIArray: IArray[Byte] = IArray.unsafeFromArray(repr.clone())
 
