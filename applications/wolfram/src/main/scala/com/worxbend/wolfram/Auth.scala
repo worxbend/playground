@@ -32,6 +32,7 @@ import pdi.jwt.JwtClaim
 import pdi.jwt.JwtOptions
 import pdi.jwt.algorithms.JwtAsymmetricAlgorithm
 import pdi.jwt.algorithms.JwtHmacAlgorithm
+import pdi.jwt.exceptions.JwtLengthException
 import scala.concurrent.duration.FiniteDuration
 import scala.util.Failure
 import scala.util.Success
@@ -141,10 +142,12 @@ final class JwtVerifier private (
     attempt match
       case Success(claim) => Right(claim)
       case Failure(error) =>
-        // The exception message is the *client's* only clue and jwt-scala's messages are specific and safe — they name
-        // the check that failed ("The token is expired"), never the key. Passing it through is worth more than a
-        // uniform "invalid token" that turns every integration into guesswork.
-        Left(AuthProblem.Unauthenticated(Option(error.getMessage).getOrElse(error.getClass.getSimpleName)))
+        // jwt-scala names the check that failed ("The token is expired") and not the key, so those messages stay the
+        // client's clue. JwtLengthException is the one that interpolates the raw bearer; that string is the 401 body.
+        val detail = error match
+          case _: JwtLengthException => JwtVerifier.MalformedCredential
+          case other                 => Option(other.getMessage).getOrElse(other.getClass.getSimpleName)
+        Left(AuthProblem.Unauthenticated(detail))
 
   /** The claims a signature does not cover: who issued it, who it was for, and who it is about. */
   private def check(claim: JwtClaim): Either[AuthProblem, Principal] =
@@ -190,6 +193,13 @@ object JwtVerifier:
     * description and the tests, and a typo in any one of them is a 403 nobody can explain.
     */
   val PublishScope: String = "events:write"
+
+  /** The 401 sentence when a bearer does not split into two or three dot-separated parts.
+    *
+    * jwt-scala's `JwtLengthException` interpolates the raw credential. Replacing it here keeps that text out of the
+    * response body. Other verifier messages still pass through.
+    */
+  val MalformedCredential: String = "the credential is malformed"
 
   private val hmac: Map[String, JwtHmacAlgorithm] =
     Map("HS256" -> JwtAlgorithm.HS256, "HS384" -> JwtAlgorithm.HS384, "HS512" -> JwtAlgorithm.HS512)

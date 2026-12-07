@@ -42,8 +42,11 @@ import io.circe.parser
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Optional
+import java.util.concurrent.TimeUnit
+import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.record.TimestampType
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.kafka.Subscriptions
@@ -52,6 +55,7 @@ import org.apache.pekko.stream.scaladsl.Keep
 import org.apache.pekko.stream.scaladsl.Sink
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
+import scala.util.Using
 
 /** The dead-letter round trip, against a real broker and a real PostgreSQL.
   *
@@ -99,6 +103,15 @@ final class DlqReplayIT extends CobaltIT:
       drainTimeout = 10.seconds,
       properties = Map.empty
     )
+
+  /** Kafka stores the next offset, so a commit past `offset` means that record was handed to the committer. */
+  private def committedPast(groupId: String, topic: String, offset: Long): Boolean =
+    Using.resource(Admin.create(java.util.Map.of("bootstrap.servers", servers))): admin =>
+      val committed = admin
+        .listConsumerGroupOffsets(groupId)
+        .partitionsToOffsetAndMetadata()
+        .get(patience.toMillis, TimeUnit.MILLISECONDS)
+      Option(committed.get(TopicPartition(topic, 0))).exists(_.offset() > offset)
 
   private def body(reply: AdminReply): HCursor =
     parser.parse(reply.body).fold(error => fail(s"the reply is not JSON: $error"), _.hcursor)
@@ -191,7 +204,9 @@ final class DlqReplayIT extends CobaltIT:
         // The second replay is the property the whole design rests on: the CloudEvents id survived the round trip, so
         // ON CONFLICT DO NOTHING absorbs it and the row count does not move.
         assertEquals(body(admin.replay(10, "", ref, dryRun = false)).get[Int]("published").toOption, Some(1))
-        eventually("the duplicate to be absorbed")(countById("evt-replay-1") == 1L)
+        // The row count is already 1 from the first replay, so waiting on it returns before this record is read.
+        // The commit past offset 1 is the evidence the second produce was consumed and ON CONFLICT ran.
+        eventually("the consumer to commit past the second replay")(committedPast(group, topic, 1L))
         assertEquals(countById("evt-replay-1"), 1L, "replaying an event that DID land must be a no-op at the database")
       finally
         val _ = await(control.drainAndShutdown(completion))

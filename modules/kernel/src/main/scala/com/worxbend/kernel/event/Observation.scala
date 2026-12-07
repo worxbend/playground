@@ -100,30 +100,44 @@ object Observation:
 
   private def refine(envelope: Envelope, decoder: Subject => Decoder[Observation]): Observation =
     (deviceOf(envelope), envelope.payload) match
-      case (None, _) =>
-        unrecognised(envelope, Some("no device identity: neither subject nor data.deviceId is present"))
-      case (Some(device), Payload.Structured(json)) =>
+      case (Left(reason), _) =>
+        unrecognised(envelope, Some(reason))
+      case (Right(device), Payload.Structured(json)) =>
         decoder(device).decodeJson(json) match
           case Right(observation) => observation
-          case Left(failure)      => unrecognised(envelope, Some(failure.message))
-      case (Some(_), _) =>
+          case Left(failure)      => unrecognised(envelope, Some(failure.getMessage))
+      case (Right(_), _) =>
         unrecognised(envelope, Some("data is not a JSON payload"))
 
   /** `subject` first: it is the attribute the partition key and every index are built on, so a disagreement between it
     * and `data.deviceId` must resolve the same way here as it does in the database.
+    *
+    * A present `deviceId` that is blank or not a string is that failure, not an absent identity. `Missing required
+    * field` is the same sentence for every key, so the stored text is `getMessage`, which keeps the cursor path.
     */
-  private def deviceOf(envelope: Envelope): Option[Subject] =
-    envelope.subject.orElse:
+  private val AbsentIdentity: String =
+    "no device identity: neither subject nor data.deviceId is present"
+
+  private def deviceOf(envelope: Envelope): Either[String, Subject] =
+    envelope.subject.toRight(AbsentIdentity).orElse:
       envelope.payload match
         case Payload.Structured(json) =>
-          json.hcursor.get[String]("deviceId").toOption.flatMap(Subject.apply(_).toOption)
-        case _ => None
+          json.hcursor.get[String]("deviceId") match
+            case Left(failure) if failure.reason == DecodingFailure.Reason.MissingField => Left(AbsentIdentity)
+            case Left(failure)                                                          => Left(failure.getMessage)
+            case Right(raw)                                                             => Subject(raw)
+        case _ => Left(AbsentIdentity)
 
   private def unrecognised(envelope: Envelope, reason: Option[String]): Observation =
     Unrecognised(envelope.eventType, envelope.payload, reason)
 
-  private def reasonOf(error: Throwable): String =
-    Option(error.getMessage).getOrElse(error.getClass.getName)
+  /** A wrapper's own message is often null; the text that explains the failure sits on the cause. */
+  private[event] def reasonOf(error: Throwable): String =
+    val own = Option(error.getMessage).filter(text => !text.isBlank)
+    val cause = Option(error.getCause).flatMap(thrown => Option(thrown.getMessage)).filter(text => !text.isBlank)
+    own match
+      case Some(message) => cause.fold(message)(causeText => s"$message: $causeText")
+      case None          => cause.getOrElse(error.getClass.getName)
 
   private def telemetryDecoder(device: Subject): Decoder[Observation] =
     Decoder.instance: cursor =>

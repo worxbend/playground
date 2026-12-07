@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import com.worxbend.observability.Tracing
 import com.worxbend.persistence.repository.NewEvent
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.common.Metric
@@ -31,6 +32,7 @@ import org.apache.kafka.common.MetricName
 import org.apache.pekko.Done
 import org.apache.pekko.NotUsed
 import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.actor.CoordinatedShutdown
 import org.apache.pekko.kafka.ConsumerMessage.Committable
 import org.apache.pekko.kafka.ConsumerMessage.CommittableMessage
 import org.apache.pekko.kafka.scaladsl.Consumer
@@ -218,6 +220,32 @@ final class ConsumerStreamSuite extends munit.FunSuite:
     assertEquals(settings.maxBackoff, 30.seconds)
     assertEquals(settings.maxRestarts, 50)
     assertEquals(settings.maxRestartsWithin, 10.minutes)
+
+  test("a failed start runs the armed closes and terminates the actor system"):
+    val created = ActorSystem("cobalt-abort-start")
+    val fromTask = AtomicBoolean(false)
+    val fromFallback = AtomicBoolean(false)
+    val _ =
+      CoordinatedShutdown(created).addTask(CoordinatedShutdown.PhaseBeforeActorSystemTerminate, "close-resources"):
+        () =>
+          Future:
+            val _ = fromTask.set(true)
+            Done
+    val error = IllegalStateException("cobalt auth configuration is unusable: test")
+    val thrown = intercept[IllegalStateException]:
+      CobaltApp.abortStart(Some(created), () => fromFallback.set(true), error)
+    assertEquals(thrown.getMessage, error.getMessage)
+    assert(fromTask.get())
+    assert(!fromFallback.get())
+    assert(created.whenTerminated.isCompleted)
+
+  test("a failed start before the actor system exists still runs the armed closes"):
+    val closed = AtomicBoolean(false)
+    val error = IllegalStateException("pools opened, system did not")
+    val thrown = intercept[IllegalStateException]:
+      CobaltApp.abortStart(None, () => closed.set(true), error)
+    assertEquals(thrown.getMessage, error.getMessage)
+    assert(closed.get())
 
   /** A `Consumer.Control` that does nothing but be identifiable. Nothing calls it; the test asserts *which one* the
     * restart wrapper captured.

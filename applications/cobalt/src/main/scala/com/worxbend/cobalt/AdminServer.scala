@@ -25,6 +25,7 @@ import com.typesafe.scalalogging.StrictLogging
 import io.undertow.Undertow
 import java.net.InetSocketAddress
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 
 /** The Cask route table: a one-line delegation to [[AdminHandlers]] per route, through one of two doors.
   *
@@ -212,7 +213,11 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
     if listener.isDefined then throw IllegalStateException("the admin server is already started")
     cask.main.Main.silenceJboss()
     val server = Undertow.builder.addHttpListener(bindPort, bindHost).setHandler(defaultHandler).build
-    server.start()
+    try server.start()
+    catch
+      case NonFatal(error) =>
+        server.stop()
+        throw error
     listener = Some(server)
     logger.info(s"cobalt admin endpoints listening on $bindHost:$boundPort")
 

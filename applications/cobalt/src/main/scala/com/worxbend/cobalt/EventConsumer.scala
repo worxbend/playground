@@ -72,6 +72,12 @@ final class EventConsumer private (
         logger.info("the Kafka consumer drained cleanly")
         Done
 
+  /** Closes the client without waiting for the in-flight batch.
+    *
+    * [[drain]] only reaches `shutdown` after the stream completes. The supervisor calls this when that wait times out.
+    */
+  def shutdown(): Future[Done] = control.get().shutdown()
+
 object EventConsumer extends StrictLogging:
 
   /** Builds and runs the consumer, and registers its drain with `CoordinatedShutdown`.

@@ -136,12 +136,47 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
       case Observation.Unrecognised(eventType, payload, reason) =>
         assertEquals(eventType: String, EventTypes.Telemetry)
         assertEquals(payload, envelope.payload)
-        assert(reason.isDefined, "a known type that failed to decode must explain itself")
+        assert(reason.exists(_.contains(".value")), reason.toString)
       case other => fail(s"expected Unrecognised, got $other")
+
+  test("two omitted payload keys do not share one reason"):
+    val missingMetric = envelopeOf(
+      EventTypes.Telemetry,
+      Some("thermo-1"),
+      Json.obj("value" -> Json.fromDoubleOrNull(1.0), "unit" -> Json.fromString("celsius"))
+    )
+    val missingUnit = envelopeOf(
+      EventTypes.Telemetry,
+      Some("thermo-1"),
+      Json.obj("metric" -> Json.fromString("temperature"), "value" -> Json.fromDoubleOrNull(1.0))
+    )
+    val missingSeverity = envelopeOf(EventTypes.Alarm, Some("smoke-1"), Json.obj("message" -> Json.fromString("smoke")))
+    val missingMessage =
+      envelopeOf(EventTypes.Alarm, Some("smoke-1"), Json.obj("severity" -> Json.fromString("critical")))
+    val metric = unrecognisedReason(missingMetric)
+    val unit = unrecognisedReason(missingUnit)
+    assert(metric.contains(".metric"), metric)
+    assert(unit.contains(".unit"), unit)
+    assertNotEquals(metric, unit)
+    assert(unrecognisedReason(missingSeverity).contains(".severity"))
+    assert(unrecognisedReason(missingMessage).contains(".message"))
 
   test("a known type with no device identity at all is Unrecognised"):
     val envelope = envelopeOf(EventTypes.Alarm, None, Json.obj("message" -> Json.fromString("boom")))
-    assert(Observation.from(envelope).isInstanceOf[Observation.Unrecognised])
+    assertEquals(
+      unrecognisedReason(envelope),
+      "no device identity: neither subject nor data.deviceId is present"
+    )
+
+  test("a present but unusable deviceId keeps its own failure"):
+    val blank = envelopeOf(EventTypes.Alarm, None, Json.obj("deviceId" -> Json.fromString("  ")))
+    val empty = envelopeOf(EventTypes.Alarm, None, Json.obj("deviceId" -> Json.fromString("")))
+    val number = envelopeOf(EventTypes.Alarm, None, Json.obj("deviceId" -> Json.fromInt(9)))
+    assertEquals(unrecognisedReason(blank), "subject must not be blank")
+    assertEquals(unrecognisedReason(empty), "subject must not be empty")
+    val typed = unrecognisedReason(number)
+    assert(typed.contains(".deviceId"), typed)
+    assert(!typed.contains("neither subject nor data.deviceId"))
 
   test("an unknown type is Unrecognised without a reason — a new device is not a failure"):
     val envelope = envelopeOf("com.example.brandnew", Some("x-1"), Json.obj())
@@ -176,6 +211,30 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
       Observation.from(envelope),
       Observation.Unrecognised(Generators.force(EventType(EventTypes.Telemetry)), envelope.payload, None)
     )
+
+  test("a caught failure keeps a null or blank message from hiding its cause"):
+    assertEquals(
+      Observation.reasonOf(new IllegalStateException("decode blew up", new IllegalArgumentException("bad unit"))),
+      "decode blew up: bad unit"
+    )
+    assertEquals(
+      Observation.reasonOf(new IllegalStateException(null, new IllegalArgumentException("clock skew"))),
+      "clock skew"
+    )
+    assertEquals(
+      Observation.reasonOf(new IllegalStateException("  ", new IllegalArgumentException("bad unit"))),
+      "bad unit"
+    )
+    assertEquals(
+      Observation.reasonOf(new IllegalStateException("decode blew up", new IllegalArgumentException)),
+      "decode blew up"
+    )
+    assertEquals(Observation.reasonOf(new IllegalStateException()), "java.lang.IllegalStateException")
+
+  private def unrecognisedReason(envelope: Envelope): String =
+    Observation.from(envelope) match
+      case Observation.Unrecognised(_, _, Some(reason)) => reason
+      case other                                        => fail(s"expected a reason, got $other")
 
   test("the registry advertises exactly the types it can decode"):
     assertEquals(

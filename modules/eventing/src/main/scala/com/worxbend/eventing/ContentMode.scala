@@ -96,21 +96,29 @@ object ContentMode:
     * that distinction because kernel's `Payload` does.
     */
   def write(mode: ContentMode, envelope: Envelope, headers: Headers): Either[String, Option[Array[Byte]]] =
-    clearBinding(headers)
     mode match
-      case Binary     => writeBinary(envelope, headers)
-      case Structured => writeStructured(envelope, headers)
+      case Binary =>
+        val event = CloudEventAdapter.binaryCanonical(envelope)
+        val invalid = CloudEventAdapter.invalidExtensionNames(event)
+        if invalid.nonEmpty then Left(CloudEventAdapter.invalidExtensionMessage(invalid))
+        else
+          clearBinding(headers)
+          Right(writeBinary(event, headers))
+      case Structured =>
+        clearBinding(headers)
+        writeStructured(envelope, headers)
 
   /** Removes every header the CloudEvents binding owns, so a write *replaces* the event a header set describes rather
     * than merging into it.
     *
-    * The invariant this buys: after `write(mode, e, h)`, `of(h) == Some(mode)` and `read(h, value) == Right(e)` — for
-    * any `h`, not only a fresh one. Without it a caller with a non-empty header set got a record that decoded as a
-    * different event than it wrote, in two ways. A structured write into headers still carrying `ce_specversion` (a
-    * replayer copying a consumed record's headers onto a new `ProducerRecord`) produced a record [[of]] reports as
-    * *binary*, so the structured body was read as a payload and every attribute came from the previous event. A binary
-    * write inherited the previous event's `ce_<extension>` headers, silently attaching extensions the envelope does not
-    * have. Neither is hypothetical for a `Serializer`: `serialize(topic, headers, data)` is handed whatever headers the
+    * The invariant this buys, when `write` returns `Right`: `of(h) == Some(mode)` and `read(h, value) == Right(e)` —
+    * for any `h`, not only a fresh one. A refused binary write is a `Left` before this clear, so the caller's previous
+    * binding stays. Without the clear a caller with a non-empty header set got a record that decoded as a different
+    * event than it wrote, in two ways. A structured write into headers still carrying `ce_specversion` (a replayer
+    * copying a consumed record's headers onto a new `ProducerRecord`) produced a record [[of]] reports as *binary*, so
+    * the structured body was read as a payload and every attribute came from the previous event. A binary write
+    * inherited the previous event's `ce_<extension>` headers, silently attaching extensions the envelope does not have.
+    * Neither is hypothetical for a `Serializer`: `serialize(topic, headers, data)` is handed whatever headers the
     * caller put on the record.
     *
     * Scoped to `ce_*` and `content-type`, which is exactly the binding's namespace. `traceparent`, `tracestate` and any
@@ -141,7 +149,11 @@ object ContentMode:
     */
   private def readStructured(value: Option[Array[Byte]]): Either[DecodeFailure, Envelope] = value match
     case None        => Left(DecodeFailure.MalformedStructured("structured-mode record has no value"))
-    case Some(bytes) => Envelope.parse(String(bytes, UTF_8)).left.map(DecodeFailure.MalformedStructured.apply)
+    case Some(bytes) =>
+      CloudEventAdapter.utf8Text(bytes).fold(
+        reason => Left(DecodeFailure.MalformedStructured(reason)),
+        text => Envelope.parse(text).left.map(DecodeFailure.MalformedStructured.apply)
+      )
 
   /** Binary decode goes through the SDK's header reader rather than a hand-written header parser.
     *
@@ -190,29 +202,25 @@ object ContentMode:
     * later would throw the effort away. Everything else about the layout is the binding's, and [[readBinary]] proves it
     * by reading these records back with the SDK.
     */
-  private def writeBinary(envelope: Envelope, headers: Headers): Either[String, Option[Array[Byte]]] =
-    val event = CloudEventAdapter.binaryCanonical(envelope)
-    val invalid = CloudEventAdapter.invalidExtensionNames(event)
-    if invalid.nonEmpty then Left(CloudEventAdapter.invalidExtensionMessage(invalid))
-    else
-      val required = Vector(
-        CloudEventHeaders.SpecVersion -> Envelope.SpecVersion,
-        CloudEventHeaders.attribute("id") -> (event.id: String),
-        CloudEventHeaders.attribute("source") -> (event.source: String),
-        CloudEventHeaders.attribute("type") -> (event.eventType: String)
-      )
-      val optional = Vector(
-        event.subject.map(v => CloudEventHeaders.attribute("subject") -> (v: String)),
-        event.time.map(v => CloudEventHeaders.attribute("time") -> Rfc3339.render(v)),
-        event.schema.map(v => CloudEventHeaders.attribute("dataschema") -> v.uri.toString),
-        event.dataContentType.map(v => CloudEventHeaders.ContentType -> (v: String))
-      ).flatten
-      val extensions = event.extensions.toVector
-        .sortBy((name, _) => name)
-        .map((name, value) => CloudEventHeaders.attribute(name) -> CloudEventAdapter.headerValue(value))
-      (required ++ optional ++ extensions).foreach: (name, value) =>
-        val _ = CloudEventHeaders.put(headers, name, value)
-      Right(CloudEventAdapter.dataOf(event.payload))
+  private def writeBinary(event: Envelope, headers: Headers): Option[Array[Byte]] =
+    val required = Vector(
+      CloudEventHeaders.SpecVersion -> Envelope.SpecVersion,
+      CloudEventHeaders.attribute("id") -> (event.id: String),
+      CloudEventHeaders.attribute("source") -> (event.source: String),
+      CloudEventHeaders.attribute("type") -> (event.eventType: String)
+    )
+    val optional = Vector(
+      event.subject.map(v => CloudEventHeaders.attribute("subject") -> (v: String)),
+      event.time.map(v => CloudEventHeaders.attribute("time") -> Rfc3339.render(v)),
+      event.schema.map(v => CloudEventHeaders.attribute("dataschema") -> v.uri.toString),
+      event.dataContentType.map(v => CloudEventHeaders.ContentType -> (v: String))
+    ).flatten
+    val extensions = event.extensions.toVector
+      .sortBy((name, _) => name)
+      .map((name, value) => CloudEventHeaders.attribute(name) -> CloudEventAdapter.headerValue(value))
+    (required ++ optional ++ extensions).foreach: (name, value) =>
+      val _ = CloudEventHeaders.put(headers, name, value)
+    CloudEventAdapter.dataOf(event.payload)
 
   /** Structured encode is kernel's `Envelope.render`, unchanged: one JSON object holding attributes, extensions and
     * data, which is what makes a DLQ record readable with nothing but `kcat`.

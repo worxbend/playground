@@ -163,32 +163,36 @@ final class CobaltIngestIT extends CobaltIT:
     val topic = newTopic("cobalt-restart")
     val group = s"cobalt-it-${java.util.UUID.randomUUID()}"
     val config = consumerConfig(topic, topic + "-dlq", group)
-    given system: ActorSystem = ActorSystem("cobalt-restart-it")
+    val telemetry = Telemetry.start(TelemetryConfig("x", "0", "0"), Tracing.noop)
     try
-      val captured = AtomicReference[Consumer.Control](Consumer.NoopControl)
-      val processing = ConsumerStream.processing(
-        decode = RecordDecoder(CobaltApp.DeadLetterSource, Tracing.noop.tracer).decode,
-        processor = BatchProcessor(
-          repository = PostgresEventRepository(database.read.transactor, database.write.transactor),
-          deadLetters = NoopDeadLetters,
-          metrics = ConsumerMetrics(Telemetry.start(TelemetryConfig("x", "0", "0"), Tracing.noop).registry),
-          source = CobaltApp.DeadLetterSource,
-          attempts = 1,
-          backoff = () => Future.unit
-        ),
-        batchSize = config.batchSize,
-        batchWindow = config.batchWindow,
-        committer = Committer.flow(EventConsumer.committerSettings(config))
-      )
-      val settings = EventConsumer.consumerSettings(config)
-      val attempt = () => ConsumerStream.attempt(settings, Subscriptions.topics(topic), processing)
-      val restarted = ConsumerStream.restarting(ConsumerStream.restartSettings(restartConfig), captured)(attempt)
-      val completion = restarted.runWith(Sink.ignore)
-      eventually("the consumer control to be captured")(captured.get() != Consumer.NoopControl)
-      val _ = await(captured.get().shutdown())
-      val _ = await(completion)
+      given system: ActorSystem = ActorSystem("cobalt-restart-it")
+      try
+        val captured = AtomicReference[Consumer.Control](Consumer.NoopControl)
+        val processing = ConsumerStream.processing(
+          decode = RecordDecoder(CobaltApp.DeadLetterSource, Tracing.noop.tracer).decode,
+          processor = BatchProcessor(
+            repository = PostgresEventRepository(database.read.transactor, database.write.transactor),
+            deadLetters = NoopDeadLetters,
+            metrics = ConsumerMetrics(telemetry.registry),
+            source = CobaltApp.DeadLetterSource,
+            attempts = 1,
+            backoff = () => Future.unit
+          ),
+          batchSize = config.batchSize,
+          batchWindow = config.batchWindow,
+          committer = Committer.flow(EventConsumer.committerSettings(config))
+        )
+        val settings = EventConsumer.consumerSettings(config)
+        val attempt = () => ConsumerStream.attempt(settings, Subscriptions.topics(topic), processing)
+        val restarted = ConsumerStream.restarting(ConsumerStream.restartSettings(restartConfig), captured)(attempt)
+        val completion = restarted.runWith(Sink.ignore)
+        eventually("the consumer control to be captured")(captured.get() != Consumer.NoopControl)
+        val _ = await(captured.get().shutdown())
+        val _ = await(completion)
+      finally
+        val _ = await(system.terminate())
     finally
-      val _ = await(system.terminate())
+      telemetry.close()
 
   private val restartConfig: RestartConfig = RestartConfig(50.millis, 200.millis, 0.0d, 3, 1.minute)
 

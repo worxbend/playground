@@ -238,9 +238,12 @@ object OverviewPresenter:
   private def bucketQuery(base: SearchQuery, bucket: OffsetDateTime, width: FiniteDuration): String =
     base.within(Rfc3339.render(bucket), Rfc3339.render(bucket.plusSeconds(width.toSeconds)))
 
-  /** Whole percent, with the zero-denominator case answered rather than divided. */
+  /** Whole percent. A positive share that rounds to zero stays visible as `<1%`. */
   private def percent(part: Long, whole: Long): String =
-    if whole <= 0L then "0%" else s"${math.round(part.toDouble / whole.toDouble * 100.0)}%"
+    if whole <= 0L then "0%"
+    else
+      val rounded = math.round(part.toDouble / whole.toDouble * 100.0)
+      if part > 0L && rounded == 0L then "<1%" else s"$rounded%"
 
   /** What the alert tile and the alert feed mean by "error or above", spelled once so the tile, the feed's link and the
     * query that produced the rows cannot disagree.

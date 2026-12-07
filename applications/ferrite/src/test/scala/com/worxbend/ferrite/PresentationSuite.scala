@@ -26,6 +26,7 @@ import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
 import com.worxbend.ferrite.search.TimeWindow
 import com.worxbend.ferrite.web.Hx
+import com.worxbend.ferrite.web.MetricsFilter
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.view.Format
 import com.worxbend.ferrite.web.view.Presenter
@@ -243,9 +244,25 @@ final class PresentationSuite extends FunSuite:
       TimeWindow(now.minusHours(24), now),
       15.minutes
     )
-    assert(Presenter.emptiness(unfiltered, outcome).headline.contains("last 24 hours"))
-    assert(Presenter.emptiness(filtered, outcome).headline.contains("match this search"))
-    assert(Presenter.emptiness(filtered, outcome).suggestions.nonEmpty)
+    val empty = Presenter.emptiness(unfiltered, outcome, now)
+    assert(empty.headline.contains("last 24 hours"))
+    assertEquals(empty.suggestions.map(_.label), Vector("Widen to the last 7 days"))
+    assert(Presenter.emptiness(filtered, outcome, now).headline.contains("match this search"))
+    assert(Presenter.emptiness(filtered, outcome, now).suggestions.nonEmpty)
+    val wider = outcome.copy(window = TimeWindow(now.minusDays(8), now))
+    assert(!Presenter.emptiness(unfiltered, wider, now).suggestions.exists(_.label.contains("7 days")))
+    val historical = outcome.copy(window = TimeWindow(now.minusDays(10).minusHours(1), now.minusDays(10)))
+    val named = Presenter.emptiness(unfiltered, historical, now).suggestions.map(_.label).mkString
+    assert(!named.contains("last 7 days"), named)
+    assert(named.contains("Widen to "), named)
+
+  test("ferrite HTTP outcomes use Micrometer's buckets, including a 400 as a client error"):
+    assertEquals(MetricsFilter.outcome(100), "INFORMATIONAL")
+    assertEquals(MetricsFilter.outcome(202), "SUCCESS")
+    assertEquals(MetricsFilter.outcome(301), "REDIRECTION")
+    assertEquals(MetricsFilter.outcome(400), "CLIENT_ERROR")
+    assertEquals(MetricsFilter.outcome(503), "SERVER_ERROR")
+    assertEquals(MetricsFilter.outcome(0), "UNKNOWN")
 
   test("the results view reports an approximate total honestly"):
     val query = SearchQuery.parse("").getOrElse(fail("query"))

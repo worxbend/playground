@@ -173,6 +173,8 @@ final class SupervisorSuite extends FunSuite:
 
     val _ = supervisor.start()
     val _ = supervisor.pause()
+    assertEquals(abandoned.shutdownCount, 1, "a drain that does not finish must still close the Kafka client")
+    assertEquals(live.shutdownCount, 0)
     assertEquals(supervisor.state, RunState.Paused)
     val _ = supervisor.resume()
     assertEquals(supervisor.state, RunState.Running)

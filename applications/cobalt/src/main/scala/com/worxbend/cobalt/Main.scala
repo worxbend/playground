@@ -34,6 +34,7 @@ import com.worxbend.persistence.repository.PostgresEventRepository
 import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
+import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.clients.admin.Admin
 import org.apache.pekko.Done
 import org.apache.pekko.actor.ActorSystem
@@ -93,158 +94,215 @@ object CobaltApp extends StrictLogging:
     * opening the pools, running the migrations, and binding the listener.
     */
   def start(config: CobaltConfig, database: DatabaseConfig, telemetry: Telemetry): CobaltApp =
-    // `hikaricp.connections.*` on the same registry every other cobalt meter uses. On the write side the reading that
-    // matters is `pending`: a consumer whose batch inserts are queueing for a connection has a lag problem the Kafka
-    // meters will report and the database meters will explain.
-    val pools = Database.open(database, Some(MicrometerMetricsTrackerFactory(telemetry.registry)))
+    // Armed as each resource opens. The close task is registered as soon as the actor system exists, so an auth or
+    // bind failure still runs it. A captured `var` would be a non-volatile `ObjectRef`; the shutdown thread may then
+    // never observe the arming.
+    val closeTelemetry = AtomicReference[() => Unit](() => ())
+    val closePools = AtomicReference[() => Unit](() => ())
+    val stopBlocking = AtomicReference[() => Unit](() => ())
+    val closeAdmin = AtomicReference[() => Unit](() => ())
+    val stopMaintenance = AtomicReference[() => Unit](() => ())
+    val closeDeadLetters = AtomicReference[() => Unit](() => ())
+    val closeDeadLetterStore = AtomicReference[() => Unit](() => ())
+    val stopPoller = AtomicReference[() => Unit](() => ())
+    val openedSystem = AtomicReference[Option[ActorSystem]](None)
+    closeTelemetry.set(() => telemetry.close())
 
-    // Migrations run here, before anything reads or writes. cobalt is the write side of this system, so it is the
-    // service that must not start against a schema older than its own inserts. `Migrations.migrate` is idempotent, so
-    // every replica running it on every boot converges rather than conflicting, and Flyway's own lock serialises them.
-    val report = Migrations.migrate(pools.write.get())
-    logger.info(s"schema at ${report.targetVersion.getOrElse("<none>")}; ${report.executed} migration(s) applied")
+    def closeOpened(): Unit =
+      quietly("stopping the probe scheduler")(stopPoller.get()())
+      // Cancelled before the pools close, or a maintenance tick lands on a closed DataSource during shutdown and
+      // logs a failure that is nothing but the shutdown itself.
+      quietly("cancelling the maintenance schedule")(stopMaintenance.get()())
+      // After the admin listener has been unbound in PhaseServiceUnbind, so an in-flight replay has already finished
+      // or been refused a connection; closing these while a produce is in flight would fail it at the last step.
+      quietly("closing the dead-letter reader")(closeDeadLetterStore.get()())
+      quietly("closing the dead-letter producer")(closeDeadLetters.get()())
+      quietly("closing the Kafka admin client")(closeAdmin.get()())
+      quietly("closing the connection pools")(closePools.get()())
+      quietly("shutting down the JDBC dispatcher")(stopBlocking.get()())
+      quietly("closing telemetry")(closeTelemetry.get()())
 
-    // Bounded and sized to the write pool (ADR §0, decision 8): more threads than connections only moves the queue
-    // into `getConnection`, where the pool's timeout stops being the thing that sheds load.
-    val blocking = ExecutionContext.fromExecutorService(
-      Executors.newFixedThreadPool(database.write.maximumPoolSize, daemon("cobalt-jdbc"))
-    )
-    val repository = PostgresEventRepository(pools.read.transactor, pools.write.transactor)(using blocking)
+    try
+      // `hikaricp.connections.*` on the same registry every other cobalt meter uses. On the write side the reading that
+      // matters is `pending`: a consumer whose batch inserts are queueing for a connection has a lag problem the Kafka
+      // meters will report and the database meters will explain.
+      val pools = Database.open(database, Some(MicrometerMetricsTrackerFactory(telemetry.registry)))
+      closePools.set(() => pools.close())
 
-    given system: ActorSystem = ActorSystem("cobalt")
-    given ExecutionContext = system.dispatcher
+      // Migrations run here, before anything reads or writes. cobalt is the write side of this system, so it is the
+      // service that must not start against a schema older than its own inserts. `Migrations.migrate` is idempotent, so
+      // every replica running it on every boot converges rather than conflicting, and Flyway's own lock serialises them.
+      val report = Migrations.migrate(pools.write.get())
+      logger.info(s"schema at ${report.targetVersion.getOrElse("<none>")}; ${report.executed} migration(s) applied")
 
-    val health = HealthChecks.create()
-    val metrics = ConsumerMetrics(telemetry.registry)
-    val admin = Admin.create(adminProperties(config).asJava)
-    // Sized to the probe interval: three missed ticks is a poller that has stopped, one is a slow broker.
-    val supervisorMetrics = SupervisorMetrics(telemetry.registry, config.lag.refreshInterval * 3)
-
-    // Before the consumer exists, not after. A fresh deployment of this build has whatever partitions
-    // `V1__events.sql` created and nothing else, so the first batch through the stream would either fail with
-    // "no partition of relation found for row" or land in the default partition — where it is invisible to partition
-    // pruning and where its presence then blocks the partition this job is about to try to create.
-    val maintenance = MaintenanceJobs.start(
-      partitions = PartitionMaintenance(pools.write.get(), config.maintenance.policy),
-      rollup = RollupRefresh(pools.write.get()),
-      metrics = MaintenanceMetrics(telemetry.registry),
-      config = config.maintenance,
-      scheduler = system.scheduler
-    )(using blocking)
-
-    val deadLetters = KafkaDeadLetterPublisher.start(config.consumer)
-    val decoder = RecordDecoder(DeadLetterSource, telemetry.tracing.tracer, Some(metrics))
-    val processor = BatchProcessor(
-      repository = repository,
-      deadLetters = deadLetters,
-      metrics = metrics,
-      source = DeadLetterSource,
-      attempts = config.consumer.writeAttempts,
-      backoff = () => after(config.consumer.retryDelay, system.scheduler)(Future.unit),
-      // The externalised offsets. `owner` is the container id, so a checkpoint that stops advancing names the
-      // replica that owned the partition when it did — the first thing worth knowing after a rebalance.
-      checkpoint = Some(
-        BatchProcessor.Checkpointing(config.consumer.groupId, sys.env.get("HOSTNAME").filter(_.nonEmpty))
+      // Bounded and sized to the write pool (ADR §0, decision 8): more threads than connections only moves the queue
+      // into `getConnection`, where the pool's timeout stops being the thing that sheds load.
+      val blocking = ExecutionContext.fromExecutorService(
+        Executors.newFixedThreadPool(database.write.maximumPoolSize, daemon("cobalt-jdbc"))
       )
-    )
+      stopBlocking.set(() => blocking.shutdown())
+      val repository = PostgresEventRepository(pools.read.transactor, pools.write.transactor)(using blocking)
 
-    // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is now a *factory* the
-    // supervisor calls once per start or resume — a drained stream is not restartable, so every resume needs a fresh
-    // one, and the supervisor is the thing that knows when.
-    val supervisor = ConsumerSupervisor(
-      factory = () => EventConsumer.start(config.consumer, config.restart, decoder, processor),
-      offsets = AdminOffsets(admin, config.lag.requestTimeout),
-      checkpoints = PostgresCheckpointStore(pools.read.transactor, pools.write.transactor)(using blocking),
-      groupId = config.consumer.groupId,
-      topic = config.consumer.topic
-    )
-    val started = Await.result(supervisor.start(), ConsumerSupervisor.DrainTimeout)
-    logger.info(s"consumer supervisor: ${started.status.state.name}")
+      given system: ActorSystem = ActorSystem("cobalt")
+      openedSystem.set(Some(system))
+      given ExecutionContext = system.dispatcher
+      val shutdown = CoordinatedShutdown(system)
+      shutdown.addTask(CoordinatedShutdown.PhaseBeforeActorSystemTerminate, "close-resources"): () =>
+        Future:
+          closeOpened()
+          Done
 
-    // The read/replay half of the DLQ, with its own consumer and producer. Built after the write half and closed
-    // before it, so a replay can never outlive the publisher whose records it is putting back.
-    val deadLetterStore = KafkaDeadLetterStore.start(config.consumer, config.replay)
-    val deadLetterAdmin = DeadLetterAdmin(
-      store = deadLetterStore,
-      metrics = ReplayMetrics(telemetry.registry),
-      config = config.replay,
-      ownTopic = config.consumer.topic,
-      dlqTopic = config.consumer.dlqTopic
-    )
+      val health = HealthChecks.create()
+      val metrics = ConsumerMetrics(telemetry.registry)
+      val admin = Admin.create(adminProperties(config).asJava)
+      closeAdmin.set(() => admin.close())
+      // Sized to the probe interval: three missed ticks is a poller that has stopped, one is a slow broker.
+      val supervisorMetrics = SupervisorMetrics(telemetry.registry, config.lag.refreshInterval * 3)
 
-    // The probes go last, because both of the readings they take need something built above them. An earlier revision
-    // built them first and handed them an `AtomicReference` the supervisor was dropped into afterwards; the deferral
-    // was unnecessary — the admin client the probes are built around is created above and shared, so nothing here is
-    // actually circular — and it made a whole reading easy to forget. `dlq.depth` was registered and never written
-    // for exactly that reason. If a reading ever does need something constructed later, move the construction, not
-    // the reading: and if a reference must be deferred, it has to be an `AtomicReference` and not a captured `var`,
-    // because a mutable local captured by a closure compiles to a non-volatile `ObjectRef` field and the probe thread
-    // may then never observe the assignment at all.
-    val supervisorProbe = SupervisorProbe(
-      metrics = supervisorMetrics,
-      status = () => supervisor.status,
-      dlqDepth = () => deadLetterStore.depth().outstanding,
-      budget = ConsumerSupervisor.statusBudget(config.lag.requestTimeout)
-    )
-    val probes = Probes(
-      offsets = AdminOffsets(admin, config.lag.requestTimeout),
-      gauge = ConsumerLagGauge(telemetry.registry, config.consumer.groupId),
-      groupId = config.consumer.groupId,
-      dataSource = pools.read.get(),
-      health = health,
-      validationTimeout = database.read.validationTimeout,
-      supervisorState = Some(() => supervisorProbe.tick())
-    )
-    val poller = Probes.start(probes, config.lag.refreshInterval)
+      // Before the consumer exists, not after. A fresh deployment of this build has whatever partitions
+      // `V1__events.sql` created and nothing else, so the first batch through the stream would either fail with
+      // "no partition of relation found for row" or land in the default partition — where it is invisible to partition
+      // pruning and where its presence then blocks the partition this job is about to try to create.
+      val maintenance = MaintenanceJobs.start(
+        partitions = PartitionMaintenance(pools.write.get(), config.maintenance.policy),
+        rollup = RollupRefresh(pools.write.get()),
+        metrics = MaintenanceMetrics(telemetry.registry),
+        config = config.maintenance,
+        scheduler = system.scheduler
+      )(using blocking)
+      stopMaintenance.set(() => maintenance.close())
 
-    // Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an unknown
-    // algorithm, an HMAC algorithm with no secret, an RSA algorithm with an unparseable key — is a sentence naming the
-    // field. There is no path through this that starts the listener with the /admin routes open.
-    val verifier = JwtVerifier
-      .from(config.auth)
-      .fold(problem => throw IllegalStateException(s"cobalt auth configuration is unusable: $problem"), identity)
-    val auth = AdminAuth(verifier, config.auth)
-    val routes = CobaltRoutes(
-      AdminHandlers(
-        telemetry,
-        health,
-        deadLetterAdmin,
-        SupervisorAdmin(supervisor, ConsumerSupervisor.DrainTimeout, supervisorMetrics)
-      ),
-      auth
-    )
-    val adminServer = AdminServer(routes, config.server.host, config.server.port)
-    adminServer.start()
-    logger.info(
-      if config.auth.enabled then
-        s"admin authentication: ${config.auth.algorithm}, scopes " +
-          s"${config.auth.scopeFor(AdminScope.Read).getOrElse("<any>")}/" +
-          s"${config.auth.scopeFor(AdminScope.Write).getOrElse("<any>")}"
-      else "admin authentication: DISABLED — /admin is open to anyone who can reach this port"
-    )
+      val deadLetters = KafkaDeadLetterPublisher.start(config.consumer)
+      closeDeadLetters.set(() => deadLetters.close())
+      val decoder = RecordDecoder(DeadLetterSource, telemetry.tracing.tracer, Some(metrics))
+      val processor = BatchProcessor(
+        repository = repository,
+        deadLetters = deadLetters,
+        metrics = metrics,
+        source = DeadLetterSource,
+        attempts = config.consumer.writeAttempts,
+        backoff = () => after(config.consumer.retryDelay, system.scheduler)(Future.unit),
+        // The externalised offsets. `owner` is the container id, so a checkpoint that stops advancing names the
+        // replica that owned the partition when it did — the first thing worth knowing after a rebalance.
+        checkpoint = Some(
+          BatchProcessor.Checkpointing(config.consumer.groupId, sys.env.get("HOSTNAME").filter(_.nonEmpty))
+        )
+      )
 
-    val shutdown = CoordinatedShutdown(system)
-    shutdown.addTask(CoordinatedShutdown.PhaseServiceUnbind, "stop-admin-server"): () =>
-      Future:
-        quietly("stopping the admin server")(adminServer.stop())
-        Done
-    shutdown.addTask(CoordinatedShutdown.PhaseBeforeActorSystemTerminate, "close-resources"): () =>
-      Future:
-        quietly("stopping the probe scheduler")(poller.close())
-        // Cancelled before the pools close, or a maintenance tick lands on a closed DataSource during shutdown and
-        // logs a failure that is nothing but the shutdown itself.
-        quietly("cancelling the maintenance schedule")(maintenance.close())
-        // After the admin listener has been unbound in PhaseServiceUnbind, so an in-flight replay has already finished
-        // or been refused a connection; closing these while a produce is in flight would fail it at the last step.
-        quietly("closing the dead-letter reader")(deadLetterStore.close())
-        quietly("closing the dead-letter producer")(deadLetters.close())
-        quietly("closing the Kafka admin client")(admin.close())
-        quietly("closing the connection pools")(pools.close())
-        quietly("shutting down the JDBC dispatcher")(blocking.shutdown())
-        quietly("closing telemetry")(telemetry.close())
-        Done
+      // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is now a *factory* the
+      // supervisor calls once per start or resume — a drained stream is not restartable, so every resume needs a fresh
+      // one, and the supervisor is the thing that knows when.
+      val supervisor = ConsumerSupervisor(
+        factory = () => EventConsumer.start(config.consumer, config.restart, decoder, processor),
+        offsets = AdminOffsets(admin, config.lag.requestTimeout),
+        checkpoints = PostgresCheckpointStore(pools.read.transactor, pools.write.transactor)(using blocking),
+        groupId = config.consumer.groupId,
+        topic = config.consumer.topic
+      )
+      val started = Await.result(supervisor.start(), ConsumerSupervisor.DrainTimeout)
+      logger.info(s"consumer supervisor: ${started.status.state.name}")
 
-    CobaltApp(adminServer, supervisor, system)
+      // The read/replay half of the DLQ, with its own consumer and producer. Built after the write half and closed
+      // before it, so a replay can never outlive the publisher whose records it is putting back.
+      val deadLetterStore = KafkaDeadLetterStore.start(config.consumer, config.replay)
+      closeDeadLetterStore.set(() => deadLetterStore.close())
+      val deadLetterAdmin = DeadLetterAdmin(
+        store = deadLetterStore,
+        metrics = ReplayMetrics(telemetry.registry),
+        config = config.replay,
+        ownTopic = config.consumer.topic,
+        dlqTopic = config.consumer.dlqTopic
+      )
+
+      // The probes go last, because both of the readings they take need something built above them. An earlier revision
+      // built them first and handed them an `AtomicReference` the supervisor was dropped into afterwards; the deferral
+      // was unnecessary — the admin client the probes are built around is created above and shared, so nothing here is
+      // actually circular — and it made a whole reading easy to forget. `dlq.depth` was registered and never written
+      // for exactly that reason. If a reading ever does need something constructed later, move the construction, not
+      // the reading: and if a reference must be deferred, it has to be an `AtomicReference` and not a captured `var`,
+      // because a mutable local captured by a closure compiles to a non-volatile `ObjectRef` field and the probe thread
+      // may then never observe the assignment at all.
+      val supervisorProbe = SupervisorProbe(
+        metrics = supervisorMetrics,
+        status = () => supervisor.status,
+        dlqDepth = () => deadLetterStore.depth().outstanding,
+        budget = ConsumerSupervisor.statusBudget(config.lag.requestTimeout)
+      )
+      val probes = Probes(
+        offsets = AdminOffsets(admin, config.lag.requestTimeout),
+        gauge = ConsumerLagGauge(telemetry.registry, config.consumer.groupId),
+        groupId = config.consumer.groupId,
+        dataSource = pools.read.get(),
+        health = health,
+        validationTimeout = database.read.validationTimeout,
+        supervisorState = Some(() => supervisorProbe.tick())
+      )
+      val poller = Probes.start(probes, config.lag.refreshInterval)
+      stopPoller.set(() => poller.close())
+
+      // Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an unknown
+      // algorithm, an HMAC algorithm with no secret, an RSA algorithm with an unparseable key — is a sentence naming the
+      // field. There is no path through this that starts the listener with the /admin routes open.
+      val verifier = JwtVerifier
+        .from(config.auth)
+        .fold(problem => throw IllegalStateException(s"cobalt auth configuration is unusable: $problem"), identity)
+      val auth = AdminAuth(verifier, config.auth)
+      val routes = CobaltRoutes(
+        AdminHandlers(
+          telemetry,
+          health,
+          deadLetterAdmin,
+          SupervisorAdmin(supervisor, ConsumerSupervisor.DrainTimeout, supervisorMetrics)
+        ),
+        auth
+      )
+      val adminServer = AdminServer(routes, config.server.host, config.server.port)
+      try adminServer.start()
+      catch
+        case NonFatal(error) =>
+          // `start` throws before the listener is stored, so the unbind task must not be registered: it would stop
+          // an executor this catch already released.
+          quietly("stopping the admin server")(adminServer.stop())
+          throw error
+      shutdown.addTask(CoordinatedShutdown.PhaseServiceUnbind, "stop-admin-server"): () =>
+        Future:
+          quietly("stopping the admin server")(adminServer.stop())
+          Done
+      logger.info(
+        if config.auth.enabled then
+          s"admin authentication: ${config.auth.algorithm}, scopes " +
+            s"${config.auth.scopeFor(AdminScope.Read).getOrElse("<any>")}/" +
+            s"${config.auth.scopeFor(AdminScope.Write).getOrElse("<any>")}"
+        else "admin authentication: DISABLED — /admin is open to anyone who can reach this port"
+      )
+      CobaltApp(adminServer, supervisor, system)
+    catch case NonFatal(error) => abortStart(openedSystem.get(), () => closeOpened(), error)
+
+  /** Runs the closes armed so far and stops the actor system, then rethrows the boot failure.
+    *
+    * `pekko.daemonic` defaults to off. A system created before the auth or bind failure would otherwise keep the
+    * process alive with the pools and Kafka clients still open. The timeout covers the consumer drain that
+    * [[EventConsumer]] registers on the same shutdown.
+    */
+  private[cobalt] def abortStart(system: Option[ActorSystem], close: () => Unit, error: Throwable): Nothing =
+    system match
+      case Some(created) =>
+        try
+          val _ = Await.result(
+            CoordinatedShutdown(created).run(CoordinatedShutdown.UnknownReason),
+            ConsumerSupervisor.DrainTimeout * 2
+          )
+        catch
+          case NonFatal(during) =>
+            logger.warn(
+              "shutdown after a failed start did not finish: " +
+                Option(during.getMessage).getOrElse(during.getClass.getName)
+            )
+            close()
+            val _ = created.terminate()
+      case None =>
+        close()
+    throw error
 
   /** The admin client's settings. Only what it needs: this client exists for lag and reachability, and every extra
     * property is another way for a monitoring path to fail differently from the data path.

@@ -21,6 +21,8 @@
 
 package com.worxbend.wolfram
 
+import com.worxbend.observability.AuthMetrics
+import com.worxbend.observability.Meters
 import munit.FunSuite
 import scala.concurrent.duration.DurationInt
 
@@ -145,6 +147,27 @@ final class AuthSuite extends FunSuite:
           .getBytes("UTF-8")
       )
     assert(refuse(s"$header.$payload.").isInstanceOf[AuthProblem.Unauthenticated])
+
+  test("a bearer that does not split into two or three parts is a 401 that does not echo it"):
+    val pasted = "pasted-credential-that-must-not-leave-the-verifier"
+    // A trailing dot is dropped by jwt-scala's splitter, so it is still three parts. A fourth segment is the length
+    // failure, and that failure's message is the whole bearer.
+    val extraDot = s"${Tokens.signed()}.extra"
+    List(pasted, extraDot).foreach: bearer =>
+      val problem = refuse(bearer)
+      assertEquals(problem, AuthProblem.Unauthenticated(JwtVerifier.MalformedCredential))
+      assert(!problem.detail.contains(bearer))
+      assertEquals(AuthMetrics.classify(problem.detail), Meters.AuthReasons.Malformed)
+      ApiModel.authFailure(problem) match
+        case Unauthorized(error) =>
+          assertEquals(error.code, 401)
+          assertEquals(error.status, "UNAUTHENTICATED")
+          assertEquals(error.message, JwtVerifier.MalformedCredential)
+          assert(!error.message.contains(bearer))
+        case other => fail(s"expected 401, got $other")
+    val expired = refuse(Tokens.signed(expiresAt = Some(Fixtures.now.minusSeconds(1))))
+    assert(expired.detail.toLowerCase.contains("expired"), expired.detail)
+    assert(!expired.detail.contains(JwtVerifier.MalformedCredential))
 
   // --- configuration is validated at construction, not at request time -------------------------------------------
 

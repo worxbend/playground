@@ -360,7 +360,7 @@ object Presenter:
         if rows.isEmpty then "No events match this search"
         else s"Showing ${Format.count(rows.size.toLong)} of $total events",
       moreUrl = outcome.page.nextCursor.map(cursor => Urls.events(query.continuation(cursor))),
-      emptiness = Option.when(rows.isEmpty)(emptiness(query, outcome)),
+      emptiness = Option.when(rows.isEmpty)(emptiness(query, outcome, now)),
       sortUrl = Urls.events(flippedSort(query)),
       sortAria = if query.sort == SortDirection.Newest then "descending" else "ascending",
       sortLabel = if query.sort == SortDirection.Newest then "Sort oldest first" else "Sort newest first",
@@ -386,21 +386,23 @@ object Presenter:
     * operational incident — look like the third.
     */
   def emptiness(query: SearchQuery, outcome: SearchOutcome): Emptiness =
+    describeEmpty(query, outcome, endsNow = false)
+
+  /** Same empty state, with `now` so a window that already ended is not called "the last 7 days". */
+  def emptiness(query: SearchQuery, outcome: SearchOutcome, now: OffsetDateTime): Emptiness =
+    describeEmpty(query, outcome, outcome.window.until == now)
+
+  private def describeEmpty(query: SearchQuery, outcome: SearchOutcome, endsNow: Boolean): Emptiness =
     val hasFilter = query.raw.exists((key, _) => key != SearchQuery.VersionKey)
     val everything = Suggestion("Clear all filters", Urls.Events)
-    val lastWeek = Suggestion(
-      "Widen to the last 7 days",
-      Urls.events(
-        query.within(Rfc3339.render(outcome.window.until.minusDays(7)), Rfc3339.render(outcome.window.until))
-      )
-    )
+    val widen = widenSuggestion(query, outcome, endsNow)
     if !hasFilter then
       Emptiness(
         headline = "No events in the last 24 hours",
         explanation =
           "Nothing has been ingested in the default window. If devices are publishing, check that cobalt is " +
             "consuming and that its consumer-group lag is not growing.",
-        suggestions = Vector(lastWeek)
+        suggestions = widen.toVector
       )
     else
       Emptiness(
@@ -408,8 +410,29 @@ object Presenter:
         explanation =
           "Every filter below is applied at once. Remove the narrowest one — usually a device or a tag — or widen " +
             "the time window, then try again.",
-        suggestions = Vector(everything, lastWeek)
+        suggestions = everything +: widen.toVector
       )
+
+  /** A 7-day link only when that span strictly contains the current window and ends at `now`.
+    *
+    * `within` replaces the window with `[until - 7 days, until]`. Offering it for a wider search narrows the window,
+    * and offering it for a historical `until` is not the last 7 days from now. Those cases name the real bounds, or
+    * offer nothing when the span would not grow.
+    */
+  private def widenSuggestion(
+    query: SearchQuery,
+    outcome: SearchOutcome,
+    endsNow: Boolean
+  ): Option[Suggestion] =
+    val until = outcome.window.until
+    val widenedFrom = until.minusDays(7)
+    if !outcome.window.from.isAfter(widenedFrom) then None
+    else
+      val href = Urls.events(query.within(Rfc3339.render(widenedFrom), Rfc3339.render(until)))
+      val label =
+        if endsNow then "Widen to the last 7 days"
+        else s"Widen to ${Format.absolute(widenedFrom)} – ${Format.absolute(until)}"
+      Some(Suggestion(label, href))
 
   // ---------------------------------------------------------------------------------------------------------------
   // Detail

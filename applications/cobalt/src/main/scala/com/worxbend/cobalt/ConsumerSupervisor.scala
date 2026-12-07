@@ -298,10 +298,16 @@ final class ConsumerSupervisor(
       try scala.concurrent.Await.result(handle.drain(), ConsumerSupervisor.DrainTimeout)
       catch
         case NonFatal(error) =>
-          // A drain that times out has still stopped the fetcher; the in-flight batch may not have committed, which
-          // means a replay on the next start. Logged rather than surfaced as a failure because the consumer *is*
-          // stopped, which is what was asked for.
+          // drainAndShutdown closes the KafkaConsumer only after the stream finishes. A lock-stuck insert never
+          // finishes, so the client stays open and a resume starts a second one. shutdown() closes it first.
           logger.warn(s"the consumer did not drain cleanly: ${Option(error.getMessage).getOrElse("")}")
+          try scala.concurrent.Await.result(handle.shutdown(), ConsumerSupervisor.DrainTimeout)
+          catch
+            case NonFatal(shutdownError) =>
+              logger.warn(
+                "the consumer did not shut down after a failed drain: " +
+                  Option(shutdownError.getMessage).getOrElse(shutdownError.getClass.getName)
+              )
     current.updateAndGet(_.copy(handle = None))
     transitionTo(into)
 
@@ -375,6 +381,9 @@ final case class RestartOutcome(target: SeekTarget, offsets: List[SeekOffset], f
   */
 trait ConsumerHandle:
   def drain(): Future[org.apache.pekko.Done]
+
+  /** Closes the Kafka client when [[drain]] does not finish. A finished drain has already closed it. */
+  def shutdown(): Future[org.apache.pekko.Done]
   def completion: Future[org.apache.pekko.Done]
 
 /** Makes a fresh stream. Called once per `start` or `resume`; a stream is not restartable once drained. */

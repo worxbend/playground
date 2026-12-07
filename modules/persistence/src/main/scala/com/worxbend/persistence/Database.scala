@@ -25,7 +25,9 @@ import com.augustnagro.magnum.Transactor
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.metrics.MetricsTrackerFactory
+import java.sql.Connection
 import javax.sql.DataSource
+import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
 
 /** A source of a `DataSource`.
@@ -50,7 +52,17 @@ trait DataSourceProvider:
   */
 final class HikariPool private (private val pool: HikariDataSource) extends DataSourceProvider, AutoCloseable:
 
+  /** The live checkout path. `DataSource.getConnection` has no timeout argument; this one does. */
+  private val checkouts: com.zaxxer.hikari.pool.HikariPool = HikariPool.checkoutsOf(pool)
+
   def get(): DataSource = pool
+
+  /** Borrows one connection and gives up after `timeout`, independent of the pool's `connectionTimeout`.
+    *
+    * A readiness probe that called `getConnection` would wait out the pool timeout on a saturated pool and hold a
+    * search thread for that whole wait. `SQLException` is the timeout or a closed pool; the caller decides.
+    */
+  def borrow(timeout: FiniteDuration): Connection = checkouts.getConnection(timeout.toMillis)
 
   /** Magnum's entry point. Constructed once and shared: a `Transactor` is a value, not a connection. */
   val transactor: Transactor = Transactor(pool)
@@ -100,6 +112,19 @@ object HikariPool:
     // starts, and `HikariDataSource#setMetricsTrackerFactory` on an already-started pool throws.
     metrics.foreach(config.setMetricsTrackerFactory)
     HikariPool(HikariDataSource(config))
+
+  /** `HikariDataSource.getConnection` cannot take a timeout. The pool object that can is not part of the public type. */
+  private def checkoutsOf(source: HikariDataSource): com.zaxxer.hikari.pool.HikariPool =
+    def read(name: String): AnyRef =
+      val field = classOf[HikariDataSource].getDeclaredField(name)
+      field.setAccessible(true)
+      field.get(source)
+    read("fastPathPool") match
+      case live: com.zaxxer.hikari.pool.HikariPool => live
+      case _                                       =>
+        read("pool") match
+          case live: com.zaxxer.hikari.pool.HikariPool => live
+          case _ => throw IllegalStateException("HikariCP exposed no timed checkout")
 
 /** The two pools of ADR §5, opened and closed together.
   *

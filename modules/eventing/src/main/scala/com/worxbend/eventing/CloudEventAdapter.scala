@@ -38,6 +38,9 @@ import io.cloudevents.SpecVersion
 import io.cloudevents.core.builder.CloudEventBuilder
 import io.cloudevents.core.data.BytesCloudEventData
 import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Locale
 import scala.jdk.CollectionConverters.*
@@ -219,6 +222,8 @@ object CloudEventAdapter:
   /** [[payloadOf]], but a present JSON media type that does not parse is the parser message.
     *
     * An absent content type still falls back to opaque: that is the documented classifier. A declared JSON type is not.
+    * Malformed UTF-8 is not JSON text either: the charset constructor would substitute U+FFFD and a replaced body can
+    * parse into a different event.
     */
   private[eventing] def decodePayload(
     data: Option[Array[Byte]],
@@ -229,9 +234,22 @@ object CloudEventAdapter:
       val opaque = Payload.Opaque(Binary.copyOf(bytes), contentType.getOrElse(ContentType.OctetStream))
       contentType match
         case Some(media) if isJsonMediaType(media) =>
-          parser.parse(String(bytes, UTF_8)).left.map(_.message).map(Payload.Structured.apply)
-        case None    => Right(parser.parse(String(bytes, UTF_8)).fold(_ => opaque, Payload.Structured.apply))
+          utf8Text(bytes).flatMap(text => parser.parse(text).left.map(_.message)).map(Payload.Structured.apply)
+        case None =>
+          Right:
+            utf8Text(bytes).flatMap(text => parser.parse(text).left.map(_.message)).fold(
+              _ => opaque,
+              Payload.Structured.apply
+            )
         case Some(_) => Right(opaque)
+
+  /** Strict UTF-8. `new String(bytes, UTF_8)` replaces a malformed sequence with U+FFFD and the result can still parse. */
+  private[eventing] def utf8Text(bytes: Array[Byte]): Either[String, String] =
+    val decoder = UTF_8.newDecoder
+      .onMalformedInput(CodingErrorAction.REPORT)
+      .onUnmappableCharacter(CodingErrorAction.REPORT)
+    try Right(decoder.decode(ByteBuffer.wrap(bytes)).toString)
+    catch case _: CharacterCodingException => Left("payload is not valid UTF-8")
 
   private def representable(value: AttrValue): AttrValue = value match
     case AttrValue.Other(json) => AttrValue.Text(json.noSpaces)

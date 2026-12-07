@@ -334,8 +334,15 @@ object Fixtures:
   ) extends ConsumerHandle:
 
     private val done: Promise[org.apache.pekko.Done] = Promise[org.apache.pekko.Done]()
+    private val shutdowns = AtomicInteger(0)
 
     def drain(): Future[org.apache.pekko.Done] = drainOutcome()
+
+    def shutdown(): Future[org.apache.pekko.Done] =
+      val _ = shutdowns.incrementAndGet()
+      Future.successful(org.apache.pekko.Done)
+
+    def shutdownCount: Int = shutdowns.get()
 
     def completion: Future[org.apache.pekko.Done] = done.future
 

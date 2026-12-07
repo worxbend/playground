@@ -68,6 +68,19 @@ class CloudEventHeadersSuite extends FunSuite:
     assertEquals(CloudEventHeaders.get(headers, "k"), Some("second"))
     assertEquals(CloudEventHeaders.keys(headers).toSeq, Seq("k"))
 
+  test("toMap omits a null value, including one that replaces an earlier value, and keeps empty bytes"):
+    val headers = RecordHeaders()
+    val _ = headers.add("ce_specversion", null.asInstanceOf[Array[Byte]])
+    val _ = headers.add("ce_id", Array.emptyByteArray)
+    assertEquals(CloudEventHeaders.get(headers, "ce_specversion"), None)
+    assertEquals(CloudEventHeaders.get(headers, "ce_id"), Some(""))
+    assertEquals(CloudEventHeaders.toMap(headers), Map("ce_id" -> ""))
+    val replaced = RecordHeaders()
+    val _ = replaced.add("ce_type", "kept".getBytes("UTF-8"))
+    val _ = replaced.add("ce_type", null.asInstanceOf[Array[Byte]])
+    assertEquals(CloudEventHeaders.get(replaced, "ce_type"), None)
+    assertEquals(CloudEventHeaders.toMap(replaced), Map.empty[String, String])
+
   test("put replaces rather than appends, so repeated writes cannot accumulate"):
     val headers = RecordHeaders()
     val _ = CloudEventHeaders.put(headers, "k", "first")

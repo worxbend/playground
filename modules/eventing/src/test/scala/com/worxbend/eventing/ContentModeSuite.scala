@@ -147,7 +147,15 @@ class ContentModeSuite extends ScalaCheckSuite:
 
   test("an extension name the spec forbids is refused before the record is built"):
     val envelope = base.copy(extensions = Map("Tenant-Id" -> AttrValue.Text("acme")))
-    assert(ContentMode.write(ContentMode.Binary, envelope, RecordHeaders()).isLeft)
+    val headers = RecordHeaders()
+    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
+    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.kept")
+    val _ = CloudEventHeaders.put(headers, "content-type", "application/json")
+    assert(ContentMode.write(ContentMode.Binary, envelope, headers).isLeft)
+    assertEquals(CloudEventHeaders.get(headers, "ce_specversion"), Some("1.0"))
+    assertEquals(CloudEventHeaders.get(headers, "ce_type"), Some("com.example.kept"))
+    assertEquals(CloudEventHeaders.get(headers, "content-type"), Some("application/json"))
+    assertEquals(ContentMode.of(headers), Some(ContentMode.Binary))
     assert(KafkaCodecs.producerRecord(Topics.CloudEvents, envelope).isLeft)
 
   test("a record with no CloudEvents headers at all decodes to UnknownEncoding, not an exception"):
@@ -164,6 +172,48 @@ class ContentModeSuite extends ScalaCheckSuite:
     val _ = CloudEventHeaders.put(headers, CloudEventHeaders.ContentType, "application/json")
     val expected = parser.parse(String(bytes, UTF_8)).fold(_.message, _ => fail("fixture should not parse"))
     assertEquals(ContentMode.read(headers, Some(bytes)), Left(DecodeFailure.MalformedBinary(expected)))
+
+  private val malformedUtf8Json: Array[Byte] =
+    Array(0x7b, 0x22, 0x6b, 0x22, 0x3a, 0x22, 0x63, 0x61, 0x66, 0xff.toByte, 0x22, 0x7d)
+
+  test("malformed UTF-8 declared as JSON is not decoded as structured JSON"):
+    val headers = RecordHeaders()
+    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
+    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
+    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
+    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
+    val _ = CloudEventHeaders.put(headers, CloudEventHeaders.ContentType, "application/json")
+    ContentMode.read(headers, Some(malformedUtf8Json)) match
+      case Left(DecodeFailure.MalformedBinary(detail)) =>
+        assert(detail.contains("UTF-8"), detail)
+      case other => fail(s"expected MalformedBinary, got $other")
+
+  test("malformed UTF-8 with no content type stays opaque"):
+    val headers = RecordHeaders()
+    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
+    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
+    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
+    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
+    ContentMode.read(headers, Some(malformedUtf8Json)).map(_.payload) match
+      case Right(Payload.Opaque(_, _)) => ()
+      case other                       => fail(s"expected an opaque payload, got $other")
+
+  test("a structured body that is not UTF-8 is MalformedStructured"):
+    val headers = RecordHeaders()
+    val _ = CloudEventHeaders.put(headers, "content-type", "application/cloudevents+json")
+    val prefix = """{"specversion":"1.0","id":"caf""".getBytes(UTF_8)
+    val suffix = """","source":"/x","type":"com.example.a"}""".getBytes(UTF_8)
+    val bytes = prefix ++ Array(0xff.toByte) ++ suffix
+    ContentMode.read(headers, Some(bytes)) match
+      case Left(DecodeFailure.MalformedStructured(detail)) =>
+        assert(detail.contains("UTF-8"), detail)
+      case other => fail(s"expected MalformedStructured, got $other")
+
+  test("a structured body of valid non-ASCII UTF-8 still parses"):
+    val headers = RecordHeaders()
+    val _ = CloudEventHeaders.put(headers, "content-type", "application/cloudevents+json")
+    val json = """{"specversion":"1.0","id":"caf\u00e9","source":"/x","type":"com.example.a"}"""
+    assert(ContentMode.read(headers, Some(json.getBytes(UTF_8))).isRight)
 
   test("binary bytes with no content type that do not parse stay opaque"):
     val bytes = "not-json".getBytes(UTF_8)
@@ -265,11 +315,18 @@ class ContentModeSuite extends ScalaCheckSuite:
     )
     assertEquals(KafkaCodecs.decode(record).left.map(_.reason), Left("unknown-encoding"))
 
-  /** A declared JSON media type whose bytes are not JSON. Binary mode must refuse that; an absent type stays opaque. */
+  /** A declared JSON media type whose bytes are not JSON text. Binary mode must refuse that; an absent type stays
+    * opaque.
+    *
+    * Invalid UTF-8 is refused before parsing: the charset constructor would substitute U+FFFD and the replaced bytes
+    * can parse as a different payload.
+    */
   private def jsonRefusal(envelope: Envelope): Option[String] =
     envelope.dataContentType.filter(CloudEventAdapter.isJsonMediaType).flatMap: _ =>
       CloudEventAdapter.dataOf(envelope.payload).flatMap: bytes =>
-        parser.parse(String(bytes, UTF_8)).left.toOption.map(_.message)
+        CloudEventAdapter.utf8Text(bytes) match
+          case Left(reason) => Some(reason)
+          case Right(text)  => parser.parse(text).left.toOption.map(_.message)
 
   private def roundTrip(mode: ContentMode, envelope: Envelope): Either[String, Envelope] =
     roundTripInto(RecordHeaders(), mode, envelope)

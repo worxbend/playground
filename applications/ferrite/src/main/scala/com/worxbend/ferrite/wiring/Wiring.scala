@@ -34,10 +34,13 @@ import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import jakarta.inject.Inject
 import jakarta.inject.Provider
 import jakarta.inject.Singleton
+import java.sql.Connection
+import java.sql.SQLException
 import play.api.Configuration
 import play.api.inject.ApplicationLifecycle
 import pureconfig.ConfigSource
 import scala.concurrent.Future
+import scala.concurrent.duration.DurationInt
 
 /** Whether this replica can serve a search right now.
   *
@@ -100,22 +103,32 @@ final class Databases @Inject() (
   *
   * `Connection.isValid` and not `SELECT 1`: the driver implements it as a protocol-level check with a timeout the pool
   * cannot swallow, and it does not consume a statement slot on a pool whose whole budget is a two-second
-  * `statement_timeout`. The check runs on the search dispatcher because `getConnection` blocks — a probe that parks a
-  * request thread is a probe that takes the service down while reporting on it.
+  * `statement_timeout`. The check runs on the search dispatcher because checkout blocks — a probe that parks a request
+  * thread is a probe that takes the service down while reporting on it. The checkout itself gives up after one second,
+  * so a saturated pool is "not ready" rather than a three-second wait on one of the eight search threads.
   */
 @Singleton
 final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchExecutionContext) extends Readiness:
 
-  /** Seconds. Shorter than the pool's `connectionTimeout`, so a saturated pool answers "not ready" instead of hanging
-    * the probe until the orchestrator's own timeout fires and reports something less specific.
+  /** Seconds. The checkout itself uses the same bound. `isValid` runs only on a connection already in hand, so a
+    * saturated pool cannot stretch the probe out to `connectionTimeout`.
     */
   private val ValidationSeconds: Int = 1
 
   def check(): Future[Boolean] =
     Future:
-      val connection = databases.database.read.get().getConnection
-      try connection.isValid(ValidationSeconds)
-      finally connection.close()
+      borrow() match
+        case None             => false
+        case Some(connection) =>
+          try connection.isValid(ValidationSeconds)
+          finally connection.close()
+
+  /** `None` is a checkout that did not return in time, which is "not ready". A later `isValid` failure still fails the
+    * future, as it did when the connection was already in hand.
+    */
+  private def borrow(): Option[Connection] =
+    try Some(databases.database.read.borrow(1.second))
+    catch case _: SQLException => None
 
 /** The read-side repository, bound to the search pool and the bounded search dispatcher.
   *

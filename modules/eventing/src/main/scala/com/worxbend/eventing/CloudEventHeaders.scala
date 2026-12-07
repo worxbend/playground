@@ -87,8 +87,12 @@ object CloudEventHeaders:
 
   /** A snapshot of the headers as a map, last value winning per key. Used to record the context of a poison record in
     * the dead-letter payload; see [[DeadLetter]] for why lossy-but-readable is the right trade there.
+    *
+    * A null value is omitted, matching [[get]]. Storing it as `""` would make a missing `ce_specversion` reappear as
+    * binary mode when the snapshot is written back. An empty byte array is present and stays `""`.
     */
   def toMap(carrier: Headers): Map[String, String] =
-    carrier.iterator.asScala
-      .map(header => header.key -> Option(header.value).map(bytes => String(bytes, UTF_8)).getOrElse(""))
-      .toMap
+    carrier.iterator.asScala.foldLeft(Map.empty[String, String]): (seen, header) =>
+      Option(header.value) match
+        case Some(bytes) => seen.updated(header.key, String(bytes, UTF_8))
+        case None        => seen.removed(header.key)

@@ -26,6 +26,7 @@ import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.ferrite.web.view.OverviewPresenter
 import com.worxbend.persistence.repository.RollupStep
+import com.worxbend.persistence.repository.RollupTotals
 import munit.FunSuite
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -297,6 +298,15 @@ final class OverviewSuite extends FunSuite:
   test("the nav marks the overview as the current page"):
     val document = render()
     assertEquals(document.select("nav.app-nav a[aria-current=page]").text(), "Overview")
+
+  test("one error in 250 events is not rendered as zero percent of traffic"):
+    val query = SearchQuery.parse("").getOrElse(fail("query"))
+    val rare = overviewValue.copy(totals = RollupTotals(250L, 1L))
+    val none = overviewValue.copy(totals = RollupTotals(250L, 0L))
+    val rareDetail = OverviewPresenter.tiles(rare, query).find(_.label == "Errors").getOrElse(fail("errors")).detail
+    val noneDetail = OverviewPresenter.tiles(none, query).find(_.label == "Errors").getOrElse(fail("errors")).detail
+    assert(rareDetail.startsWith("<1%"), rareDetail)
+    assert(noneDetail.startsWith("0%"), noneDetail)
 
   private def overviewValue: com.worxbend.ferrite.overview.Overview =
     com.worxbend.ferrite.overview.Overview(
