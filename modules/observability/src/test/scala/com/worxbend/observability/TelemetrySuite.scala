@@ -140,6 +140,24 @@ final class TelemetrySuite extends munit.FunSuite:
       assert(series < attempted, "the cardinality cap did not engage")
     }
 
+  test("the type tag is capped on every event-type-tagged counter, so a producer inventing types cannot mint series"):
+    withTelemetry() { telemetry =>
+      val attempted = Telemetry.MaxEventTypeTagValues + 10
+      val tagged = List(Meters.IngestReceived, Meters.ConsumePersisted, Meters.EventUnrecognised)
+      tagged.foreach: name =>
+        (1 to attempted).foreach: i =>
+          telemetry.registry.counter(name, Meters.TagKeys.EventType, s"com.example.invented.$i").increment()
+      val exposition = telemetry.scrape()
+      tagged.foreach: name =>
+        val prefix = s"${name.replace('.', '_')}_total{"
+        val series = exposition.linesIterator.count(_.startsWith(prefix))
+        assert(series > 0, s"the $name family is absent entirely")
+        assert(
+          series <= Telemetry.MaxEventTypeTagValues,
+          s"$series type series of $name survived a cap of ${Telemetry.MaxEventTypeTagValues}"
+        )
+    }
+
   test("the Prometheus registry is shared, so a native collector lands in the same exposition"):
     withTelemetry() { telemetry =>
       // The anti-double-instrumentation property of ADR §7.1: one PrometheusRegistry, therefore one /metrics.
@@ -182,19 +200,6 @@ final class TelemetrySuite extends munit.FunSuite:
   // suite does. A timer can be configured with service level objectives and still reach Prometheus as count/sum/max if
   // the registry declines to publish them; the config would assert green either way, and the panel would be blank.
 
-  test("every timer family in the shared vocabulary publishes _bucket series"):
-    withTelemetry() { telemetry =>
-      Meters.Buckets.timers.keys.foreach: name =>
-        telemetry.registry.timer(name).record(7L, TimeUnit.MILLISECONDS)
-      val exposition = telemetry.scrape()
-      Meters.Buckets.timers.keys.foreach: name =>
-        val prometheus = name.replace('.', '_')
-        assert(
-          exposition.contains(s"${prometheus}_seconds_bucket"),
-          s"$name reached Prometheus without buckets — histogram_quantile cannot be written against it"
-        )
-    }
-
   test("the batch-size summary publishes _bucket series"):
     withTelemetry() { telemetry =>
       telemetry.registry.summary(Meters.ConsumeBatchSize).record(12)
@@ -223,7 +228,9 @@ final class TelemetrySuite extends munit.FunSuite:
     // SimpleMeterRegistry with no meter filters and therefore never apply the ladder at all.
     //
     // Registering each declared family here, against the Prometheus registry with the filters installed, is the
-    // cheapest way to make that class of mistake fail at build time rather than in a dashboard nobody is watching.
+    // cheapest way to make that class of mistake fail at build time rather than in a dashboard nobody is watching. It
+    // also covers the plainer failure: a family that reaches Prometheus without buckets cannot have histogram_quantile
+    // written against it.
     withTelemetry() { telemetry =>
       Meters.Buckets.timers.keys.foreach: name =>
         telemetry.registry.timer(name).record(1L, TimeUnit.MILLISECONDS)

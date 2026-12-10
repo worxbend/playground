@@ -33,6 +33,7 @@ import com.worxbend.ferrite.web.view.Format
 import com.worxbend.ferrite.web.view.Presenter
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
+import com.worxbend.observability.Meters
 import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.SearchPage
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -286,13 +287,8 @@ final class PresentationSuite extends FunSuite:
     val labels = Presenter.results(outcome, unfiltered, laterNow).emptiness.toVector.flatMap(_.suggestions.map(_.label))
     assertEquals(labels, Vector("Widen to the last 7 days"))
 
-  test("ferrite HTTP outcomes use Micrometer's buckets, including a 400 as a client error"):
-    assertEquals(MetricsFilter.outcome(100), "INFORMATIONAL")
-    assertEquals(MetricsFilter.outcome(202), "SUCCESS")
-    assertEquals(MetricsFilter.outcome(301), "REDIRECTION")
-    assertEquals(MetricsFilter.outcome(400), "CLIENT_ERROR")
-    assertEquals(MetricsFilter.outcome(503), "SERVER_ERROR")
-    assertEquals(MetricsFilter.outcome(0), "UNKNOWN")
+  test("ferrite HTTP outcomes are the shared buckets — the boundaries are MetersSuite's"):
+    assertEquals(MetricsFilter.outcome(400), Meters.HttpOutcomes.of(400))
 
   test("the results view reports an approximate total honestly"):
     val query = SearchQuery.parse("").getOrElse(fail("query"))

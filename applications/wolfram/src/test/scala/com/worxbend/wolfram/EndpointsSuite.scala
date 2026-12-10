@@ -23,6 +23,7 @@ package com.worxbend.wolfram
 
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.observability.AuthMetrics
+import com.worxbend.observability.Meters
 import io.circe.Json
 import io.circe.parser
 import io.micrometer.core.instrument.MeterRegistry
@@ -60,7 +61,8 @@ final class EndpointsSuite extends FunSuite:
 
   private def backend(
     publisher: EventPublisher,
-    registry: MeterRegistry = SimpleMeterRegistry()
+    registry: MeterRegistry = SimpleMeterRegistry(),
+    verifier: JwtVerifier = Tokens.verifier
   ): SttpBackend[Future, WebSockets] =
     val service = IngestionService(
       publisher,
@@ -70,7 +72,7 @@ final class EndpointsSuite extends FunSuite:
       () => Fixtures.now
     )
     TapirStubInterpreter(SttpBackendStub.asynchronousFuture)
-      .whenServerEndpointsRunLogic(IngestApi(service, Tokens.verifier, AuthMetrics(registry, "wolfram")).routes)
+      .whenServerEndpointsRunLogic(IngestApi(service, verifier, AuthMetrics(registry, "wolfram")).routes)
       .backend()
 
   private def post(
@@ -81,10 +83,12 @@ final class EndpointsSuite extends FunSuite:
   ): Response[Either[String, String]] =
     // Every request carries a valid publish token. The authenticated surface is the only surface, so a suite about
     // *content* has to get past the credential check to reach anything — the credential check itself is AuthSuite's.
-    val request = (headers ++ Tokens.bearerHeader)
+    Await.result(withHeaders(path, headers ++ Tokens.bearerHeader, body).send(backend(publisher)), 5.seconds)
+
+  private def withHeaders(path: Uri, headers: Map[String, String], body: String) =
+    headers
       .foldLeft(basicRequest.post(path))((req, header) => req.header(header._1, header._2, true))
       .body(bytes(body))
-    Await.result(request.send(backend(publisher)), 5.seconds)
 
   /** Accessors for the AIP-193 envelope. Written once because every failure has the same shape, which is the whole
     * point of the envelope — a test that reached into a different place per status would be evidence it was not.
@@ -106,6 +110,16 @@ final class EndpointsSuite extends FunSuite:
       .downField("metadata")
       .get[String](key)
       .toOption
+
+  /** `auth.decisions` for one outcome and reason; zero when the counter was never created. */
+  private def decisions(registry: MeterRegistry, outcome: String, reason: String): Double =
+    Option(
+      registry
+        .find(Meters.AuthDecisions)
+        .tag(Meters.TagKeys.Outcome, outcome)
+        .tag(Meters.TagKeys.AuthReason, reason)
+        .counter()
+    ).fold(0.0)(_.count())
 
   private def json(response: Response[Either[String, String]]): Json =
     val text = response.body.fold(error => error, identity)
@@ -272,10 +286,15 @@ final class EndpointsSuite extends FunSuite:
     assertEquals(response.code, StatusCode.PayloadTooLarge)
 
   test("validate agrees with create, because both call the same pure function"):
+    // Both codes first: two failures would otherwise agree on `None` and pass.
     val body = Fixtures.structuredBody()
-    val validated = json(post(validate, Fixtures.structuredHeaders, body)).hcursor
-    val created = json(post(single, Fixtures.structuredHeaders, body)).hcursor
-    assertEquals(validated.downField("event").get[String]("name").toOption, created.get[String]("name").toOption)
+    val validatedResponse = post(validate, Fixtures.structuredHeaders, body)
+    val createdResponse = post(single, Fixtures.structuredHeaders, body)
+    assertEquals(validatedResponse.code, StatusCode.Ok)
+    assertEquals(createdResponse.code, StatusCode.Ok)
+    val validated = json(validatedResponse).hcursor.downField("event").get[String]("name").toOption
+    val created = json(createdResponse).hcursor.get[String]("name").toOption
+    assertEquals(validated.getOrElse(fail("validate returned no name")), created.getOrElse(fail("create: no name")))
 
   // --- AIP-193 error envelope --------------------------------------------------------------------------------------
 
@@ -305,20 +324,43 @@ final class EndpointsSuite extends FunSuite:
 
   // --- authentication is on every route ----------------------------------------------------------------------------
 
-  test("no token is 401 with the AIP-193 envelope, on every operation"):
+  test("no token is 401 with the AIP-193 envelope, on every operation, and counted as absent"):
+    val registry = SimpleMeterRegistry()
     List(single, batch, validate).foreach: path =>
       val response = Await.result(
-        basicRequest.post(path).body(bytes(Fixtures.structuredBody())).send(backend(Fixtures.StubPublisher())),
+        basicRequest
+          .post(path)
+          .body(bytes(Fixtures.structuredBody()))
+          .send(backend(Fixtures.StubPublisher(), registry)),
         5.seconds
       )
       assertEquals(response.code, StatusCode.Unauthorized, path.toString)
       assertEquals(json(response).hcursor.downField("error").get[String]("status").toOption, Some("UNAUTHENTICATED"))
+    assertEquals(decisions(registry, Meters.Outcomes.Failure, Meters.AuthReasons.Absent), 3.0)
 
   test("a token without the publish scope is 403, not 401"):
     val readOnly = Map("Authorization" -> s"Bearer ${Tokens.signed(scopes = Set("events:read"))}")
-    val request = (Fixtures.structuredHeaders ++ readOnly)
-      .foldLeft(basicRequest.post(single))((req, header) => req.header(header._1, header._2, true))
-      .body(bytes(Fixtures.structuredBody()))
-    val response = Await.result(request.send(backend(Fixtures.StubPublisher())), 5.seconds)
+    val request = withHeaders(single, Fixtures.structuredHeaders ++ readOnly, Fixtures.structuredBody())
+    val registry = SimpleMeterRegistry()
+    val response = Await.result(request.send(backend(Fixtures.StubPublisher(), registry)), 5.seconds)
     assertEquals(response.code, StatusCode.Forbidden)
     assertEquals(json(response).hcursor.downField("error").get[String]("status").toOption, Some("PERMISSION_DENIED"))
+    assertEquals(decisions(registry, Meters.Outcomes.Failure, Meters.AuthReasons.ScopeMissing), 1.0)
+
+  test("a valid token is counted as accepted"):
+    val registry = SimpleMeterRegistry()
+    val request = withHeaders(single, Fixtures.structuredHeaders ++ Tokens.bearerHeader, Fixtures.structuredBody())
+    val response = Await.result(request.send(backend(Fixtures.StubPublisher(), registry)), 5.seconds)
+    assertEquals(response.code, StatusCode.Ok)
+    assertEquals(decisions(registry, Meters.Outcomes.Success, Meters.AuthReasons.Accepted), 1.0)
+    assertEquals(decisions(registry, Meters.Outcomes.Success, Meters.AuthReasons.Disabled), 0.0)
+
+  test("a disabled verifier admits the request and counts it as disabled, never as accepted"):
+    // Non-zero `disabled` in production is the alert for AUTH_ENABLED=false reaching the wrong environment.
+    val registry = SimpleMeterRegistry()
+    val disabled = Tokens.verifier(using Tokens.config.copy(enabled = false))
+    val request = withHeaders(single, Fixtures.structuredHeaders, Fixtures.structuredBody())
+    val response = Await.result(request.send(backend(Fixtures.StubPublisher(), registry, disabled)), 5.seconds)
+    assertEquals(response.code, StatusCode.Ok)
+    assertEquals(decisions(registry, Meters.Outcomes.Success, Meters.AuthReasons.Disabled), 1.0)
+    assertEquals(decisions(registry, Meters.Outcomes.Success, Meters.AuthReasons.Accepted), 0.0)

@@ -191,7 +191,9 @@ final class TemplateSuite extends FunSuite:
 
   test("user-controlled values are escaped, never emitted as markup"):
     val hostile = Fixtures.summary(subject = Some(Fixtures.hostileSubject))
-    val document = page("v=1", Vector(hostile))
+    // The filter carries the hostile value too, so the drill-down URLs inside the JSON islands are built from it.
+    val filter = s"v=1&device=${com.worxbend.ferrite.web.Query.encode(Fixtures.hostileSubject)}"
+    val document = page(filter, Vector(hostile))
     // jsoup would report a real <script> element if Twirl's escaping had been defeated with @Html.
     assertEquals(document.select("td.cell-subject script").size(), 0)
     assertEquals(document.select("td.cell-subject").first().text(), Fixtures.hostileSubject)
@@ -205,9 +207,13 @@ final class TemplateSuite extends FunSuite:
 
     // The islands carry the per-bucket drill-down URLs, which are built from the user's own filter values. A value
     // containing `</script>` would terminate the element early and everything after it would parse as markup — stored
-    // XSS through a chart. `Histogram.seriesJson` escapes `<`, `>` and `&` as \uXXXX, which is valid JSON that
-    // decodes identically and cannot close the element.
-    document.select("script[type=application/json]").asScala.toVector.foreach { island =>
+    // XSS through a chart. Two layers stand in the way: the URLs are percent-encoded, and `Histogram.seriesJson`
+    // escapes `<`, `>` and `&` as \uXXXX on top (asserted on its own in OverviewSuite). This pins the end result for
+    // a hostile filter that provably reached an island.
+    val islands = document.select("script[type=application/json]").asScala.toVector
+    assert(islands.nonEmpty, "no JSON island rendered — the escaping checks below would pass over nothing")
+    assert(islands.exists(_.data().contains("device=")), "the hostile filter never reached an island")
+    islands.foreach { island =>
       val raw = island.data()
       assert(!raw.contains("<"), s"an island can be closed from inside it: $raw")
       assert(!raw.contains(">"), s"an island can be closed from inside it: $raw")

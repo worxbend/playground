@@ -42,29 +42,22 @@ final class MetersSuite extends munit.FunSuite:
     * `Meters` returning `String`, minus the two that are URL paths and are asserted separately.
     */
   private val meterNames: List[String] =
-    Meters.getClass.getDeclaredMethods.toList
-      .filter(method => method.getParameterCount == 0 && method.getReturnType == classOf[String])
-      .map(method => method.invoke(Meters).asInstanceOf[String])
-      .filterNot(_.startsWith("/"))
-      .sorted
+    stringConstants(Meters).map(_._2).filterNot(_.startsWith("/")).sorted
 
+  /** The public no-arg `String` members of an object, paired with their names. */
+  private def stringConstants(owner: AnyRef): List[(String, String)] =
+    owner.getClass.getDeclaredMethods.toList
+      .filter(method => method.getParameterCount == 0 && method.getReturnType == classOf[String])
+      .map(method => method.getName -> method.invoke(owner).asInstanceOf[String])
+
+  /** Every tag key, discovered for the reason `meterNames` is: the hand-written list this replaced had already missed
+    * `command`, `direction`, `method`, `status` and `page`.
+    *
+    * `AuthReason` is excluded by name because it is a documented alias of `Reason` — the same key on purpose — and
+    * would otherwise read as a collision.
+    */
   private val tagKeys: List[String] =
-    List(
-      Meters.TagKeys.Service,
-      Meters.TagKeys.Version,
-      Meters.TagKeys.Instance,
-      Meters.TagKeys.EventType,
-      Meters.TagKeys.Mode,
-      Meters.TagKeys.Reason,
-      Meters.TagKeys.Topic,
-      Meters.TagKeys.Partition,
-      Meters.TagKeys.Group,
-      Meters.TagKeys.Shape,
-      Meters.TagKeys.Route,
-      Meters.TagKeys.Uri,
-      Meters.TagKeys.Outcome,
-      Meters.TagKeys.Job
-    )
+    stringConstants(Meters.TagKeys).filterNot((name, _) => name == "AuthReason").map(_._2).sorted
 
   test("meter names use Micrometer's dot convention, not the Prometheus spelling"):
     // Hard-coding underscores here would produce doubled names the day a second registry with a different naming
@@ -92,7 +85,36 @@ final class MetersSuite extends munit.FunSuite:
     ).foreach(name => assert(meterNames.contains(name), s"$name was not discovered"))
 
   test("no two tag keys collide"):
-    assertEquals(tagKeys.distinct.size, tagKeys.size, "two tag keys share a name")
+    assertEquals(tagKeys.distinct.size, tagKeys.size, s"two tag keys share a name: $tagKeys")
+
+  test("the discovered tag keys cover the ones the services tag with"):
+    // The same guard on the guard as for meter names: an empty discovery would make the collision test vacuous.
+    assert(tagKeys.sizeIs >= 15, s"only ${tagKeys.size} tag keys discovered — has Meters.TagKeys been restructured?")
+    List(Meters.TagKeys.EventType, Meters.TagKeys.Reason, Meters.TagKeys.Uri, Meters.TagKeys.Page).foreach: key =>
+      assert(tagKeys.contains(key), s"$key was not discovered")
+
+  test("the AuthReason alias is the Reason key, so auth and rejection panels group by one label"):
+    assertEquals(Meters.TagKeys.AuthReason, Meters.TagKeys.Reason)
+
+  test("HTTP outcomes bucket by status class, and anything outside 100-599 is UNKNOWN"):
+    val cases = List(
+      -1 -> Meters.HttpOutcomes.Unknown,
+      99 -> Meters.HttpOutcomes.Unknown,
+      100 -> Meters.HttpOutcomes.Informational,
+      199 -> Meters.HttpOutcomes.Informational,
+      200 -> Meters.HttpOutcomes.Success,
+      299 -> Meters.HttpOutcomes.Success,
+      300 -> Meters.HttpOutcomes.Redirection,
+      399 -> Meters.HttpOutcomes.Redirection,
+      400 -> Meters.HttpOutcomes.ClientError,
+      499 -> Meters.HttpOutcomes.ClientError,
+      500 -> Meters.HttpOutcomes.ServerError,
+      599 -> Meters.HttpOutcomes.ServerError,
+      600 -> Meters.HttpOutcomes.Unknown
+    )
+    cases.foreach((status, expected) => assertEquals(Meters.HttpOutcomes.of(status), expected, s"status $status"))
+    // Micrometer's own spelling, which a dashboard written for its HTTP instrumentation queries by hand.
+    assertEquals(Meters.HttpOutcomes.ClientError, "CLIENT_ERROR")
 
   test("the uninstrumented paths are the scrape and health endpoints"):
     // Leaving these in http.server.requests inflates request rate and gives the scrape endpoint a timeseries
