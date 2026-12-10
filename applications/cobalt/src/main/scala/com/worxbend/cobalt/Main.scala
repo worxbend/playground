@@ -95,39 +95,41 @@ object CobaltApp extends StrictLogging:
     */
   def start(config: CobaltConfig, database: DatabaseConfig, telemetry: Telemetry): CobaltApp =
     // Armed as each resource opens. The close task is registered as soon as the actor system exists, so an auth or
-    // bind failure still runs it. A captured `var` would be a non-volatile `ObjectRef`; the shutdown thread may then
-    // never observe the arming.
-    val closeTelemetry = AtomicReference[() => Unit](() => ())
-    val closePools = AtomicReference[() => Unit](() => ())
-    val stopBlocking = AtomicReference[() => Unit](() => ())
-    val closeAdmin = AtomicReference[() => Unit](() => ())
-    val stopMaintenance = AtomicReference[() => Unit](() => ())
-    val closeDeadLetters = AtomicReference[() => Unit](() => ())
-    val closeDeadLetterStore = AtomicReference[() => Unit](() => ())
-    val stopPoller = AtomicReference[() => Unit](() => ())
+    // bind failure still runs it.
+    val closePoller = Closer("stopping the probe scheduler")
+    val closeMaintenance = Closer("cancelling the maintenance schedule")
+    val closeDeadLetterStore = Closer("closing the dead-letter reader")
+    val closeDeadLetters = Closer("closing the dead-letter producer")
+    val closeAdmin = Closer("closing the Kafka admin client")
+    val closePools = Closer("closing the connection pools")
+    val closeBlocking = Closer("shutting down the JDBC dispatcher")
+    val closeTelemetry = Closer("closing telemetry")
+    // Run in this order. The maintenance schedule is cancelled before the pools close, or a tick lands on a closed
+    // DataSource during shutdown and logs a failure that is nothing but the shutdown itself. The DLQ reader and
+    // producer close after the admin listener has been unbound in PhaseServiceUnbind, so an in-flight replay has
+    // already finished or been refused a connection; closing them while a produce is in flight would fail it at the
+    // last step. Telemetry closes last, so every close before it is still measured.
+    val teardown = Vector(
+      closePoller,
+      closeMaintenance,
+      closeDeadLetterStore,
+      closeDeadLetters,
+      closeAdmin,
+      closePools,
+      closeBlocking,
+      closeTelemetry
+    )
     val openedSystem = AtomicReference[Option[ActorSystem]](None)
-    closeTelemetry.set(() => telemetry.close())
+    closeTelemetry.arm(telemetry.close())
 
-    def closeOpened(): Unit =
-      quietly("stopping the probe scheduler")(stopPoller.get()())
-      // Cancelled before the pools close, or a maintenance tick lands on a closed DataSource during shutdown and
-      // logs a failure that is nothing but the shutdown itself.
-      quietly("cancelling the maintenance schedule")(stopMaintenance.get()())
-      // After the admin listener has been unbound in PhaseServiceUnbind, so an in-flight replay has already finished
-      // or been refused a connection; closing these while a produce is in flight would fail it at the last step.
-      quietly("closing the dead-letter reader")(closeDeadLetterStore.get()())
-      quietly("closing the dead-letter producer")(closeDeadLetters.get()())
-      quietly("closing the Kafka admin client")(closeAdmin.get()())
-      quietly("closing the connection pools")(closePools.get()())
-      quietly("shutting down the JDBC dispatcher")(stopBlocking.get()())
-      quietly("closing telemetry")(closeTelemetry.get()())
+    def closeOpened(): Unit = teardown.foreach(_.run())
 
     try
       // `hikaricp.connections.*` on the same registry every other cobalt meter uses. On the write side the reading that
       // matters is `pending`: a consumer whose batch inserts are queueing for a connection has a lag problem the Kafka
       // meters will report and the database meters will explain.
       val pools = Database.open(database, Some(MicrometerMetricsTrackerFactory(telemetry.registry)))
-      closePools.set(() => pools.close())
+      closePools.arm(pools.close())
 
       // Migrations run here, before anything reads or writes. cobalt is the write side of this system, so it is the
       // service that must not start against a schema older than its own inserts. `Migrations.migrate` is idempotent, so
@@ -140,7 +142,7 @@ object CobaltApp extends StrictLogging:
       val blocking = ExecutionContext.fromExecutorService(
         Executors.newFixedThreadPool(database.write.maximumPoolSize, daemon("cobalt-jdbc"))
       )
-      stopBlocking.set(() => blocking.shutdown())
+      closeBlocking.arm(blocking.shutdown())
       val repository = PostgresEventRepository(pools.read.transactor, pools.write.transactor)(using blocking)
 
       given system: ActorSystem = ActorSystem("cobalt")
@@ -155,7 +157,7 @@ object CobaltApp extends StrictLogging:
       val health = HealthChecks.create()
       val metrics = ConsumerMetrics(telemetry.registry)
       val admin = Admin.create(adminProperties(config).asJava)
-      closeAdmin.set(() => admin.close())
+      closeAdmin.arm(admin.close())
       // Sized to the probe interval: three missed ticks is a poller that has stopped, one is a slow broker.
       val supervisorMetrics = SupervisorMetrics(telemetry.registry, config.lag.refreshInterval * 3)
 
@@ -170,10 +172,10 @@ object CobaltApp extends StrictLogging:
         config = config.maintenance,
         scheduler = system.scheduler
       )(using blocking)
-      stopMaintenance.set(() => maintenance.close())
+      closeMaintenance.arm(maintenance.close())
 
       val deadLetters = KafkaDeadLetterPublisher.start(config.consumer)
-      closeDeadLetters.set(() => deadLetters.close())
+      closeDeadLetters.arm(deadLetters.close())
       val decoder = RecordDecoder(DeadLetterSource, telemetry.tracing.tracer, Some(metrics))
       val processor = BatchProcessor(
         repository = repository,
@@ -205,7 +207,7 @@ object CobaltApp extends StrictLogging:
       // The read/replay half of the DLQ, with its own consumer and producer. Built after the write half and closed
       // before it, so a replay can never outlive the publisher whose records it is putting back.
       val deadLetterStore = KafkaDeadLetterStore.start(config.consumer, config.replay)
-      closeDeadLetterStore.set(() => deadLetterStore.close())
+      closeDeadLetterStore.arm(deadLetterStore.close())
       val deadLetterAdmin = DeadLetterAdmin(
         store = deadLetterStore,
         metrics = ReplayMetrics(telemetry.registry),
@@ -238,7 +240,7 @@ object CobaltApp extends StrictLogging:
         supervisorState = Some(() => supervisorProbe.tick())
       )
       val poller = Probes.start(probes, config.lag.refreshInterval)
-      stopPoller.set(() => poller.close())
+      closePoller.arm(poller.close())
 
       // Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an unknown
       // algorithm, an HMAC algorithm with no secret, an RSA algorithm with an unparseable key — is a sentence naming the
@@ -314,6 +316,17 @@ object CobaltApp extends StrictLogging:
       "request.timeout.ms" -> config.lag.requestTimeout.toMillis.toString,
       "default.api.timeout.ms" -> config.lag.requestTimeout.toMillis.toString
     )
+
+  /** One slot in the boot-failure and shutdown teardown: a no-op until the resource it guards has opened. An
+    * `AtomicReference` rather than a captured `var`, because the arming happens on the boot thread and the close on
+    * the shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never see written.
+    */
+  private final class Closer(label: String):
+    private val close = AtomicReference[() => Unit](() => ())
+
+    def arm(action: => Unit): Unit = close.set(() => action)
+
+    def run(): Unit = quietly(label)(close.get()())
 
   private def quietly(what: String)(action: => Unit): Unit =
     try action

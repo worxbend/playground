@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.StrictLogging
 import io.undertow.Undertow
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicReference
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
@@ -204,13 +205,14 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
 
   override def port: Int = bindPort
 
-  private var listener: Option[Undertow] = None
+  // Written on the boot thread, read and cleared on the shutdown thread: a plain `var` gives no visibility guarantee.
+  private val listener = AtomicReference[Option[Undertow]](None)
 
   /** Binds and starts. Idempotent only in the sense that a second call is a bug — it would leak the first listener, so
     * it throws rather than quietly rebinding.
     */
   def start(): Unit =
-    if listener.isDefined then throw IllegalStateException("the admin server is already started")
+    if listener.get().isDefined then throw IllegalStateException("the admin server is already started")
     cask.main.Main.silenceJboss()
     val server = Undertow.builder.addHttpListener(bindPort, bindHost).setHandler(defaultHandler).build
     try server.start()
@@ -218,7 +220,7 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
       case NonFatal(error) =>
         server.stop()
         throw error
-    listener = Some(server)
+    listener.set(Some(server))
     logger.info(s"cobalt admin endpoints listening on $bindHost:$boundPort")
 
   /** The port actually bound, which differs from the configured one whenever the configuration asks for `0` — the way a
@@ -226,6 +228,7 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
     */
   def boundPort: Int =
     listener
+      .get()
       .flatMap(_.getListenerInfo.asScala.headOption)
       .map(_.getAddress)
       .collect { case address: InetSocketAddress => address.getPort }
@@ -237,6 +240,5 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
     * the executor drains, and shutting the executor first would fail the requests already in it.
     */
   def stop(): Unit =
-    listener.foreach(_.stop())
-    listener = None
+    listener.getAndSet(None).foreach(_.stop())
     executionContext.shutdown()
