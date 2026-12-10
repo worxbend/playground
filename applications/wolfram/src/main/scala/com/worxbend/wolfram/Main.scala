@@ -64,17 +64,14 @@ final class WolframApp private (
   def port: Int = server.actualPort
 
   def close(): Unit =
-    quietly("closing the HTTP server")(await(server.close()))
+    quietly("closing the HTTP server")(WolframApp.await(server.close()))
     quietly("closing the Kafka publisher")(publisher.close())
     quietly("closing telemetry")(telemetry.close())
-    quietly("closing Vert.x")(await(vertx.close()))
+    quietly("closing Vert.x")(WolframApp.await(vertx.close()))
 
   private def quietly(what: String)(action: => Unit): Unit =
     try action
     catch case NonFatal(error) => logger.warn(s"$what failed during shutdown", error)
-
-  private def await(future: io.vertx.core.Future[Void]): Unit =
-    val _ = future.toCompletionStage.toCompletableFuture.get(WolframApp.ShutdownTimeoutSeconds, TimeUnit.SECONDS)
 
 object WolframApp:
 
@@ -84,29 +81,49 @@ object WolframApp:
   /** How long to wait for the listener to bind before declaring the boot failed. */
   val BindTimeout: Duration = 30.seconds
 
-  /** Builds and starts everything.
+  // Vert.x's own event loop must not run application logic: the Kafka publisher hands blocking work to its own thread,
+  // but response encoding and future callbacks still need somewhere to run, and borrowing the loop for them would
+  // couple every connection's latency to every other's.
+  private given ExecutionContext = ExecutionContext.global
+
+  /** Builds and starts everything, and takes ownership of `telemetry`: the returned app closes it, and so does a failed
+    * start.
     *
     * Blocks until the listener is bound: a `main` that returns before the port is open reports success for a process
     * that may be about to exit with "address already in use", and a test that races the bind is a flaky test.
+    *
+    * A failure closes whatever was already opened, in the same order as [[WolframApp.close]], then rethrows. Vert.x
+    * threads are not daemons, so a boot that failed after `Vertx.vertx()` would otherwise leave a JVM that logged the
+    * error and never exited.
     */
   def start(config: WolframConfig, telemetry: Telemetry): WolframApp =
-    // Vert.x's own event loop must not run application logic: the Kafka publisher hands blocking work to its own
-    // thread, but response encoding and future callbacks still need somewhere to run, and borrowing the loop for them
-    // would couple every connection's latency to every other's.
-    given ExecutionContext = ExecutionContext.global
-
-    val vertx = Vertx.vertx()
+    val closeTelemetry = Release("closing telemetry", () => telemetry.close())
+    val verifier = releasingOnFailure(closeTelemetry)(verifierFor(config.auth))
+    val vertx = releasingOnFailure(closeTelemetry)(Vertx.vertx())
+    val closeVertx = Release("closing Vert.x", () => await(vertx.close()))
     val metrics = IngestMetrics(telemetry.registry)
-    val publisher = KafkaEventPublisher.start(config.publisher, metrics, telemetry.tracing)
-    val service = IngestionService(publisher, TimeClamp.from(config.ingest), config.ingest, metrics)
-    // Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an
-    // unknown algorithm, an HMAC algorithm with no secret, an unparseable public key — becomes a startup error
-    // naming the field, which is the same discipline this service applies to its Kafka and time configuration.
-    val verifier = JwtVerifier
-      .from(config.auth)
-      .fold(problem => throw IllegalStateException(s"wolfram auth configuration is unusable: $problem"), identity)
-    val api = IngestApi(service, verifier, AuthMetrics(telemetry.registry, telemetry.config.serviceName))
+    val publisher =
+      releasingOnFailure(closeTelemetry, closeVertx)(
+        KafkaEventPublisher.start(config.publisher, metrics, telemetry.tracing)
+      )
+    val closePublisher = Release("closing the Kafka publisher", () => publisher.close())
+    val server =
+      releasingOnFailure(closePublisher, closeTelemetry, closeVertx):
+        val service = IngestionService(publisher, TimeClamp.from(config.ingest), config.ingest, metrics)
+        val api = IngestApi(service, verifier, AuthMetrics(telemetry.registry, telemetry.config.serviceName))
+        listen(vertx, config.server, router(vertx, api, telemetry, publisher))
+    new WolframApp(vertx, server, telemetry, publisher)
 
+  /** Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an unknown
+    * algorithm, an HMAC algorithm with no secret, an unparseable public key — becomes a startup error naming the field,
+    * which is the same discipline this service applies to its Kafka and time configuration.
+    */
+  private def verifierFor(auth: AuthConfig): JwtVerifier =
+    JwtVerifier
+      .from(auth)
+      .fold(problem => throw IllegalStateException(s"wolfram auth configuration is unusable: $problem"), identity)
+
+  private def router(vertx: Vertx, api: IngestApi, telemetry: Telemetry, publisher: EventPublisher): Router =
     // The tracing interceptor is prepended so the SERVER span is open before anything else — including the metrics
     // interceptor — runs, which is what puts `trace_id` in the MDC of every log line the request produces (ADR §7.2).
     val options: VertxFutureServerOptions =
@@ -123,16 +140,36 @@ object WolframApp:
     (api.routes ++ ApiDocs.routes).foreach: route =>
       val _ = interpreter.route(route)(router)
     AdminRoutes(telemetry, publisher).mount(router)
+    router
 
-    val bound = vertx
+  private def listen(vertx: Vertx, server: ServerConfig, router: Router): HttpServer =
+    vertx
       .createHttpServer()
       .requestHandler(router)
-      .listen(config.server.port, config.server.host)
+      .listen(server.port, server.host)
       .toCompletionStage
       .toCompletableFuture
       .get(BindTimeout.toSeconds, TimeUnit.SECONDS)
 
-    new WolframApp(vertx, bound, telemetry, publisher)
+  /** One step of undoing a partial start, named for the log line a failure of it would otherwise lose. */
+  final private case class Release(what: String, action: () => Unit)
+
+  /** Runs `open`; if it throws, runs `releases` in order and rethrows. A failing release is attached to the boot
+    * failure as suppressed, so the error that names the cause is the one that propagates.
+    */
+  private def releasingOnFailure[A](releases: Release*)(open: => A): A =
+    try open
+    catch
+      case NonFatal(error) =>
+        releases.foreach: release =>
+          try release.action()
+          catch
+            case NonFatal(during) =>
+              error.addSuppressed(IllegalStateException(s"${release.what} failed after a failed start", during))
+        throw error
+
+  private def await(future: io.vertx.core.Future[Void]): Unit =
+    val _ = future.toCompletionStage.toCompletableFuture.get(ShutdownTimeoutSeconds, TimeUnit.SECONDS)
 
 /** The process entry point. */
 object Main extends StrictLogging:
