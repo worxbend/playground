@@ -30,6 +30,7 @@ import com.worxbend.observability.Meters
 import com.worxbend.observability.Tracing
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
@@ -149,30 +150,34 @@ final class KafkaEventPublisher(
             val _ = promise.success(
               Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
             )
-          else
-            val cause = KafkaEventPublisher.describe(error)
-            val _ = span.setStatus(StatusCode.ERROR, cause)
-            val _ = span.recordException(error)
-            span.end()
-            metrics.published(topic, Meters.Outcomes.Failure, elapsed)
-            health.observe(reachable = false, now(), Some(cause))
-            LogContext.withSpan(span):
-              logger.warn(s"broker refused a record for topic $topic: $cause", error)
-            val _ = promise.success(Left(Rejection.BrokerUnavailable(cause)))
+          else failed(span, started, error, promise, "broker refused a record")
       )
     catch
       // send() throws synchronously when metadata cannot be fetched within max.block.ms, when the buffer is
       // exhausted, or when serialization fails. All three are "not durable", so they answer like a broker refusal.
-      case NonFatal(error) =>
-        val cause = KafkaEventPublisher.describe(error)
-        val _ = span.setStatus(StatusCode.ERROR, cause)
-        val _ = span.recordException(error)
-        span.end()
-        metrics.published(topic, Meters.Outcomes.Failure, System.nanoTime() - started)
-        health.observe(reachable = false, now(), Some(cause))
-        logger.warn(s"could not hand a record to the broker for topic $topic: $cause", error)
-        val _ = promise.success(Left(Rejection.BrokerUnavailable(cause)))
+      case NonFatal(error) => failed(span, started, error, promise, "could not hand a record to the broker")
     finally scope.close()
+
+  /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the record is
+    * not durable, so both close the span, count, mark the broker down and answer 503 identically.
+    */
+  private def failed(
+    span: Span,
+    started: Long,
+    error: Throwable,
+    promise: Promise[Either[Rejection, PublishAck]],
+    what: String
+  ): Unit =
+    val elapsed = System.nanoTime() - started
+    val cause = KafkaEventPublisher.describe(error)
+    val _ = span.setStatus(StatusCode.ERROR, cause)
+    val _ = span.recordException(error)
+    span.end()
+    metrics.published(topic, Meters.Outcomes.Failure, elapsed)
+    health.observe(reachable = false, now(), Some(cause))
+    LogContext.withSpan(span):
+      logger.warn(s"$what for topic $topic: $cause", error)
+    val _ = promise.success(Left(Rejection.BrokerUnavailable(cause)))
 
   /** Asks the broker for topic metadata and records the answer.
     *
@@ -249,12 +254,8 @@ object KafkaEventPublisher:
       "delivery.timeout.ms" -> config.deliveryTimeout.toMillis.toString,
       "request.timeout.ms" -> config.requestTimeout.toMillis.toString
     )
-    val producer =
-      KafkaProducer[String, Array[Byte]](
-        KafkaCodecs.producerConfig(settings),
-        StringSerializer(),
-        ByteArraySerializer()
-      )
+    // The executors come first because they are the steps that can throw on bad config (a non-positive queue
+    // capacity); a producer built before them would leak its network thread and sockets on that failure.
     val sender = boundedSender(config.queueCapacity)
     val prober: ScheduledExecutorService =
       Executors.newSingleThreadScheduledExecutor(daemon("wolfram-kafka-probe"))
@@ -262,6 +263,19 @@ object KafkaEventPublisher:
     val stopExecutors: () => Unit = () =>
       shutdown(prober)
       shutdown(sender)
+
+    val producer =
+      try
+        KafkaProducer[String, Array[Byte]](
+          KafkaCodecs.producerConfig(settings),
+          StringSerializer(),
+          ByteArraySerializer()
+        )
+      catch
+        case NonFatal(error) =>
+          try stopExecutors()
+          catch case NonFatal(cleanup) => error.addSuppressed(cleanup)
+          throw error
 
     val publisher =
       new KafkaEventPublisher(
