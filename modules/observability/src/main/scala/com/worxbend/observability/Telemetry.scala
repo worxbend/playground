@@ -43,7 +43,9 @@ import io.micrometer.java21.instrument.binder.jdk.VirtualThreadMetrics
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.prometheus.metrics.model.registry.PrometheusRegistry
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.duration.FiniteDuration
+import scala.util.control.NonFatal
 
 /** The observability composition root: one registry, one tracer, one identity, per process.
   *
@@ -238,9 +240,41 @@ object Telemetry:
 
   /** Full form, with the common tags chosen explicitly. */
   def start(config: TelemetryConfig, tracing: Tracing, tags: Tags): Telemetry =
-    val prometheusRegistry = PrometheusRegistry()
-    val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT, prometheusRegistry, Clock.SYSTEM)
+    start(config, tracing, tags, newBinders())
 
+  /** [[start]] with the binders supplied, so a test can make one fail.
+    *
+    * Takes ownership of `tracing` on entry. A failure anywhere in startup closes what has been opened so far — the
+    * binders, then the registry, then `tracing` — and rethrows with each close failure suppressed onto the original.
+    * Without that, a binder that throws during `bindTo` would leave the OTel SDK's export thread and the JMX listeners
+    * and JFR stream of the binders already bound running for the life of the JVM, with no handle left to close them.
+    */
+  private[observability] def start(
+    config: TelemetryConfig,
+    tracing: Tracing,
+    tags: Tags,
+    binders: => List[MeterBinder]
+  ): Telemetry =
+    val opened = ListBuffer[AutoCloseable](tracing)
+    try
+      val prometheusRegistry = PrometheusRegistry()
+      val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT, prometheusRegistry, Clock.SYSTEM)
+      // MeterRegistry declares `close()` but does not implement AutoCloseable.
+      val _ = opened += (() => registry.close())
+      installFilters(registry, tags)
+      val created = binders
+      val closeable = created.collect { case binder: AutoCloseable => binder }
+      val _ = opened ++= closeable
+      created.foreach(_.bindTo(registry))
+      new Telemetry(config, prometheusRegistry, registry, tracing, closeable)
+    catch
+      case NonFatal(error) =>
+        opened.reverseIterator.foreach: resource =>
+          try resource.close()
+          catch case NonFatal(suppressed) => error.addSuppressed(suppressed)
+        throw error
+
+  private def installFilters(registry: PrometheusMeterRegistry, tags: Tags): Unit =
     // Filters are applied to meters as they are registered, so both of these must be installed before any binder runs;
     // a meter created earlier keeps the tags it was born with and no later filter can retrofit them.
     val _ = registry.config.commonTags(tags)
@@ -260,11 +294,6 @@ object Telemetry:
     // combinations exist, and each of those is then multiplied by the bucket count of whichever ladder applies.
     bucketFilters().foreach: filter =>
       val _ = registry.config.meterFilter(filter)
-
-    val binders = newBinders()
-    binders.foreach(_.bindTo(registry))
-
-    new Telemetry(config, prometheusRegistry, registry, tracing, binders.collect { case c: AutoCloseable => c })
 
   /** Convenience for a service `main`: identity from the environment, tracing from `OTEL_*`. */
   def start(serviceName: String): Telemetry = start(TelemetryConfig.fromEnv(serviceName))

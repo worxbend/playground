@@ -21,8 +21,12 @@
 
 package com.worxbend.observability
 
+import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
+import io.micrometer.core.instrument.binder.MeterBinder
+import io.opentelemetry.api.OpenTelemetry
 import java.util.concurrent.TimeUnit
+import scala.collection.mutable.ListBuffer
 import scala.jdk.CollectionConverters.*
 
 /** The registry, the binders and the exposition.
@@ -155,6 +159,19 @@ final class TelemetrySuite extends munit.FunSuite:
     val telemetry = Telemetry.start(config, Tracing.noop)
     assert(telemetry.scrape().nonEmpty)
     telemetry.close()
+
+  test("a binder that fails to bind closes the binders, the registry and the tracer before rethrowing"):
+    val closed = ListBuffer.empty[String]
+    val tracing = Tracing(OpenTelemetry.noop(), onClose = () => closed += "tracing": Unit)
+    val healthy = new MeterBinder with AutoCloseable:
+      override def bindTo(registry: MeterRegistry): Unit = ()
+      override def close(): Unit = closed += "healthy": Unit
+    val broken = new MeterBinder:
+      override def bindTo(registry: MeterRegistry): Unit = throw IllegalStateException("bind failed")
+    val error = intercept[IllegalStateException]:
+      Telemetry.start(config, tracing, Telemetry.commonTags(config), List(healthy, broken))
+    assertEquals(error.getMessage, "bind failed")
+    assertEquals(closed.toList, List("healthy", "tracing"))
 
   test("the scrape content type is fixed and shared"):
     assertEquals(Telemetry.ContentType, "text/plain; version=0.0.4; charset=utf-8")
