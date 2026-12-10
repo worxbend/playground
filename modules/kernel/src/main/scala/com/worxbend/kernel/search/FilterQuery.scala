@@ -83,21 +83,50 @@ object FilterQuery:
     */
   val Version: String = "1"
 
-  private val TypeKey = "type"
-  private val SourceKey = "source"
-  private val DeviceKey = "device"
-  private val RoomKey = "room"
-  private val PersonKey = "person"
-  private val TagKey = "tag"
-  private val FromKey = "from"
-  private val UntilKey = "until"
-  private val SeverityKey = "severity"
-  private val DataKey = "data"
-  private val TextKey = "q"
-  private val VersionKey = "v"
+  /** The parameter names of the permalink grammar, published so that a web tier binding inputs to them, or a repository
+    * naming the link a slice implies, refers to the grammar instead of re-typing it. These strings are the wire format
+    * of every bookmarked URL: renaming one breaks those links, so a change here is a [[FilterQuery.Version]] bump, not
+    * a refactor.
+    */
+  object Keys:
+    /** The parameter carrying the grammar version; its value is [[FilterQuery.Version]]. */
+    val Version: String = "v"
+    val Type: String = "type"
+    val Source: String = "source"
+    val Device: String = "device"
+    val Room: String = "room"
+    val Person: String = "person"
+    val Tag: String = "tag"
+    val From: String = "from"
+    val Until: String = "until"
+    val Severity: String = "severity"
+    val Data: String = "data"
+    val Text: String = "q"
 
-  private val PathPrefix = "data."
-  private val ExtensionPrefix = "ext."
+    /** The two open-ended families, whose parameter names the user chooses: `data.<path>=<op><number>` and
+      * `ext.<name>=<value>`.
+      */
+    val PathPrefix: String = "data."
+    val ExtensionPrefix: String = "ext."
+
+    /** How a severity value spells "at least"; emitted always, optional on input. */
+    val AtLeast: String = ">="
+
+  private val TypeKey = Keys.Type
+  private val SourceKey = Keys.Source
+  private val DeviceKey = Keys.Device
+  private val RoomKey = Keys.Room
+  private val PersonKey = Keys.Person
+  private val TagKey = Keys.Tag
+  private val FromKey = Keys.From
+  private val UntilKey = Keys.Until
+  private val SeverityKey = Keys.Severity
+  private val DataKey = Keys.Data
+  private val TextKey = Keys.Text
+  private val VersionKey = Keys.Version
+
+  private val PathPrefix = Keys.PathPrefix
+  private val ExtensionPrefix = Keys.ExtensionPrefix
 
   /** Parameters that carry at most one value; a repeat is an error rather than a silent last-wins. */
   private val SingleValued: Set[String] =
@@ -210,7 +239,7 @@ object FilterQuery:
     case Filter.DeviceIn(vs)             => Right(vs.map(v => DeviceKey -> v))
     case Filter.RoomIn(vs)               => Right(vs.map(v => RoomKey -> v))
     case Filter.PersonIn(vs)             => Right(vs.map(v => PersonKey -> v))
-    case Filter.SeverityAtLeast(l)       => Right(Vector(SeverityKey -> s">=${l.label}"))
+    case Filter.SeverityAtLeast(l)       => Right(Vector(SeverityKey -> s"${Keys.AtLeast}${l.label}"))
     case Filter.TagsAll(vs)              => Right(vs.map(v => TagKey -> (v: String)))
     case Filter.PayloadContains(js)      => Right(Vector(DataKey -> js.noSpaces))
     case Filter.PayloadCmp(p, op, value) =>
@@ -320,7 +349,7 @@ object FilterQuery:
     */
   private def severityLeaf(raw: String): Result =
     Severity
-      .parse(raw.stripPrefix(">=").trim)
+      .parse(raw.stripPrefix(Keys.AtLeast).trim)
       .map(Filter.severityAtLeast)
       .left
       .map(FilterError.Invalid(SeverityKey, _))

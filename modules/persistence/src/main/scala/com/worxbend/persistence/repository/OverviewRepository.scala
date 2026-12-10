@@ -25,6 +25,7 @@ import com.augustnagro.magnum.DbCodec
 import com.augustnagro.magnum.Frag
 import com.augustnagro.magnum.Transactor
 import com.augustnagro.magnum.connect
+import com.worxbend.kernel.search.FilterQuery
 import com.worxbend.persistence.Sql
 import com.worxbend.persistence.Sql.++
 import java.time.Duration
@@ -65,9 +66,9 @@ final case class RollupTotals(events: Long, errors: Long) derives DbCodec
   * matched up by hand at the call site.
   */
 enum RollupDimension(val label: String, val filterKey: String):
-  case Type extends RollupDimension("type", "type")
-  case Source extends RollupDimension("source", "source")
-  case Severity extends RollupDimension("severity", "severity")
+  case Type extends RollupDimension("type", FilterQuery.Keys.Type)
+  case Source extends RollupDimension("source", FilterQuery.Keys.Source)
+  case Severity extends RollupDimension("severity", FilterQuery.Keys.Severity)
 
 /** The bucket width of the volume series.
   *

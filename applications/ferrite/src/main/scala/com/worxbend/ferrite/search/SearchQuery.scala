@@ -150,20 +150,19 @@ object SearchQuery:
   val SortKey: String = "sort"
 
   /** Filter-side parameter names this layer also has to name, because the filter bar binds inputs to them and the
-    * histogram narrows on them. They belong to `FilterQuery`'s grammar; duplicating the literals here is the price of
-    * that codec keeping its key names private, and `SearchQuerySuite` pins them against a real round trip.
+    * histogram narrows on them. They belong to `FilterQuery`'s grammar and are aliased from it, never re-typed.
     */
-  val VersionKey: String = "v"
-  val FromKey: String = "from"
-  val UntilKey: String = "until"
-  val TextKey: String = "q"
-  val SeverityKey: String = "severity"
+  val VersionKey: String = FilterQuery.Keys.Version
+  val FromKey: String = FilterQuery.Keys.From
+  val UntilKey: String = FilterQuery.Keys.Until
+  val TextKey: String = FilterQuery.Keys.Text
+  val SeverityKey: String = FilterQuery.Keys.Severity
 
   /** The two open-ended filter families, whose parameter *names* are chosen by the user: `data.<path>=<op><number>` and
     * `ext.<name>=<value>`. Everything else in the grammar has a fixed key.
     */
-  val PathPrefix: String = "data."
-  val ExtensionPrefix: String = "ext."
+  val PathPrefix: String = FilterQuery.Keys.PathPrefix
+  val ExtensionPrefix: String = FilterQuery.Keys.ExtensionPrefix
 
   /** Parameters this layer consumes. Everything else belongs to the kernel's filter codec. */
   val ControlKeys: Set[String] = Set(LimitKey, CursorKey, SortKey)
@@ -174,7 +173,7 @@ object SearchQuery:
     * (ADR §6.1), so a bare label means the same thing — but everything this application *emits* is prefixed, or two
     * URLs would describe one filter and a facet could not recognise its own selection.
     */
-  val AtLeast: String = ">="
+  val AtLeast: String = FilterQuery.Keys.AtLeast
 
   /** A severity as a permalink value reads it: the prefix is optional and the aliases the database folds are accepted,
     * exactly as `FilterQuery` does it. Canonical or nothing — the caller gets a `Severity` and cannot re-emit the

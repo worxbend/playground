@@ -63,16 +63,16 @@ object Presenter:
     * one place instead of a facet panel that silently stops filtering.
     */
   val FacetKeys: Vector[(FacetDimension, String)] = Vector(
-    FacetDimension.Type -> "type",
-    FacetDimension.Source -> "source",
-    FacetDimension.Device -> "device",
-    FacetDimension.Room -> "room",
-    FacetDimension.Person -> "person",
+    FacetDimension.Type -> FilterQuery.Keys.Type,
+    FacetDimension.Source -> FilterQuery.Keys.Source,
+    FacetDimension.Device -> FilterQuery.Keys.Device,
+    FacetDimension.Room -> FilterQuery.Keys.Room,
+    FacetDimension.Person -> FilterQuery.Keys.Person,
     FacetDimension.Severity -> SearchQuery.SeverityKey
   )
 
   /** The permalink parameter for the tag facet, which is not a [[FacetDimension]] — see [[tagFacet]]. */
-  val TagKey: String = "tag"
+  val TagKey: String = FilterQuery.Keys.Tag
 
   private val FacetLabels: Map[FacetDimension, String] = Map(
     FacetDimension.Type -> "Event type",
@@ -87,12 +87,12 @@ object Presenter:
     * they have their own inputs in the filter bar, and a chip duplicating a visible text field is noise.
     */
   private val ChipLabels: Vector[(String, String)] = Vector(
-    "type" -> "type",
-    "source" -> "source",
-    "device" -> "device",
-    "room" -> "room",
-    "person" -> "person",
-    "tag" -> "tag"
+    FilterQuery.Keys.Type -> "type",
+    FilterQuery.Keys.Source -> "source",
+    FilterQuery.Keys.Device -> "device",
+    FilterQuery.Keys.Room -> "room",
+    FilterQuery.Keys.Person -> "person",
+    FilterQuery.Keys.Tag -> "tag"
   )
 
   // ---------------------------------------------------------------------------------------------------------------
