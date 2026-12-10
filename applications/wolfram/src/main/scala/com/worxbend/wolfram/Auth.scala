@@ -123,13 +123,14 @@ final case class AuthConfig(
   */
 final class JwtVerifier private (
   config: AuthConfig,
-  algorithms: Either[Seq[JwtHmacAlgorithm], Seq[JwtAsymmetricAlgorithm]],
-  key: Either[String, PublicKey],
+  keying: JwtVerifier.Keying,
   clock: Clock
 ):
 
   private val options: JwtOptions =
     JwtOptions(leeway = config.leeway.toSeconds)
+
+  private val jwt: JwtCirce = JwtCirce(clock)
 
   /** Verifies a bearer token and, on success, the scope the operation requires.
     *
@@ -148,11 +149,11 @@ final class JwtVerifier private (
           decode(bearer).flatMap(claim => check(claim).flatMap(principal => authorise(principal, requiredScope)))
 
   private def decode(token: String): Either[AuthProblem, JwtClaim] =
-    val attempt: Try[JwtClaim] = (algorithms, key) match
-      case (Left(hmac), Left(secret))      => JwtCirce(clock).decode(token, secret, hmac, options)
-      case (Right(asym), Right(publicKey)) => JwtCirce(clock).decode(token, publicKey, asym, options)
-      // Unreachable: `from` pairs the algorithm family with the key type and refuses every other combination.
-      case _ => Failure(IllegalStateException("verifier built with a key that does not match its algorithm"))
+    val attempt: Try[JwtClaim] = keying match
+      case JwtVerifier.Keying.Hmac(algorithms, secret)    => jwt.decode(token, secret, algorithms, options)
+      case JwtVerifier.Keying.Asymmetric(algorithms, key) => jwt.decode(token, key, algorithms, options)
+      // Unreachable: `verify` answers a disabled verifier with `Anonymous` before it decodes anything.
+      case JwtVerifier.Keying.Disabled => Failure(IllegalStateException("a disabled verifier decodes no token"))
     attempt match
       case Success(claim) => Right(claim)
       case Failure(error) =>
@@ -215,6 +216,16 @@ object JwtVerifier:
     */
   val MalformedCredential: String = "the credential is malformed"
 
+  /** The algorithm family and the key it verifies with, as one value.
+    *
+    * One ADT rather than two parallel `Either`s, so an HMAC algorithm paired with an RSA key — the key-confusion
+    * mistake the pinned algorithm exists to prevent — cannot be constructed, not merely not constructed by `from`.
+    */
+  private enum Keying:
+    case Hmac(algorithms: Seq[JwtHmacAlgorithm], secret: String)
+    case Asymmetric(algorithms: Seq[JwtAsymmetricAlgorithm], key: PublicKey)
+    case Disabled
+
   private val hmac: Map[String, JwtHmacAlgorithm] =
     Map("HS256" -> JwtAlgorithm.HS256, "HS384" -> JwtAlgorithm.HS384, "HS512" -> JwtAlgorithm.HS512)
 
@@ -231,7 +242,7 @@ object JwtVerifier:
     *   the wall clock cannot be tested for expiry without sleeping.
     */
   def from(config: AuthConfig, clock: Clock = Clock.systemUTC()): Either[String, JwtVerifier] =
-    if !config.enabled then Right(new JwtVerifier(config, Left(Nil), Left(""), clock))
+    if !config.enabled then Right(new JwtVerifier(config, Keying.Disabled, clock))
     else
       val name = config.algorithm.trim.toUpperCase
       (hmac.get(name), asymmetric.get(name)) match
@@ -241,12 +252,12 @@ object JwtVerifier:
             case Some(secret) if secret.length < MinimumSecretLength =>
               // A short HMAC secret is a brute-forceable one, and this is the last moment anybody looks at it.
               Left(s"auth.secret is ${secret.length} characters; $name needs at least $MinimumSecretLength")
-            case Some(secret) => Right(new JwtVerifier(config, Left(Seq(algorithm)), Left(secret), clock))
+            case Some(secret) => Right(new JwtVerifier(config, Keying.Hmac(Seq(algorithm), secret), clock))
         case (_, Some(algorithm)) =>
           config.publicKey.map(_.trim).filter(_.nonEmpty) match
             case None      => Left(s"auth.algorithm is $name but auth.public-key is empty; set AUTH_PUBLIC_KEY")
             case Some(pem) =>
-              parsePublicKey(pem).map(key => new JwtVerifier(config, Right(Seq(algorithm)), Right(key), clock))
+              parsePublicKey(pem).map(key => new JwtVerifier(config, Keying.Asymmetric(Seq(algorithm), key), clock))
         case _ =>
           Left(s"auth.algorithm '$name' is not one of ${supportedAlgorithms.toList.sorted.mkString(", ")}")
 
