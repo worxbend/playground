@@ -23,6 +23,7 @@ package com.worxbend.persistence.repository
 
 import com.augustnagro.magnum.BatchUpdateResult
 import com.augustnagro.magnum.DbCodec
+import com.augustnagro.magnum.DbTx
 import com.augustnagro.magnum.Frag
 import com.augustnagro.magnum.Transactor
 import com.augustnagro.magnum.batchUpdate
@@ -110,7 +111,7 @@ final class PostgresEventRepository(read: Transactor, write: Transactor)(using e
   def insertAll(events: Vector[NewEvent]): Future[Long] =
     Future:
       if events.isEmpty then 0L
-      else transact(write)(write(events))
+      else transact(write)(insertBatch(events))
 
   /** The same insert, with the consumer's position written inside the same transaction.
     *
@@ -124,11 +125,11 @@ final class PostgresEventRepository(read: Transactor, write: Transactor)(using e
   def insertAllCheckpointed(events: Vector[NewEvent], commit: CheckpointCommit): Future[Long] =
     Future:
       transact(write):
-        val rows = if events.isEmpty then 0L else write(events)
-        checkpoints.record(commit.groupId, commit.owner, commit.positions)
+        val rows = if events.isEmpty then 0L else insertBatch(events)
+        checkpoints.record(commit)
         rows
 
-  private def write(events: Vector[NewEvent])(using com.augustnagro.magnum.DbTx): Long =
+  private def insertBatch(events: Vector[NewEvent])(using DbTx): Long =
     batchUpdate(events)(event => insertSql(event).update) match
       case BatchUpdateResult.Success(rows) => rows
       // The driver may report SUCCESS_NO_INFO for a batch. Assuming every row landed is the conservative

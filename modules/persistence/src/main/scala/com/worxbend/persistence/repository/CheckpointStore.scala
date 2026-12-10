@@ -88,6 +88,10 @@ trait CheckpointStore:
     */
   def record(groupId: String, owner: Option[String], positions: Vector[CheckpointWrite])(using DbTx): Unit
 
+  /** [[CheckpointCommit]] form of the three-argument `record`, so a caller holding the commit does not unpack it. */
+  final def record(commit: CheckpointCommit)(using DbTx): Unit =
+    record(commit.groupId, commit.owner, commit.positions)
+
   /** Every checkpoint for a group, most recently active first. Admin-path only. */
   def load(groupId: String): Future[Vector[Checkpoint]]
 

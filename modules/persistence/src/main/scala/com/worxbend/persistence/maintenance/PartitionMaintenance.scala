@@ -22,6 +22,7 @@
 package com.worxbend.persistence.maintenance
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.persistence.Database
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Instant
@@ -256,11 +257,7 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
       execute(connection, PartitionDdl.lockTimeout(policy.detachLockTimeout))
       execute(connection, PartitionDdl.detach(partition))
       connection.commit()
-    catch
-      case error: Throwable =>
-        try connection.rollback()
-        catch case NonFatal(suppressed) => error.addSuppressed(suppressed)
-        throw error
+    catch case error: Throwable => Database.preserving(error)(connection.rollback())
     finally connection.setAutoCommit(autoCommit)
 
   private def attachedPartitions(connection: Connection): Vector[MonthPartition] =
