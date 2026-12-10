@@ -212,6 +212,13 @@ object AdminRoutes:
 
   def json(status: Int, body: Json): AdminReply = AdminReply(status, JsonContentType, body.noSpaces)
 
+  /** The one error envelope every admin failure carries, `{"error": "..."}`. Callers that add fields merge them after
+    * it, so `error` stays the first key a human reading the raw body sees.
+    */
+  def errorBody(message: String): Json = Json.obj("error" -> Json.fromString(message))
+
+  def error(status: Int, message: String): AdminReply = json(status, errorBody(message))
+
   /** Every path this service serves, and what it takes to call it. `None` means deliberately unauthenticated.
     *
     * **This table exists because the failure it prevents is silent.** A route added without a guard answers 200 to

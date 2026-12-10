@@ -308,7 +308,7 @@ object DeadLetterReplay:
 
   /** Caps a listing string at [[PreviewBytes]] characters. Attribute text, detail and keys are attacker-controlled. */
   private def listed(value: String): String =
-    if value.length <= PreviewBytes then value else value.take(PreviewBytes)
+    value.take(PreviewBytes)
 
   /** The CloudEvents attributes a listing entry reports, in the order they are useful. */
   private val Attributes: Vector[String] = Vector("id", "type", "source", "subject", "time")
@@ -413,6 +413,11 @@ object DeadLetterReplay:
           Attributes.flatMap(name => obj(name).flatMap(_.asString).filter(_.nonEmpty).map(name -> listed(_))).toMap
         .getOrElse(Map.empty)
 
+  /** [[identity]] as the JSON object both the listing and the replay plan report, keys sorted so the two agree. */
+  def identityJson(deadLetter: DeadLetter): Json =
+    val sorted = identity(deadLetter).toVector.sortBy((name, _) => name)
+    Json.fromFields(sorted.map((name, value) => name -> Json.fromString(value)))
+
   /** The first [[PreviewBytes]] of the payload as text, plus its true length.
     *
     * Decoded as UTF-8 with replacement, which cannot throw on arbitrary bytes and cannot produce a string circe refuses
@@ -456,9 +461,7 @@ object DeadLetterReplay:
               "offset" -> Json.fromLong(deadLetter.origin.offset),
               "key" -> deadLetter.origin.key.fold(Json.Null)(key => Json.fromString(listed(key)))
             ),
-            "event" -> Json.fromFields(
-              identity(deadLetter).toVector.sortBy((name, _) => name).map((k, v) => k -> Json.fromString(v))
-            ),
+            "event" -> identityJson(deadLetter),
             "replayAttempts" -> ReplayHeaders.attemptsOf(deadLetter.headers).fold(_ => Json.Null, Json.fromInt),
             "payload" -> preview(deadLetter)
           )

@@ -99,7 +99,7 @@ final class SupervisorAdmin(
       yield (seekTarget, explicit)
 
     request match
-      case Left(problem)                           => AdminRoutes.json(400, error(problem))
+      case Left(problem)                           => AdminRoutes.error(400, problem)
       case Right((seekTarget, explicit)) if dryRun =>
         // A dry run resolves the target without stopping anything, which is the whole value: an operator can see
         // what `stored` or `earliest` actually means for this group before it costs a rebalance.
@@ -115,7 +115,7 @@ final class SupervisorAdmin(
         attempt(Await.result(supervisor.restart(seekTarget, explicit), timeout)) match
           case Left(problem) =>
             metrics.commandFailed(Meters.Commands.Restart)
-            AdminRoutes.json(409, error(problem))
+            AdminRoutes.error(409, problem)
           case Right(outcome) =>
             respond(supervisor.status): status =>
               metrics.command(Meters.Commands.Restart, changed = true)
@@ -168,10 +168,10 @@ final class SupervisorAdmin(
     try AdminRoutes.json(200, render(Await.result(action, timeout)))
     catch
       case _: java.util.concurrent.TimeoutException =>
-        AdminRoutes.json(504, error(s"the consumer did not answer within $timeout; it may still be transitioning"))
+        AdminRoutes.error(504, s"the consumer did not answer within $timeout; it may still be transitioning")
       case NonFatal(problem) =>
         logger.error("a consumer admin operation failed", problem)
-        AdminRoutes.json(500, error(Throwables.describe(problem)))
+        AdminRoutes.error(500, Throwables.describe(problem))
 
   private def attempt[A](result: => Either[String, A]): Either[String, A] =
     try result
@@ -202,5 +202,3 @@ final class SupervisorAdmin(
       "partition" -> Json.fromInt(spec.partition),
       "offset" -> Json.fromLong(spec.offset)
     )
-
-  private def error(message: String): Json = Json.obj("error" -> Json.fromString(message))

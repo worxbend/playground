@@ -115,7 +115,7 @@ final class DeadLetterAdmin(
     */
   def records(limit: Int, reason: String): AdminReply =
     ReplayRequest.parse(limit, reason, "", dryRun = true, config.maxRecords) match
-      case Left(problem)  => AdminRoutes.json(400, Json.obj("error" -> Json.fromString(problem)))
+      case Left(problem)  => AdminRoutes.error(400, problem)
       case Right(request) =>
         guard("read the dead-letter topic"):
           val found = scan(request)
@@ -151,7 +151,7 @@ final class DeadLetterAdmin(
     ReplayRequest.parse(limit, reason, refs, dryRun, config.maxRecords) match
       case Left(problem) =>
         metrics.operation(Meters.Outcomes.Failure)
-        AdminRoutes.json(400, Json.obj("error" -> Json.fromString(problem)))
+        AdminRoutes.error(400, problem)
       case Right(request) =>
         if !request.dryRun && !config.enabled then
           // A dry run is inspection and stays available: a deployment that has switched replay off still benefits from
@@ -160,10 +160,13 @@ final class DeadLetterAdmin(
           metrics.operation(Meters.Outcomes.Failure)
           AdminRoutes.json(
             403,
-            Json.obj(
-              "error" -> Json.fromString("replay is disabled on this deployment (cobalt.replay.enabled = false)"),
-              "hint" -> Json.fromString("dryRun=true still works and shows exactly what a replay would publish")
-            )
+            AdminRoutes
+              .errorBody("replay is disabled on this deployment (cobalt.replay.enabled = false)")
+              .deepMerge(
+                Json.obj(
+                  "hint" -> Json.fromString("dryRun=true still works and shows exactly what a replay would publish")
+                )
+              )
           )
         else
           guard("read the dead-letter topic"):
@@ -198,7 +201,7 @@ final class DeadLetterAdmin(
     logger.warn(s"a dead-letter replay was refused: $problem")
     AdminRoutes.json(
       422,
-      body(plan, ReplayOutcome(Vector.empty, None)).deepMerge(Json.obj("error" -> Json.fromString(problem)))
+      body(plan, ReplayOutcome(Vector.empty, None)).deepMerge(AdminRoutes.errorBody(problem))
     )
 
   /** Publishes the plan, one record at a time, stopping at the first refusal.
@@ -267,13 +270,7 @@ final class DeadLetterAdmin(
             "ref" -> Json.fromString(decision.source.ref),
             "attempt" -> Json.fromInt(decision.attempt),
             "reason" -> Json.fromString(decision.deadLetter.reason),
-            "event" -> Json.fromFields(
-              DeadLetterReplay
-                .identity(decision.deadLetter)
-                .toVector
-                .sortBy((name, _) => name)
-                .map((name, value) => name -> Json.fromString(value))
-            )
+            "event" -> DeadLetterReplay.identityJson(decision.deadLetter)
           )
         }*
       ),
@@ -300,4 +297,4 @@ final class DeadLetterAdmin(
       case NonFatal(error) =>
         val cause = RecordDecoder.describe(error)
         logger.warn(s"could not $what: $cause")
-        AdminRoutes.json(503, Json.obj("error" -> Json.fromString(s"could not $what: $cause")))
+        AdminRoutes.error(503, s"could not $what: $cause")

@@ -531,9 +531,9 @@ object AdminAuth:
     AdminReply(
       status,
       AdminRoutes.JsonContentType,
-      Json.obj("error" -> Json.fromString(cause)).noSpaces,
+      AdminRoutes.errorBody(cause).noSpaces,
       Seq("www-authenticate" -> s"""Bearer realm="cobalt-admin", error="invalid_token"""")
     )
 
   def forbidden(cause: String): AdminReply =
-    AdminReply(403, AdminRoutes.JsonContentType, Json.obj("error" -> Json.fromString(cause)).noSpaces)
+    AdminRoutes.error(403, cause)
