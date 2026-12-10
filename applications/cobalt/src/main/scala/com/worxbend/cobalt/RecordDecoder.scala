@@ -25,6 +25,7 @@ import com.worxbend.eventing.DeadLetter
 import com.worxbend.eventing.DecodeFailure
 import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.eventing.KafkaTrace
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Source
 import com.worxbend.observability.LogContext
@@ -112,8 +113,5 @@ final class RecordDecoder(source: Source, tracer: Tracer, metrics: Option[Consum
 
 object RecordDecoder:
 
-  /** Kafka and JSON exceptions frequently carry a null message, and a `null` in a DLQ `detail` field is worse than the
-    * class name.
-    */
-  def describe(error: Throwable): String =
-    Option(error.getMessage).filter(_.nonEmpty).getOrElse(error.getClass.getName)
+  /** A `null` in a DLQ `detail` field is worse than the class name; see [[com.worxbend.kernel.Throwables]]. */
+  def describe(error: Throwable): String = Throwables.describe(error)

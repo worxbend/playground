@@ -55,7 +55,12 @@ object ConsumerLag:
     */
   def lags(committed: Map[TopicPartition, Long], logEnds: Map[TopicPartition, Long]): Map[TopicPartition, Long] =
     committed.flatMap: (partition, offset) =>
-      logEnds.get(partition).map(end => partition -> math.max(0L, end - offset))
+      logEnds.get(partition).map(end => partition -> lag(offset, end))
+
+  /** One partition's lag, clamped at zero — the second rule of [[lags]], shared with the supervisor's status so the two
+    * numbers an operator compares cannot disagree.
+    */
+  def lag(committed: Long, end: Long): Long = math.max(0L, end - committed)
 
   /** Total lag across the group. The number an alert threshold is actually written against — per-partition lag answers
     * "which one", but only the sum answers "is the consumer falling behind".
@@ -119,16 +124,7 @@ final class AdminOffsets(admin: Admin, timeout: FiniteDuration):
   /** Log-end offsets for exactly the partitions asked for. `LATEST` is the offset of the *next* record to be written,
     * which is what makes `end - committed` a record count rather than a count off by one.
     */
-  def logEnds(partitions: Set[TopicPartition]): Map[TopicPartition, Long] =
-    if partitions.isEmpty then Map.empty
-    else
-      admin
-        .listOffsets(partitions.iterator.map(partition => partition -> OffsetSpec.latest()).toMap.asJava)
-        .all()
-        .get(timeout.toMillis, TimeUnit.MILLISECONDS)
-        .asScala
-        .toMap
-        .map((partition, info) => partition -> info.offset)
+  def logEnds(partitions: Set[TopicPartition]): Map[TopicPartition, Long] = offsetsAt(partitions, OffsetSpec.latest())
 
   /** Log-start offsets — where the retained log actually begins.
     *
@@ -137,15 +133,7 @@ final class AdminOffsets(admin: Admin, timeout: FiniteDuration):
     * position this service reports the position it actually set.
     */
   def logStarts(partitions: Set[TopicPartition]): Map[TopicPartition, Long] =
-    if partitions.isEmpty then Map.empty
-    else
-      admin
-        .listOffsets(partitions.iterator.map(partition => partition -> OffsetSpec.earliest()).toMap.asJava)
-        .all()
-        .get(timeout.toMillis, TimeUnit.MILLISECONDS)
-        .asScala
-        .toMap
-        .map((partition, info) => partition -> info.offset)
+    offsetsAt(partitions, OffsetSpec.earliest())
 
   /** Every partition of a topic, from cluster metadata.
     *
@@ -161,6 +149,20 @@ final class AdminOffsets(admin: Admin, timeout: FiniteDuration):
       .values
       .flatMap(description => description.partitions().asScala.map(p => TopicPartition(topic, p.partition())))
       .toSet
+
+  /** One `listOffsets` round trip, with `spec` applied to every partition. An empty set answers without touching the
+    * broker, so a group with nothing committed costs the poller no admin call.
+    */
+  private def offsetsAt(partitions: Set[TopicPartition], spec: => OffsetSpec): Map[TopicPartition, Long] =
+    if partitions.isEmpty then Map.empty
+    else
+      admin
+        .listOffsets(partitions.iterator.map(partition => partition -> spec).toMap.asJava)
+        .all()
+        .get(timeout.toMillis, TimeUnit.MILLISECONDS)
+        .asScala
+        .toMap
+        .map((partition, info) => partition -> info.offset)
 
   /** Moves a group's committed offsets.
     *

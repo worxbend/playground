@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Source
 import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.Database
@@ -33,7 +34,6 @@ import com.worxbend.persistence.repository.PostgresCheckpointStore
 import com.worxbend.persistence.repository.PostgresEventRepository
 import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import java.util.concurrent.Executors
-import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.clients.admin.Admin
 import org.apache.pekko.Done
@@ -140,7 +140,10 @@ object CobaltApp extends StrictLogging:
       // Bounded and sized to the write pool (ADR §0, decision 8): more threads than connections only moves the queue
       // into `getConnection`, where the pool's timeout stops being the thing that sheds load.
       val blocking = ExecutionContext.fromExecutorService(
-        Executors.newFixedThreadPool(database.write.maximumPoolSize, daemon("cobalt-jdbc"))
+        Executors.newFixedThreadPool(
+          database.write.maximumPoolSize,
+          Thread.ofPlatform().name("cobalt-jdbc").daemon(true).factory()
+        )
       )
       closeBlocking.arm(blocking.shutdown())
       val repository = PostgresEventRepository(pools.read.transactor, pools.write.transactor)(using blocking)
@@ -198,9 +201,10 @@ object CobaltApp extends StrictLogging:
       // one, and the supervisor is the thing that knows when. Its futures block on Kafka admin calls and drains, so they
       // run on Pekko's blocking-IO dispatcher, not on the default one that also runs the stream's own stages.
       val supervisorEc = system.dispatchers.lookup("pekko.actor.default-blocking-io-dispatcher")
+      val adminOffsets = AdminOffsets(admin, config.lag.requestTimeout)
       val supervisor = ConsumerSupervisor(
         factory = () => EventConsumer.start(config.consumer, config.restart, decoder, processor),
-        offsets = AdminOffsets(admin, config.lag.requestTimeout),
+        offsets = adminOffsets,
         checkpoints = PostgresCheckpointStore(pools.read.transactor, pools.write.transactor)(using blocking),
         groupId = config.consumer.groupId,
         topic = config.consumer.topic
@@ -235,13 +239,13 @@ object CobaltApp extends StrictLogging:
         budget = ConsumerSupervisor.statusBudget(config.lag.requestTimeout)
       )
       val probes = Probes(
-        offsets = AdminOffsets(admin, config.lag.requestTimeout),
+        offsets = adminOffsets,
         gauge = ConsumerLagGauge(telemetry.registry, config.consumer.groupId),
         groupId = config.consumer.groupId,
         dataSource = pools.read.get(),
         health = health,
         validationTimeout = database.read.validationTimeout,
-        supervisorState = Some(() => supervisorProbe.tick())
+        supervisorState = () => supervisorProbe.tick()
       )
       val poller = Probes.start(probes, config.lag.refreshInterval)
       closePoller.arm(poller.close())
@@ -301,8 +305,7 @@ object CobaltApp extends StrictLogging:
         catch
           case NonFatal(during) =>
             logger.warn(
-              "shutdown after a failed start did not finish: " +
-                Option(during.getMessage).getOrElse(during.getClass.getName)
+              s"shutdown after a failed start did not finish: ${Throwables.describe(during)}"
             )
             close()
             val _ = created.terminate()
@@ -340,12 +343,6 @@ object CobaltApp extends StrictLogging:
   private def quietly(what: String)(action: => Unit): Unit =
     try action
     catch case NonFatal(error) => logger.warn(s"$what failed during shutdown", error)
-
-  private def daemon(name: String): ThreadFactory =
-    runnable =>
-      val thread = Thread(runnable, name)
-      thread.setDaemon(true)
-      thread
 
 /** The process entry point. */
 object Main extends StrictLogging:

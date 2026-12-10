@@ -118,7 +118,11 @@ final class IngestionService(
 
   /** The byte bound both entry points apply before decoding anything, so an oversized body is never parsed. */
   private def withinSize(body: Array[Byte]): Either[Rejection, Unit] =
-    Either.cond(body.length <= limits.maxEventBytes, (), Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes"))
+    Either.cond(
+      body.length <= limits.maxEventBytes,
+      (),
+      Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes")
+    )
 
   private def check(envelope: Envelope, mode: ContentMode, instant: Instant): Either[Rejection, Accepted] =
     clamp

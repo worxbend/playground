@@ -24,6 +24,7 @@ package com.worxbend.wolfram
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.eventing.KafkaTrace
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.observability.LogContext
 import com.worxbend.observability.Meters
@@ -38,11 +39,10 @@ import java.time.Duration as JavaDuration
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -234,11 +234,8 @@ object KafkaEventPublisher:
       .put(MessagingKey, key)
       .build()
 
-  /** A Kafka exception's message is frequently null (`TimeoutException` in particular), and a null in an HTTP body or a
-    * span status is worse than the class name.
-    */
-  def describe(error: Throwable): String =
-    Option(error.getMessage).filter(_.nonEmpty).getOrElse(error.getClass.getName)
+  /** A null in an HTTP body or a span status is worse than the class name; see [[com.worxbend.kernel.Throwables]]. */
+  def describe(error: Throwable): String = Throwables.describe(error)
 
   /** Builds the production publisher: a real `KafkaProducer`, the bounded sender, and the readiness prober.
     *
@@ -263,7 +260,7 @@ object KafkaEventPublisher:
     // capacity); a producer built before them would leak its network thread and sockets on that failure.
     val sender = boundedSender(config.queueCapacity)
     val prober: ScheduledExecutorService =
-      Executors.newSingleThreadScheduledExecutor(daemon("wolfram-kafka-probe"))
+      Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("wolfram-kafka-probe").daemon(true).factory())
 
     val stopExecutors: () => Unit = () =>
       shutdown(prober)
@@ -313,15 +310,9 @@ object KafkaEventPublisher:
       0L,
       TimeUnit.MILLISECONDS,
       ArrayBlockingQueue[Runnable](queueCapacity),
-      daemon("wolfram-kafka-sender"),
+      Thread.ofPlatform().name("wolfram-kafka-sender").daemon(true).factory(),
       ThreadPoolExecutor.AbortPolicy()
     )
-
-  private def daemon(name: String): ThreadFactory =
-    runnable =>
-      val thread = Thread(runnable, name)
-      thread.setDaemon(true)
-      thread
 
   private def shutdown(executor: ExecutorService): Unit =
     executor.shutdown()

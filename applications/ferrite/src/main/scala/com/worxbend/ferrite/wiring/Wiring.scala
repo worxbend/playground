@@ -23,6 +23,7 @@ package com.worxbend.ferrite.wiring
 
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchExecutionContext
+import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Telemetry
 import com.worxbend.observability.TelemetryConfig
 import com.worxbend.persistence.Database
@@ -135,7 +136,7 @@ final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchE
     try Some(databases.database.read.borrow(1.second))
     catch
       case error: SQLException =>
-        logger.warn(s"read pool checkout failed: ${error.getMessage}")
+        logger.warn(s"read pool checkout failed: ${Throwables.describe(error)}")
         None
 
 /** The read-side repository, bound to the search pool and the bounded search dispatcher.

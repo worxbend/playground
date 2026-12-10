@@ -22,6 +22,8 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
+import com.worxbend.observability.Meters
 import com.worxbend.persistence.repository.CheckpointStore
 import java.time.Clock
 import java.time.Instant
@@ -127,8 +129,6 @@ final class ConsumerSupervisor(
     */
   def state: RunState = current.get().state
 
-  def running: Boolean = state.consuming
-
   /** The full picture: lifecycle state plus committed, stored and end offsets per partition.
     *
     * Every Kafka and database call here is best-effort. An admin timeout must not make this endpoint fail: the state
@@ -167,7 +167,7 @@ final class ConsumerSupervisor(
             for
               c <- committed
               e <- end
-            yield math.max(0L, e - c)
+            yield ConsumerLag.lag(c, e)
         )
       ConsumerStatus(
         state = snapshot.state,
@@ -182,14 +182,14 @@ final class ConsumerSupervisor(
       )
 
   /** Starts the stream if it is not already running. Idempotent. */
-  def start(): Future[LifecycleResult] = command("start"):
+  def start(): Future[LifecycleResult] = command(Meters.Commands.Start):
     if current.get().state.consuming then false
     else
       materialise()
       true
 
   /** Drains and stops. Idempotent; a second call on a stopped consumer changes nothing and says so. */
-  def stop(): Future[LifecycleResult] = command("stop"):
+  def stop(): Future[LifecycleResult] = command(Meters.Commands.Stop):
     if !current.get().state.consuming then false
     else
       drain(RunState.Stopped)
@@ -201,13 +201,13 @@ final class ConsumerSupervisor(
     * `stopped` and stay quiet for `paused`, because one of them is somebody deliberately holding the pipeline while
     * they work on the database.
     */
-  def pause(): Future[LifecycleResult] = command("pause"):
+  def pause(): Future[LifecycleResult] = command(Meters.Commands.Pause):
     if current.get().state == RunState.Paused then false
     else
       if current.get().state.consuming then drain(RunState.Paused) else transitionTo(RunState.Paused)
       true
 
-  def resume(): Future[LifecycleResult] = command("resume"):
+  def resume(): Future[LifecycleResult] = command(Meters.Commands.Resume):
     if current.get().state.consuming then false
     else
       materialise()
@@ -316,8 +316,7 @@ final class ConsumerSupervisor(
           catch
             case NonFatal(shutdownError) =>
               logger.warn(
-                "the consumer did not shut down after a failed drain: " +
-                  Option(shutdownError.getMessage).getOrElse(shutdownError.getClass.getName)
+                s"the consumer did not shut down after a failed drain: ${Throwables.describe(shutdownError)}"
               )
     current.updateAndGet(_.copy(handle = None))
     transitionTo(into)
@@ -468,5 +467,5 @@ object ConsumerSupervisor:
     try Some(act)
     catch
       case NonFatal(error) =>
-        logger.warn(s"$what unavailable: ${Option(error.getMessage).getOrElse(error.getClass.getName)}")
+        logger.warn(s"$what unavailable: ${Throwables.describe(error)}")
         None

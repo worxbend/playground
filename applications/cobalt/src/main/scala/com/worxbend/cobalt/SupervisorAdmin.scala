@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Meters
 import io.circe.Encoder
 import io.circe.Json
@@ -170,11 +171,11 @@ final class SupervisorAdmin(
         AdminRoutes.json(504, error(s"the consumer did not answer within $timeout; it may still be transitioning"))
       case NonFatal(problem) =>
         logger.error("a consumer admin operation failed", problem)
-        AdminRoutes.json(500, error(Option(problem.getMessage).getOrElse(problem.getClass.getName)))
+        AdminRoutes.json(500, error(Throwables.describe(problem)))
 
   private def attempt[A](result: => Either[String, A]): Either[String, A] =
     try result
-    catch case NonFatal(problem) => Left(Option(problem.getMessage).getOrElse(problem.getClass.getName))
+    catch case NonFatal(problem) => Left(Throwables.describe(problem))
 
   /** What a restart *would* seek to, computed from the status this endpoint already fetched.
     *

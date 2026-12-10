@@ -22,9 +22,9 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration
@@ -47,7 +47,7 @@ final class Probes(
   dataSource: DataSource,
   health: HealthChecks,
   validationTimeout: FiniteDuration,
-  supervisorState: Option[() => Unit] = None
+  supervisorState: () => Unit
 ) extends StrictLogging:
 
   /** One round: broker reachability, lag, then database reachability. Public so a test — and the composition root's
@@ -59,7 +59,7 @@ final class Probes(
     // The supervisor's gauges ride this tick rather than owning a scheduler. They are read from the same admin
     // round trips lag already makes, and a second timer would double the load on the broker to answer a question
     // that changes at the same rate.
-    supervisorState.foreach(observe => quietly("reading the supervisor state")(observe()))
+    quietly("reading the supervisor state")(supervisorState())
 
   /** Runs a best-effort reading, logging rather than propagating. A gauge that could not be read must not take the
     * probe's other two readings — broker and database reachability — down with it.
@@ -67,8 +67,7 @@ final class Probes(
   private def quietly(what: String)(act: => Unit): Unit =
     try act
     catch
-      case scala.util.control.NonFatal(error) =>
-        logger.warn(s"$what failed: ${Option(error.getMessage).getOrElse(error.getClass.getName)}")
+      case NonFatal(error) => logger.warn(s"$what failed: ${Throwables.describe(error)}")
 
   private def probeBroker(): Unit =
     try
@@ -111,7 +110,9 @@ object Probes:
     * fixed rate would queue overlapping runs against a dependency that is already struggling.
     */
   def start(probes: Probes, interval: FiniteDuration): AutoCloseable =
-    val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor(daemon("cobalt-probe"))
+    val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor(
+      Thread.ofPlatform().name("cobalt-probe").daemon(true).factory()
+    )
     probes.probe()
     val _ = scheduler.scheduleWithFixedDelay(
       () => probes.probe(),
@@ -122,9 +123,3 @@ object Probes:
     new AutoCloseable:
       def close(): Unit =
         val _ = scheduler.shutdownNow()
-
-  private def daemon(name: String): ThreadFactory =
-    runnable =>
-      val thread = Thread(runnable, name)
-      thread.setDaemon(true)
-      thread
