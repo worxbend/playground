@@ -54,7 +54,6 @@ final class SupervisorMetricsSuite extends FunSuite:
       generation = 1,
       groupId = "g",
       topic = "t",
-      consuming = consuming,
       lastError = None,
       restarts = 0,
       positions = List(PartitionPosition("t", 0, Some(100L), Some(100L - divergence), Some(100L), Some(0L))),

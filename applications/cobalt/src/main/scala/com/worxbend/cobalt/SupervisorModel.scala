@@ -125,12 +125,16 @@ final case class ConsumerStatus(
   generation: Int,
   groupId: String,
   topic: String,
-  consuming: Boolean,
   lastError: Option[String],
   restarts: Int,
   positions: List[PartitionPosition],
   totalLag: Option[Long]
-)
+):
+
+  /** Derived, not stored: a separate field could disagree with `state`, and the response would then contradict
+    * itself.
+    */
+  def consuming: Boolean = state.consuming
 
 object ConsumerStatus:
 

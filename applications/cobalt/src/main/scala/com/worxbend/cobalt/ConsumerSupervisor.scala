@@ -168,7 +168,6 @@ final class ConsumerSupervisor(
         generation = snapshot.generation,
         groupId = groupId,
         topic = topic,
-        consuming = snapshot.state.consuming,
         lastError = snapshot.lastError,
         restarts = snapshot.restarts,
         positions = positions,
