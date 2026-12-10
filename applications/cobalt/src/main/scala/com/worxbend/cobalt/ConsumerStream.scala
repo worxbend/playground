@@ -21,6 +21,7 @@
 
 package com.worxbend.cobalt
 
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.pekko.Done
 import org.apache.pekko.NotUsed
@@ -105,14 +106,22 @@ object ConsumerStream:
     *
     * `onFailuresWithBackoff` and not `withBackoff`: normal completion of the inner source means the consumer was
     * deliberately stopped (a drain), and restarting it would make shutdown unachievable.
+    *
+    * **`draining` closes the backoff window.** A drain that lands between a failure and the next attempt reads the dead
+    * attempt's control and stops nothing, so the next attempt would consume on undrained; each attempt therefore stops
+    * itself on materialisation once `draining` is set. Setting the control before reading the flag, while the drain
+    * sets the flag before reading the control, means at least one side always sees the other.
     */
   def restarting(
     settings: RestartSettings,
-    control: AtomicReference[Consumer.Control]
+    control: AtomicReference[Consumer.Control],
+    draining: AtomicBoolean = AtomicBoolean(false)
   )(attempt: () => Source[Done, Consumer.Control]): Source[Done, NotUsed] =
     val capture: () => Source[Done, Consumer.Control] = () =>
       attempt().mapMaterializedValue: consumer =>
         control.set(consumer)
+        if draining.get() then
+          val _ = consumer.stop()
         consumer
     RestartSource.onFailuresWithBackoff(settings)(capture)
 

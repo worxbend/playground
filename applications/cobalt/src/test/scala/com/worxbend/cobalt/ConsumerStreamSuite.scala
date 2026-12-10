@@ -46,6 +46,7 @@ import org.apache.pekko.stream.testkit.scaladsl.TestSource
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.concurrent.Promise
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 
@@ -214,6 +215,26 @@ final class ConsumerStreamSuite extends munit.FunSuite:
       "a stale control would be drained instead of the live consumer"
     )
 
+  test("a drain that lands during a restart backoff stops the next attempt"):
+    val attempts = AtomicInteger(0)
+    val draining = AtomicBoolean(false)
+    val second = StoppableControl()
+    val captured = AtomicReference[Consumer.Control](Consumer.NoopControl)
+    val attempt = () =>
+      if attempts.getAndIncrement() == 0 then
+        Source.failed[Done](RuntimeException("broker restarted")).mapMaterializedValue(_ => FakeControl("first"))
+      else
+        // Factory runs after the first attempt failed and before the second materialises: the backoff window.
+        draining.set(true)
+        Source.future(second.stopped.future).mapMaterializedValue(_ => second)
+
+    val settings = RestartSettings(10.millis, 50.millis, 0.0d).withMaxRestarts(3, 1.minute)
+    val done = ConsumerStream.restarting(settings, captured, draining)(attempt).runWith(Sink.ignore)
+    val _ = Await.result(done, Timeout)
+
+    assert(second.stopped.isCompleted, "the attempt that materialised after the drain kept consuming")
+    assertEquals(attempts.get(), 2)
+
   test("restart settings carry the ADR's bounds through unchanged"):
     val settings = ConsumerStream.restartSettings(RestartConfig(1.second, 30.seconds, 0.2d, 50, 10.minutes))
     assertEquals(settings.minBackoff, 1.second)
@@ -254,4 +275,14 @@ final class ConsumerStreamSuite extends munit.FunSuite:
     def stop(): Future[Done] = Future.successful(Done)
     def shutdown(): Future[Done] = Future.successful(Done)
     def isShutdown: Future[Done] = Future.successful(Done)
+    def metrics: Future[Map[MetricName, Metric]] = Future.successful(Map.empty)
+
+  /** A `Consumer.Control` whose source runs until `stop` is called, as a live Kafka source does. */
+  final class StoppableControl extends Consumer.Control:
+    val stopped: Promise[Done] = Promise()
+    def stop(): Future[Done] =
+      val _ = stopped.trySuccess(Done)
+      stopped.future
+    def shutdown(): Future[Done] = stop()
+    def isShutdown: Future[Done] = stopped.future
     def metrics: Future[Map[MetricName, Metric]] = Future.successful(Map.empty)

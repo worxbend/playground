@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.StringDeserializer
@@ -47,10 +48,12 @@ import scala.concurrent.Future
   * deploy invisible in the data.
   *
   * The `Consumer.Control` lives behind an `AtomicReference` that [[ConsumerStream.restarting]] re-sets on every restart
-  * attempt; see that method for the failure mode a single capture produces.
+  * attempt; see that method for the failure mode a single capture produces. `draining` is shared with it for the same
+  * reason: a drain issued during a restart backoff must still stop the attempt that has not materialised yet.
   */
 final class EventConsumer private (
   control: AtomicReference[Consumer.Control],
+  draining: AtomicBoolean,
   val streamCompletion: Future[Done]
 )(using ec: ExecutionContext)
     extends ConsumerHandle,
@@ -65,6 +68,7 @@ final class EventConsumer private (
     */
   def drain(): Future[Done] =
     logger.info("draining the Kafka consumer before shutdown")
+    draining.set(true)
     Consumer
       .DrainingControl((control.get(), streamCompletion))
       .drainAndShutdown()
@@ -99,6 +103,7 @@ object EventConsumer extends StrictLogging:
     given ExecutionContext = system.dispatcher
 
     val control = AtomicReference[Consumer.Control](Consumer.NoopControl)
+    val draining = AtomicBoolean(false)
     val processing =
       ConsumerStream.processing(
         decode = decoder.decode,
@@ -111,10 +116,10 @@ object EventConsumer extends StrictLogging:
     val settings = consumerSettings(config)
     val subscription = Subscriptions.topics(config.topic)
     val attempt = () => ConsumerStream.attempt(settings, subscription, processing)
-    val restarted = ConsumerStream.restarting(ConsumerStream.restartSettings(restart), control)(attempt)
+    val restarted = ConsumerStream.restarting(ConsumerStream.restartSettings(restart), control, draining)(attempt)
     val completion = restarted.runWith(Sink.ignore)
 
-    val consumer = EventConsumer(control, completion)
+    val consumer = EventConsumer(control, draining, completion)
     val registration = CoordinatedShutdown(system).addCancellableTask(
       CoordinatedShutdown.PhaseServiceRequestsDone,
       "drain-kafka-consumer"
