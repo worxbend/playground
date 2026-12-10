@@ -107,8 +107,16 @@ object Meters:
       */
     val Direction: String = "direction"
 
-    /** Whether a credential was accepted, and if not, which check refused it — see [[AuthReasons]]. */
-    val AuthReason: String = "reason"
+    /** The same tag key as [[Reason]], kept as its own name for call sites tagging an auth decision: values come from
+      * [[AuthReasons]] rather than [[Reasons]].
+      */
+    val AuthReason: String = Reason
+
+    /** HTTP request method on `http.server.requests`. Micrometer's spelling, so every service's timer joins. */
+    val Method: String = "method"
+
+    /** HTTP response status code on `http.server.requests`, as a decimal string. Micrometer's spelling. */
+    val Status: String = "status"
 
     /** Whether a search was a first page or a continuation — see [[Pages]]. Two values, ever. */
     val Page: String = "page"
@@ -131,6 +139,30 @@ object Meters:
     val Failure: String = "failure"
     val Duplicate: String = "duplicate"
     val Skipped: String = "skipped"
+
+  /** Closed value set for [[TagKeys.Outcome]] on `http.server.requests` only: Micrometer's status-class buckets.
+    *
+    * Distinct from [[Outcomes]] because Micrometer's own HTTP instrumentation already defines these strings, and a
+    * dashboard written for it should work unchanged. Owned here so wolfram and ferrite cannot drift: a 400 is
+    * `CLIENT_ERROR` on every service.
+    */
+  object HttpOutcomes:
+    val Informational: String = "INFORMATIONAL"
+    val Success: String = "SUCCESS"
+    val Redirection: String = "REDIRECTION"
+    val ClientError: String = "CLIENT_ERROR"
+    val ServerError: String = "SERVER_ERROR"
+    val Unknown: String = "UNKNOWN"
+
+    /** The bucket for an HTTP status code. Anything outside 100-599 is [[Unknown]]. */
+    def of(status: Int): String =
+      status / 100 match
+        case 1 => Informational
+        case 2 => Success
+        case 3 => Redirection
+        case 4 => ClientError
+        case 5 => ServerError
+        case _ => Unknown
 
   /** Closed value set for [[TagKeys.Page]]. */
   object Pages:

@@ -56,9 +56,9 @@ final class MetricsFilter @Inject() (telemetry: Telemetry)(using ec: ExecutionCo
       next(request).map { result =>
         Timer
           .builder(Meters.HttpServerRequests)
-          .tag("method", request.method)
+          .tag(Meters.TagKeys.Method, request.method)
           .tag(Meters.TagKeys.Uri, RouteTemplate.of(request))
-          .tag("status", result.header.status.toString)
+          .tag(Meters.TagKeys.Status, result.header.status.toString)
           .tag(Meters.TagKeys.Outcome, MetricsFilter.outcome(result.header.status))
           .register(telemetry.registry)
           .record(System.nanoTime() - started, TimeUnit.NANOSECONDS)
@@ -68,17 +68,10 @@ final class MetricsFilter @Inject() (telemetry: Telemetry)(using ec: ExecutionCo
 
 object MetricsFilter:
 
-  /** Micrometer's outcome bucket. The same strings wolfram records on `http.server.requests`, so a 400 is
-    * `CLIENT_ERROR` on both services rather than ferrite's old success/failure split.
+  /** Micrometer's outcome bucket, from [[Meters.HttpOutcomes]] so a 400 is `CLIENT_ERROR` here and in wolfram rather
+    * than ferrite's old success/failure split.
     */
-  private[ferrite] def outcome(status: Int): String =
-    status / 100 match
-      case 1 => "INFORMATIONAL"
-      case 2 => "SUCCESS"
-      case 3 => "REDIRECTION"
-      case 4 => "CLIENT_ERROR"
-      case 5 => "SERVER_ERROR"
-      case _ => "UNKNOWN"
+  private[ferrite] def outcome(status: Int): String = Meters.HttpOutcomes.of(status)
 
 /** Path to bounded route template.
   *

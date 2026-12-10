@@ -318,10 +318,10 @@ object CobaltApp extends StrictLogging:
     )
 
   /** One slot in the boot-failure and shutdown teardown: a no-op until the resource it guards has opened. An
-    * `AtomicReference` rather than a captured `var`, because the arming happens on the boot thread and the close on
-    * the shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never see written.
+    * `AtomicReference` rather than a captured `var`, because the arming happens on the boot thread and the close on the
+    * shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never see written.
     */
-  private final class Closer(label: String):
+  final private class Closer(label: String):
     private val close = AtomicReference[() => Unit](() => ())
 
     def arm(action: => Unit): Unit = close.set(() => action)

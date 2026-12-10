@@ -50,15 +50,8 @@ import sttp.tapir.server.metrics.Metric
   */
 object HttpMetrics:
 
-  /** Micrometer's conventional outcome bucket. Five values, ever, so it is safe as a tag and useful as a filter. */
-  private[wolfram] def outcome(status: Int): String =
-    status / 100 match
-      case 1 => "INFORMATIONAL"
-      case 2 => "SUCCESS"
-      case 3 => "REDIRECTION"
-      case 4 => "CLIENT_ERROR"
-      case 5 => "SERVER_ERROR"
-      case _ => "UNKNOWN"
+  /** Micrometer's conventional outcome bucket, shared with ferrite through [[Meters.HttpOutcomes]]. */
+  private[wolfram] def outcome(status: Int): String = Meters.HttpOutcomes.of(status)
 
   /** The route template a request matched, e.g. `/v1/events:batchCreate`.
     *
@@ -74,11 +67,11 @@ object HttpMetrics:
       .timer(
         Meters.HttpServerRequests,
         Tags.of(
-          "method",
+          Meters.TagKeys.Method,
           method,
           Meters.TagKeys.Uri,
           uri,
-          "status",
+          Meters.TagKeys.Status,
           status.toString,
           Meters.TagKeys.Outcome,
           outcome(status)
