@@ -195,14 +195,16 @@ object CobaltApp extends StrictLogging:
 
       // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is now a *factory* the
       // supervisor calls once per start or resume — a drained stream is not restartable, so every resume needs a fresh
-      // one, and the supervisor is the thing that knows when.
+      // one, and the supervisor is the thing that knows when. Its futures block on Kafka admin calls and drains, so they
+      // run on Pekko's blocking-IO dispatcher, not on the default one that also runs the stream's own stages.
+      val supervisorEc = system.dispatchers.lookup("pekko.actor.default-blocking-io-dispatcher")
       val supervisor = ConsumerSupervisor(
         factory = () => EventConsumer.start(config.consumer, config.restart, decoder, processor),
         offsets = AdminOffsets(admin, config.lag.requestTimeout),
         checkpoints = PostgresCheckpointStore(pools.read.transactor, pools.write.transactor)(using blocking),
         groupId = config.consumer.groupId,
         topic = config.consumer.topic
-      )
+      )(using supervisorEc)
       val started = Await.result(supervisor.start(), ConsumerSupervisor.DrainTimeout)
       logger.info(s"consumer supervisor: ${started.status.state.name}")
 

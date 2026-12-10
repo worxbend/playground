@@ -73,6 +73,13 @@ import scala.util.control.NonFatal
   * It does not restart the stream on failure — [[ConsumerStream.restarting]] still owns that, with backoff. The
   * supervisor observes the outcome so it can report `failed` with the cause once the restart policy gives up. Two
   * restart mechanisms would fight.
+  *
+  * ## Which `ExecutionContext`
+  *
+  * The given one must tolerate blocking: [[status]] waits on Kafka admin round trips, and [[restart]] holds a thread
+  * through a drain and its shutdown fallback, up to [[ConsumerSupervisor.DrainTimeout]] each. On a shared dispatcher
+  * that starves every task queued behind it — the rule ferrite's `SearchExecutionContext` enforces for JDBC. Production
+  * passes Pekko's `default-blocking-io-dispatcher`.
   */
 final class ConsumerSupervisor(
   factory: ConsumerFactory,
