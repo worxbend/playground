@@ -26,6 +26,7 @@ import java.security.PublicKey
 import java.security.spec.X509EncodedKeySpec
 import java.time.Clock
 import java.util.Base64
+import java.util.Locale
 import pdi.jwt.JwtAlgorithm
 import pdi.jwt.JwtCirce
 import pdi.jwt.JwtClaim
@@ -244,7 +245,7 @@ object JwtVerifier:
   def from(config: AuthConfig, clock: Clock = Clock.systemUTC()): Either[String, JwtVerifier] =
     if !config.enabled then Right(new JwtVerifier(config, Keying.Disabled, clock))
     else
-      val name = config.algorithm.trim.toUpperCase
+      val name = config.algorithm.trim.toUpperCase(Locale.ROOT)
       (hmac.get(name), asymmetric.get(name)) match
         case (Some(algorithm), _) =>
           config.secret.map(_.trim).filter(_.nonEmpty) match

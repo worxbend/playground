@@ -28,6 +28,7 @@ import com.worxbend.kernel.search.FilterQuery
 import com.worxbend.kernel.search.Severity
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.search.SortDirection
+import java.util.Locale
 import scala.util.Try
 
 /** A parsed `/events` query string: the domain filter plus the three presentation controls.
@@ -190,7 +191,7 @@ object SearchQuery:
     case SortDirection.Newest => NewestLabel
     case SortDirection.Oldest => OldestLabel
 
-  private def parseSort(raw: String): Either[FilterError, SortDirection] = raw.trim.toLowerCase match
+  private def parseSort(raw: String): Either[FilterError, SortDirection] = raw.trim.toLowerCase(Locale.ROOT) match
     case NewestLabel => Right(SortDirection.Newest)
     case OldestLabel => Right(SortDirection.Oldest)
     case other       => Left(FilterError.Invalid(SortKey, s"'$other' is not a sort order; expected newest or oldest"))

@@ -23,6 +23,7 @@ package com.worxbend.observability
 
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
+import java.util.Locale
 
 /** Credential decisions, counted the same way by every service that has a credential.
   *
@@ -85,7 +86,7 @@ object AuthMetrics:
     * matter what a caller sends.
     */
   def classify(detail: String): String =
-    val lower = detail.toLowerCase
+    val lower = detail.toLowerCase(Locale.ROOT)
     if lower.contains("no bearer") || lower.contains("no credential") || lower.contains("no authorization") then
       Meters.AuthReasons.Absent
     else if lower.contains("expired") then Meters.AuthReasons.Expired

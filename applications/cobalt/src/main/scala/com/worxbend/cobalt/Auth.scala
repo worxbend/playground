@@ -34,6 +34,7 @@ import java.security.spec.X509EncodedKeySpec
 import java.time.Clock
 import java.time.Instant
 import java.util.Base64
+import java.util.Locale
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import scala.concurrent.duration.FiniteDuration
@@ -392,7 +393,7 @@ object JwtVerifier:
   def from(config: AuthConfig, clock: Clock = Clock.systemUTC()): Either[String, JwtVerifier] =
     if !config.enabled then Right(new JwtVerifier(config, JwsAlgorithm.HS256, Left(Array.emptyByteArray), clock))
     else
-      byName.get(config.algorithm.trim.toUpperCase) match
+      byName.get(config.algorithm.trim.toUpperCase(Locale.ROOT)) match
         case None =>
           Left(
             s"cobalt.auth.algorithm '${config.algorithm}' is not one of ${supportedAlgorithms.toList.sorted.mkString(", ")}"
@@ -519,7 +520,8 @@ object AdminAuth:
         Left("the request carries more than one Authorization header")
       case Some(values) =>
         val value = values.head.trim
-        if value.toLowerCase.startsWith(BearerPrefix) then Right(Some(value.substring(BearerPrefix.length).trim))
+        if value.regionMatches(true, 0, BearerPrefix, 0, BearerPrefix.length) then
+          Right(Some(value.substring(BearerPrefix.length).trim))
         else Right(None)
 
   /** 401 with the challenge RFC 6750 §3 requires. A 401 without `WWW-Authenticate` is a protocol violation and, more

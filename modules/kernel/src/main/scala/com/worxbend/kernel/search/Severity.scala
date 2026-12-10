@@ -21,6 +21,8 @@
 
 package com.worxbend.kernel.search
 
+import java.util.Locale
+
 /** Ordered severity levels.
   *
   * `rank` is not decorative: text alone cannot be range-compared, so "at least warning" has to become
@@ -67,7 +69,7 @@ object Severity:
   val AlertThreshold: Severity = Error
 
   def parse(raw: String): Either[String, Severity] =
-    ByLabel.get(raw.trim.toLowerCase) match
+    ByLabel.get(raw.trim.toLowerCase(Locale.ROOT)) match
       case Some(severity) => Right(severity)
       case None           => Left(s"unknown severity '$raw'; expected one of ${values.map(_.label).mkString(", ")}")
 

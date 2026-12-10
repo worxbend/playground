@@ -40,6 +40,7 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import java.time.Clock
 import java.time.OffsetDateTime
+import java.util.Locale
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
@@ -72,7 +73,7 @@ object OverviewRange:
     * hand-edited `?range=` is a worse outcome than showing the default one.
     */
   def parse(raw: Option[String]): OverviewRange =
-    raw.flatMap(value => values.find(_.key == value.trim.toLowerCase)).getOrElse(Default)
+    raw.flatMap(value => values.find(_.key == value.trim.toLowerCase(Locale.ROOT))).getOrElse(Default)
 
 /** Everything the overview renders, fetched once.
   *
