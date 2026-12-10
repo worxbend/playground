@@ -80,7 +80,8 @@ final class TailController @Inject() (cc: ControllerComponents, service: TailSer
 
   def stream: Action[AnyContent] = Action: request =>
     val pairs = Query.parse(request.rawQueryString)
-    val cursor = TailCursor.parse(single(pairs, TailCursor.AfterParam), single(pairs, TailCursor.AfterUidParam))
+    val cursor =
+      TailCursor.parse(Query.first(pairs, TailCursor.AfterParam), Query.first(pairs, TailCursor.AfterUidParam))
     // The position parameters are peeled off before the filter is parsed. `FilterQuery` owns the filter grammar and
     // reports anything it does not know as an unknown parameter, so leaving them in would 400 every stream.
     val filterQuery =
@@ -139,9 +140,6 @@ final class TailController @Inject() (cc: ControllerComponents, service: TailSer
 
   private def frames(batch: TailBatch, query: SearchQuery): Vector[EventSource.Event] =
     TailController.frames(batch, OffsetDateTime.now(clock), query)
-
-  private def single(pairs: Vector[(String, String)], key: String): Option[String] =
-    pairs.collectFirst { case (k, v) if k == key => v }
 
   /** The refusal. `503` and not `429`: this is a capacity limit on one replica, not a quota on the caller, and a client
     * that retries after a tab is closed will succeed.

@@ -24,6 +24,7 @@ package com.worxbend.ferrite.web.view
 import com.worxbend.ferrite.search.SearchOutcome
 import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
+import com.worxbend.ferrite.search.TimeWindow
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.kernel.Rfc3339
@@ -58,42 +59,35 @@ object Presenter:
     */
   val UnknownSeverity: String = "unknown"
 
-  /** The permalink parameter each facet dimension edits. Keeping the mapping here — rather than deriving it from
-    * `FacetDimension.label`, which happens to agree today — means a rename on either side is a compile-time change in
-    * one place instead of a facet panel that silently stops filtering.
+  /** One facet dimension: the permalink parameter it edits and the heading the panel shows.
+    *
+    * The key is spelled here — rather than derived from `FacetDimension.label`, which happens to agree today — so a
+    * rename on either side is a compile-time change in one place instead of a facet panel that silently stops
+    * filtering. One row per dimension, so adding a dimension cannot update the keys and forget the label or the chip.
     */
-  val FacetKeys: Vector[(FacetDimension, String)] = Vector(
-    FacetDimension.Type -> FilterQuery.Keys.Type,
-    FacetDimension.Source -> FilterQuery.Keys.Source,
-    FacetDimension.Device -> FilterQuery.Keys.Device,
-    FacetDimension.Room -> FilterQuery.Keys.Room,
-    FacetDimension.Person -> FilterQuery.Keys.Person,
-    FacetDimension.Severity -> SearchQuery.SeverityKey
+  final private case class FacetSpec(dimension: FacetDimension, key: String, label: String)
+
+  private val FacetSpecs: Vector[FacetSpec] = Vector(
+    FacetSpec(FacetDimension.Type, FilterQuery.Keys.Type, "Event type"),
+    FacetSpec(FacetDimension.Source, FilterQuery.Keys.Source, "Source"),
+    FacetSpec(FacetDimension.Device, FilterQuery.Keys.Device, "Device"),
+    FacetSpec(FacetDimension.Room, FilterQuery.Keys.Room, "Room"),
+    FacetSpec(FacetDimension.Person, FilterQuery.Keys.Person, "Person"),
+    FacetSpec(FacetDimension.Severity, SearchQuery.SeverityKey, "Severity")
   )
+
+  /** The permalink parameter each facet dimension edits, in panel order. */
+  val FacetKeys: Vector[(FacetDimension, String)] = FacetSpecs.map(spec => spec.dimension -> spec.key)
 
   /** The permalink parameter for the tag facet, which is not a [[FacetDimension]] — see [[tagFacet]]. */
   val TagKey: String = FilterQuery.Keys.Tag
 
-  private val FacetLabels: Map[FacetDimension, String] = Map(
-    FacetDimension.Type -> "Event type",
-    FacetDimension.Source -> "Source",
-    FacetDimension.Device -> "Device",
-    FacetDimension.Room -> "Room",
-    FacetDimension.Person -> "Person",
-    FacetDimension.Severity -> "Severity"
-  )
-
-  /** Filter parameters that get a chip, and the label the chip shows. `q`, `from` and `until` are absent on purpose:
-    * they have their own inputs in the filter bar, and a chip duplicating a visible text field is noise.
+  /** Filter parameters that get a chip; each chip is labelled with its parameter name. `q`, `from` and `until` are
+    * absent on purpose: they have their own inputs in the filter bar, and a chip duplicating a visible text field is
+    * noise. Severity is absent for the same reason — it has the dropdown.
     */
-  private val ChipLabels: Vector[(String, String)] = Vector(
-    FilterQuery.Keys.Type -> "type",
-    FilterQuery.Keys.Source -> "source",
-    FilterQuery.Keys.Device -> "device",
-    FilterQuery.Keys.Room -> "room",
-    FilterQuery.Keys.Person -> "person",
-    FilterQuery.Keys.Tag -> "tag"
-  )
+  private val ChipKeys: Vector[String] =
+    FacetSpecs.filterNot(_.dimension == FacetDimension.Severity).map(_.key) :+ TagKey
 
   // ---------------------------------------------------------------------------------------------------------------
   // Rows
@@ -151,40 +145,54 @@ object Presenter:
     until: OffsetDateTime,
     query: SearchQuery
   ): Histogram =
-    val peak = buckets.map(_.count).maxOption.getOrElse(0L)
-    val bars = buckets.map { bucket =>
-      val end = bucket.bucket.plusSeconds(width.toSeconds)
-      val height = Format.heightPercent(bucket.count, peak)
+    chart(buckets.map(b => ChartPoint(b.bucket, b.count)), width, TimeWindow(from, until), query)
+
+  /** One bucket of either chart, before it is scaled. `errors` is `None` for a series that has no error split — see
+    * [[Bar.errors]].
+    */
+  final private[view] case class ChartPoint(start: OffsetDateTime, count: Long, errors: Option[Long] = None)
+
+  /** The one [[Histogram]] builder behind the search timeline and the overview volume chart, so the two cannot drift
+    * apart in scaling, quantisation or "empty window" wording.
+    */
+  private[view] def chart(
+    points: Vector[ChartPoint],
+    width: FiniteDuration,
+    window: TimeWindow,
+    query: SearchQuery
+  ): Histogram =
+    val peak = points.map(_.count).maxOption.getOrElse(0L)
+    val bars = points.map { point =>
+      val height = Format.heightPercent(point.count, peak)
       Bar(
-        start = Rfc3339.render(bucket.bucket),
-        startLabel = Format.bucket(bucket.bucket),
-        count = bucket.count,
-        countLabel = Format.count(bucket.count),
+        start = Rfc3339.render(point.start),
+        startLabel = Format.bucket(point.start),
+        count = point.count,
+        countLabel = Format.count(point.count),
         heightPercent = height,
         heightClass = heightClass(height),
-        url = Urls.events(query.within(Rfc3339.render(bucket.bucket), Rfc3339.render(end)))
+        url = bucketLink(query, point.start, width),
+        errors = point.errors
       )
     }
     Histogram(
       bars = bars,
       widthLabel = Format.duration(width),
-      fromLabel = Format.absolute(from),
-      untilLabel = Format.absolute(until),
+      fromLabel = Format.absolute(window.from),
+      untilLabel = Format.absolute(window.until),
       peakLabel = Format.count(peak),
       empty = peak == 0L
     )
 
-  /** The stylesheet class carrying a bar's height, quantised to 5 % steps.
+  /** The search narrowed to one bucket's half-open window, replacing whatever window `query` carried. */
+  private[view] def bucketLink(query: SearchQuery, start: OffsetDateTime, width: FiniteDuration): String =
+    Urls.events(query.within(Rfc3339.render(start), Rfc3339.render(start.plusSeconds(width.toSeconds))))
+
+  /** The stylesheet class carrying a bar's height, on [[Format.quantisedPercent]]'s steps.
     *
-    * The Content-Security-Policy in `application.conf` omits `'unsafe-inline'` from `style-src`, so a per-bar
-    * `style="height:…"` would simply not render. Twenty-one classes cover the range; a bar that has any events at all
-    * is never quantised below 5 %, so "one event" and "no events" stay visually distinct.
+    * Prefixed: a bare `h-5` would collide with Tailwind's own height utility, which means 1.25rem and not 5 %.
     */
-  def heightClass(percent: Int): String =
-    val clamped = math.max(0, math.min(100, percent))
-    val quantised = if clamped == 0 then 0 else math.max(5, (clamped + 2) / 5 * 5)
-    // Prefixed: a bare `h-5` would collide with Tailwind's own height utility, which means 1.25rem and not 5 %.
-    s"bar-h-$quantised"
+  def heightClass(percent: Int): String = s"bar-h-${Format.quantisedPercent(percent)}"
 
   // ---------------------------------------------------------------------------------------------------------------
   // Facets
@@ -200,8 +208,8 @@ object Presenter:
     * produce a URL the filter codec cannot express.
     */
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
-    FacetKeys.map { (dimension, key) =>
-      val selected = query.raw.collect { case (k, v) if k == key => v }.toSet
+    FacetSpecs.map { case FacetSpec(dimension, key, label) =>
+      val selected = Query.values(query.raw, key).toSet
       val entries = source.dimensions.getOrElse(dimension, Vector.empty).map { value =>
         val isSelected =
           if dimension == FacetDimension.Severity then
@@ -211,14 +219,12 @@ object Presenter:
         FacetEntry(
           value = value.value,
           label = value.value,
-          // Above the candidate cap every count is a lower bound, so it is rendered with a `+` and never as a
-          // number — ADR §6.3 makes that honesty a product decision, not an implementation detail.
-          count = if source.capped then s"${Format.count(value.count)}+" else Format.count(value.count),
+          count = facetCount(value.count, source.capped),
           selected = isSelected,
           url = facetLink(query, dimension, key, value.value, isSelected).map(Urls.events)
         )
       }
-      Facet(key = key, label = FacetLabels.getOrElse(dimension, key), entries = entries)
+      Facet(key = key, label = label, entries = entries)
     } :+ tagFacet(source, query)
 
   /** Tags are a facet, but not a *dimension*: they live in a `text[]` column and the repository counts them with a
@@ -226,7 +232,7 @@ object Presenter:
     * are rendered last because containment (`tags @> ?`) narrows harder than any single-value dimension.
     */
   private def tagFacet(source: Facets, query: SearchQuery): Facet =
-    val selected = query.raw.collect { case (TagKey, value) => value }.toSet
+    val selected = Query.values(query.raw, TagKey).toSet
     Facet(
       key = TagKey,
       label = "Tag",
@@ -234,12 +240,18 @@ object Presenter:
         FacetEntry(
           value = value.value,
           label = value.value,
-          count = if source.capped then s"${Format.count(value.count)}+" else Format.count(value.count),
+          count = facetCount(value.count, source.capped),
           selected = selected.contains(value.value),
           url = Some(Urls.events(query.toggled(TagKey, value.value)))
         )
       }
     )
+
+  /** Above the candidate cap every count is a lower bound, so it is rendered with a `+` and never as a number — ADR
+    * §6.3 makes that honesty a product decision, not an implementation detail.
+    */
+  private def facetCount(count: Long, capped: Boolean): String =
+    if capped then s"${Format.count(count)}+" else Format.count(count)
 
   /** The search one facet value stands for, or `None` when the grammar cannot express it.
     *
@@ -290,7 +302,7 @@ object Presenter:
     * to prove it.
     */
   def filterBar(query: SearchQuery, errors: Vector[FilterError]): FilterBar =
-    def first(key: String): String = query.raw.collectFirst { case (k, v) if k == key => v }.getOrElse("")
+    def first(key: String): String = Query.first(query.raw, key).getOrElse("")
 
     FilterBar(
       action = Urls.Events,
@@ -321,9 +333,9 @@ object Presenter:
       }
 
   def chips(query: SearchQuery): Vector[Chip] =
-    ChipLabels.flatMap { (key, label) =>
-      query.raw.collect { case (k, v) if k == key => Chip(label, v, Urls.events(query.without(k, v))) }
-    }
+    ChipKeys.flatMap(key =>
+      Query.values(query.raw, key).map(value => Chip(key, value, Urls.events(query.without(key, value))))
+    )
 
   /** Errors, positioned on the parameter that caused them.
     *

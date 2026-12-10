@@ -25,6 +25,7 @@ import com.worxbend.ferrite.overview.Overview
 import com.worxbend.ferrite.overview.OverviewRange
 import com.worxbend.ferrite.overview.OverviewService
 import com.worxbend.ferrite.search.SearchQuery
+import com.worxbend.ferrite.search.TimeWindow
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.kernel.Rfc3339
@@ -49,13 +50,10 @@ import scala.concurrent.duration.FiniteDuration
   */
 object OverviewPresenter:
 
-  /** Quantised bar widths, matching `Presenter.heightClass`'s twenty-one steps. Prefixed `bar-w-` so it cannot collide
-    * with a Tailwind width utility.
+  /** The stylesheet class carrying a meter's width, on [[Format.quantisedPercent]]'s steps. Prefixed `bar-w-` so it
+    * cannot collide with a Tailwind width utility.
     */
-  def widthClass(percent: Int): String =
-    val clamped = math.max(0, math.min(100, percent))
-    val quantised = if clamped == 0 then 0 else math.max(5, (clamped + 2) / 5 * 5)
-    s"bar-w-$quantised"
+  def widthClass(percent: Int): String = s"bar-w-${Format.quantisedPercent(percent)}"
 
   def page(overview: Overview, now: OffsetDateTime): OverviewPage =
     val base = windowQuery(overview.window.from, overview.window.until)
@@ -126,7 +124,7 @@ object OverviewPresenter:
           label = "Busiest bucket",
           value = Format.count(point.events),
           detail = s"beginning ${Format.bucket(point.bucket)}",
-          url = Urls.events(bucketQuery(base, point.bucket, overview.range.step.width)),
+          url = Presenter.bucketLink(base, point.bucket, overview.range.step.width),
           tone = ""
         )
       }
@@ -146,30 +144,10 @@ object OverviewPresenter:
     until: OffsetDateTime,
     base: SearchQuery
   ): Histogram =
-    val peak = points.map(_.events).maxOption.getOrElse(0L)
-    val bars = points.map { point =>
-      val height = Format.heightPercent(point.events, peak)
-      Bar(
-        start = Rfc3339.render(point.bucket),
-        startLabel = Format.bucket(point.bucket),
-        count = point.events,
-        countLabel = Format.count(point.events),
-        heightPercent = height,
-        heightClass = Presenter.heightClass(height),
-        url = Urls.events(bucketQuery(base, point.bucket, width)),
-        // The rollup computed this in the same pass as `events`, so the two describe the same rows. A second query
-        // would be a comparison between two populations, which is what makes "3 % of traffic is errors" a lie.
-        errors = Some(point.errors)
-      )
-    }
-    Histogram(
-      bars = bars,
-      widthLabel = Format.duration(width),
-      fromLabel = Format.absolute(from),
-      untilLabel = Format.absolute(until),
-      peakLabel = Format.count(peak),
-      empty = peak == 0L
-    )
+    // The rollup computed `errors` in the same pass as `events`, so the two describe the same rows. A second query
+    // would be a comparison between two populations, which is what makes "3 % of traffic is errors" a lie.
+    val chartPoints = points.map(p => Presenter.ChartPoint(p.bucket, p.events, Some(p.errors)))
+    Presenter.chart(chartPoints, width, TimeWindow(from, until), base)
 
   /** One breakdown panel.
     *
@@ -234,10 +212,6 @@ object OverviewPresenter:
     */
   private def alertQuery(base: SearchQuery): SearchQuery =
     SearchQuery.lenient(base.withSeverity(OverviewService.AlertLevel))
-
-  /** One bucket's half-open window, replacing the page window. */
-  private def bucketQuery(base: SearchQuery, bucket: OffsetDateTime, width: FiniteDuration): String =
-    base.within(Rfc3339.render(bucket), Rfc3339.render(bucket.plusSeconds(width.toSeconds)))
 
   /** Whole percent. A positive share that rounds to zero stays visible as `<1%`. */
   private def percent(part: Long, whole: Long): String =

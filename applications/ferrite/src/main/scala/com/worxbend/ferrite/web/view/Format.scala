@@ -107,6 +107,17 @@ object Format:
     if value <= 0 || peak <= 0 then 0
     else math.max(2, math.round(value.toDouble / peak.toDouble * 100.0).toInt)
 
+  /** A percentage snapped to the 5 % steps the stylesheet has a class for: twenty-one values, 0 to 100.
+    *
+    * Bars carry their size as a class because the Content-Security-Policy in `application.conf` omits `'unsafe-inline'`
+    * from `style-src`, so a per-bar `style="…"` would not render. Any non-zero percentage is quantised to at least 5,
+    * so "one event" and "no events" stay visually distinct. Bar heights and meter widths share this one rule so the two
+    * charts cannot drift onto different scales.
+    */
+  def quantisedPercent(percent: Int): Int =
+    val clamped = math.max(0, math.min(100, percent))
+    if clamped == 0 then 0 else math.max(5, (clamped + 2) / 5 * 5)
+
   /** `Option` to display text, with an explicit placeholder rather than an empty cell.
     *
     * An empty table cell is ambiguous between "no value" and "rendering bug"; an em dash is not.

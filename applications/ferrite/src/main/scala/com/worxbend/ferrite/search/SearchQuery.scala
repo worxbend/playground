@@ -111,7 +111,7 @@ final case class SearchQuery(
     * floor can act on the difference. What reports it is the `FilterError` the codec already produced.
     */
   def severityFloor: Option[Severity] =
-    raw.collectFirst { case (SearchQuery.SeverityKey, value) => value }.flatMap(SearchQuery.parseSeverity)
+    Query.first(raw, SearchQuery.SeverityKey).flatMap(SearchQuery.parseSeverity)
 
   /** This query with the severity floor set. The only place `>=` is spelled outside the kernel codec. */
   def withSeverity(level: Severity): String =
@@ -220,7 +220,7 @@ object SearchQuery:
     val (control, filterPairs) = stated(rawQueryString)
 
     def single(key: String): Either[Vector[FilterError], Option[String]] =
-      control.collect { case (k, v) if k == key => v } match
+      Query.values(control, key) match
         case Vector()      => Right(None)
         case Vector(value) => Right(Some(value))
         case _             => Left(Vector(FilterError.Repeated(key)))
@@ -268,7 +268,7 @@ object SearchQuery:
   def lenient(rawQueryString: String): SearchQuery =
     val (control, filterPairs) = stated(rawQueryString)
     def one[A](key: String, default: A)(parse: String => Either[FilterError, A]): A =
-      control.collectFirst { case (k, v) if k == key => v }.flatMap(parse(_).toOption).getOrElse(default)
+      Query.first(control, key).flatMap(parse(_).toOption).getOrElse(default)
     SearchQuery(
       None,
       one(SortKey, DefaultSort)(parseSort),

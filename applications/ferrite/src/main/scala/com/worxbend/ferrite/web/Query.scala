@@ -64,6 +64,14 @@ object Query:
   def render(pairs: Vector[(String, String)]): String =
     pairs.map((key, value) => s"${encode(key)}=${encode(value)}").mkString("&")
 
+  /** Every value of `key`, in query-string order. Repeats are kept: whether a repeat is an error is the caller's call. */
+  def values(pairs: Vector[(String, String)], key: String): Vector[String] =
+    pairs.collect { case (k, v) if k == key => v }
+
+  /** The first value of `key`, if any. */
+  def first(pairs: Vector[(String, String)], key: String): Option[String] =
+    pairs.collectFirst { case (k, v) if k == key => v }
+
   /** Drops every occurrence of `key`. */
   def remove(pairs: Vector[(String, String)], key: String): Vector[(String, String)] =
     pairs.filterNot((k, _) => k == key)
