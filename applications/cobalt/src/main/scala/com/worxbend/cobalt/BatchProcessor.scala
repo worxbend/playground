@@ -95,11 +95,22 @@ final class BatchProcessor(
     * `None` means this processor externalises nothing — either it was built without a [[BatchProcessor.Checkpointing]]
     * or its repository cannot honour one. Deciding it here rather than at each write keeps the two conditions from
     * drifting apart, and gives [[write]] a single question to ask about whether a rowless batch has anything to do.
+    *
+    * **A requested checkpoint the repository cannot honour is logged, once, here.** The type test cannot be lifted
+    * into the signature without breaking the suites that pass a plain `EventRepository`, so the mismatch is a runtime
+    * fact; left silent it reads as working while `events.consumer_checkpoint` never advances and
+    * `restart?target=stored` rewinds to a stale position.
     */
   private val checkpointing: Option[(CheckpointingWriter, BatchProcessor.Checkpointing)] =
     (repository, checkpoint) match
       case (writer: CheckpointingWriter, Some(group)) => Some((writer, group))
-      case _                                          => None
+      case (_, Some(group))                           =>
+        logger.warn(
+          s"checkpointing requested for group ${group.groupId} but ${repository.getClass.getName} is not a " +
+            "CheckpointingWriter; offsets will not be externalised"
+        )
+        None
+      case (_, None)                                  => None
 
   /** Processes one batch and yields the offsets it earned, in arrival order. */
   def process(batch: Vector[DecodedRecord]): Future[Vector[Committable]] =
