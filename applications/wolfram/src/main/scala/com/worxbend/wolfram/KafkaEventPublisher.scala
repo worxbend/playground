@@ -34,12 +34,15 @@ import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
+import java.time.Duration as JavaDuration
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -112,7 +115,7 @@ final class KafkaEventPublisher(
           case _: RejectedExecutionException =>
             // The queue is full: the broker is not keeping up with ingestion. Shedding here is the point of the
             // bound — see the class Scaladoc.
-            health.observe(reachable = false, now(), Some("publish queue full"))
+            health.markUnreachable(now(), "publish queue full")
             Future.successful(
               Left(
                 Rejection.BrokerUnavailable(
@@ -120,6 +123,33 @@ final class KafkaEventPublisher(
                 )
               )
             )
+
+  /** Asks the broker for topic metadata and records the answer.
+    *
+    * This is what keeps readiness honest while the service is idle: without it, a broker that died after the last
+    * request would be believed reachable until the next one arrived — i.e. readiness would only ever tell the truth
+    * about the past.
+    */
+  def probe(): Unit =
+    try
+      val partitions = producer.partitionsFor(topic)
+      if partitions.isEmpty then health.markUnreachable(now(), s"topic '$topic' has no partitions")
+      else health.markReachable(now())
+    catch case NonFatal(error) => health.markUnreachable(now(), KafkaEventPublisher.describe(error))
+
+  /** Graceful shutdown: stop accepting, drain, then close.
+    *
+    * The order matters and is the whole reason this is not just `producer.close()`. `onClose` shuts the sender queue
+    * down so no new record is enqueued; `flush` blocks until everything already accepted is acknowledged — those are
+    * in-flight produces whose client is still waiting, or was cut off when the server closed, and dropping them would
+    * lose events that may already be durable on some brokers and turn successes into 503s; only then is the producer
+    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely.
+    */
+  def close(): Unit =
+    onClose()
+    try producer.flush()
+    catch case NonFatal(error) => logger.warn("flushing the producer during shutdown failed", error)
+    producer.close(JavaDuration.ofMillis(closeTimeout.toMillis))
 
   /** Runs on the sender thread. Everything here may block for up to `max.block.ms`. */
   private def dispatch(
@@ -146,7 +176,7 @@ final class KafkaEventPublisher(
           if error == null then
             span.end()
             metrics.published(topic, Meters.Outcomes.Success, elapsed)
-            health.observe(reachable = true, now())
+            health.markReachable(now())
             val _ = promise.success(
               Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
             )
@@ -174,45 +204,20 @@ final class KafkaEventPublisher(
     val _ = span.recordException(error)
     span.end()
     metrics.published(topic, Meters.Outcomes.Failure, elapsed)
-    health.observe(reachable = false, now(), Some(cause))
+    health.markUnreachable(now(), cause)
     LogContext.withSpan(span):
       logger.warn(s"$what for topic $topic: $cause", error)
     val _ = promise.success(Left(Rejection.BrokerUnavailable(cause)))
-
-  /** Asks the broker for topic metadata and records the answer.
-    *
-    * This is what keeps readiness honest while the service is idle: without it, a broker that died after the last
-    * request would be believed reachable until the next one arrived — i.e. readiness would only ever tell the truth
-    * about the past.
-    */
-  def probe(): Unit =
-    try
-      val partitions = producer.partitionsFor(topic)
-      if partitions.isEmpty then
-        health.observe(reachable = false, now(), Some(s"topic '$topic' has no partitions"))
-      else health.observe(reachable = true, now())
-    catch
-      case NonFatal(error) =>
-        health.observe(reachable = false, now(), Some(KafkaEventPublisher.describe(error)))
-
-  /** Graceful shutdown: stop accepting, drain, then close.
-    *
-    * The order matters and is the whole reason this is not just `producer.close()`. `onClose` shuts the sender queue
-    * down so no new record is enqueued; `flush` blocks until everything already accepted is acknowledged — those are
-    * in-flight produces whose client is still waiting, or was cut off when the server closed, and dropping them would
-    * lose events that may already be durable on some brokers and turn successes into 503s; only then is the producer
-    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely.
-    */
-  def close(): Unit =
-    onClose()
-    try producer.flush()
-    catch case NonFatal(error) => logger.warn("flushing the producer during shutdown failed", error)
-    producer.close(java.time.Duration.ofMillis(closeTimeout.toMillis))
 
 object KafkaEventPublisher:
 
   /** Span name for the produce boundary — one of the four manual boundaries of ADR §7.2. */
   val SpanName: String = "kafka.produce"
+
+  /** How often readiness re-checks an idle broker. Shorter than a typical readiness period so the answer a probe reads
+    * is never more than one interval stale.
+    */
+  val ProbeIntervalMillis: Long = 5000L
 
   private val MessagingSystem: AttributeKey[String] = AttributeKey.stringKey("messaging.system")
   private val MessagingDestination: AttributeKey[String] = AttributeKey.stringKey("messaging.destination.name")
@@ -300,11 +305,6 @@ object KafkaEventPublisher:
     )
     publisher
 
-  /** How often readiness re-checks an idle broker. Shorter than a typical readiness period so the answer a probe reads
-    * is never more than one interval stale.
-    */
-  val ProbeIntervalMillis: Long = 5000L
-
   /** One thread, a bounded queue, and an abort policy — see the class Scaladoc for why each of the three. */
   private def boundedSender(queueCapacity: Int): ThreadPoolExecutor =
     ThreadPoolExecutor(
@@ -317,13 +317,13 @@ object KafkaEventPublisher:
       ThreadPoolExecutor.AbortPolicy()
     )
 
-  private def daemon(name: String): java.util.concurrent.ThreadFactory =
+  private def daemon(name: String): ThreadFactory =
     runnable =>
       val thread = Thread(runnable, name)
       thread.setDaemon(true)
       thread
 
-  private def shutdown(executor: java.util.concurrent.ExecutorService): Unit =
+  private def shutdown(executor: ExecutorService): Unit =
     executor.shutdown()
     // Whatever is still queued has already been promised to a client, so it is drained rather than discarded; the
     // bound is short because `close` still has the producer's own flush timeout to spend after this.

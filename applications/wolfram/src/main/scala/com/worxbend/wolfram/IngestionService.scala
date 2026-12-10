@@ -88,38 +88,37 @@ final class IngestionService(
     * bounded too.
     */
   def ingestBatch(body: Array[Byte]): Future[Either[Rejection, BatchOutcome]] =
-    if body.length > limits.maxEventBytes then
-      Future.successful(Left(record(Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes"))))
-    else
-      HttpBinding.decodeBatch(body) match
-        case Left(rejection) => Future.successful(Left(record(rejection)))
-        case Right(elements) =>
-          if elements.sizeIs > limits.maxBatchEvents then
-            Future.successful(
-              Left(record(Rejection.TooLarge(limits.maxBatchEvents.toLong, elements.size.toLong, "events")))
-            )
-          else
-            val instant = now()
-            metrics.batch(elements.size)
-            elements
-              .foldLeft(Future.successful(Vector.empty[Either[Rejection, Receipt]])): (acc, element) =>
-                acc.flatMap: results =>
-                  val one = element.flatMap(envelope => check(envelope, ContentMode.Structured, instant)) match
-                    case Left(rejection)  => Future.successful(Left(record(rejection)))
-                    case Right(candidate) => publish(candidate)
-                  one.map(results :+ _)
-              .map(results => Right(BatchOutcome(results)))
+    withinSize(body).flatMap(_ => HttpBinding.decodeBatch(body)) match
+      case Left(rejection) => Future.successful(Left(record(rejection)))
+      case Right(elements) =>
+        if elements.sizeIs > limits.maxBatchEvents then
+          Future.successful(
+            Left(record(Rejection.TooLarge(limits.maxBatchEvents.toLong, elements.size.toLong, "events")))
+          )
+        else
+          val instant = now()
+          metrics.batch(elements.size)
+          elements
+            .foldLeft(Future.successful(Vector.empty[Either[Rejection, Receipt]])): (acc, element) =>
+              acc.flatMap: results =>
+                val one = element.flatMap(envelope => check(envelope, ContentMode.Structured, instant)) match
+                  case Left(rejection)  => Future.successful(Left(record(rejection)))
+                  case Right(candidate) => publish(candidate)
+                one.map(results :+ _)
+            .map(results => Right(BatchOutcome(results)))
 
   /** Everything that can be decided without talking to the broker: size, content mode, attributes, and the time window.
     * Pure, so `events:validate` can answer with it, and so every rejection path is reachable from a test with neither a
     * server nor a broker.
     */
   def validate(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Accepted] =
-    if body.length > limits.maxEventBytes then
-      Left(Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes"))
-    else
+    withinSize(body).flatMap: _ =>
       val mode = HttpBinding.modeOf(headers).getOrElse(ContentMode.Binary)
       HttpBinding.decode(headers, body).flatMap(envelope => check(envelope, mode, now()))
+
+  /** The byte bound both entry points apply before decoding anything, so an oversized body is never parsed. */
+  private def withinSize(body: Array[Byte]): Either[Rejection, Unit] =
+    Either.cond(body.length <= limits.maxEventBytes, (), Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes"))
 
   private def check(envelope: Envelope, mode: ContentMode, instant: Instant): Either[Rejection, Accepted] =
     clamp

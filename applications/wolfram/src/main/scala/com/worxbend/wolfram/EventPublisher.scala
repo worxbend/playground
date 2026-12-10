@@ -77,9 +77,11 @@ trait EventPublisher extends AutoCloseable:
   */
 final class BrokerHealth private (private val state: AtomicReference[BrokerHealth.Evidence]):
 
-  /** Records the outcome of a real interaction with the broker. */
-  def observe(reachable: Boolean, at: Instant, cause: Option[String] = None): Unit =
-    state.set(if reachable then BrokerHealth.Evidence.Reachable(at) else BrokerHealth.Evidence.Unreachable(at, cause))
+  /** Records that a real interaction with the broker succeeded at `at`. */
+  def markReachable(at: Instant): Unit = state.set(BrokerHealth.Evidence.Reachable(at))
+
+  /** Records that a real interaction with the broker failed at `at`, and why. */
+  def markUnreachable(at: Instant, cause: String): Unit = state.set(BrokerHealth.Evidence.Unreachable(at, Some(cause)))
 
   /** The most recent evidence, cause included. Exposed for tests and diagnostics; readiness itself reports only
     * [[reachable]].

@@ -46,7 +46,8 @@ classDiagram
         +probe() Unit
     }
     class BrokerHealth {
-        +observe(reachable, at, cause) Unit
+        +markReachable(at) Unit
+        +markUnreachable(at, cause) Unit
         +reachable() Boolean
     }
     class JwtVerifier {

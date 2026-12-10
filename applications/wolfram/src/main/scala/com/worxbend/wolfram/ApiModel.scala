@@ -159,16 +159,7 @@ object ApiModel:
     * CloudEvents SDK's Kafka serializer.
     */
   def event(receipt: Receipt): Event =
-    val envelope = receipt.accepted.envelope
-    Event(
-      name = resourceName(envelope.source, envelope.id),
-      id = envelope.id,
-      source = envelope.source,
-      eventType = envelope.eventType,
-      time = Rfc3339.render(receipt.accepted.occurredAt),
-      partitionKey = receipt.accepted.partitionKey,
-      destination = Destination(receipt.ack.topic, receipt.ack.partition, receipt.ack.offset)
-    )
+    rendered(receipt.accepted, Destination(receipt.ack.topic, receipt.ack.partition, receipt.ack.offset))
 
   /** The event a validation would have produced. No destination, because nothing was published.
     *
@@ -176,15 +167,18 @@ object ApiModel:
     * and a client diffing a validate response against a later create response should see one field's contents change,
     * not the whole message change shape.
     */
-  def unpublished(accepted: Accepted): Event =
+  def unpublished(accepted: Accepted): Event = rendered(accepted, Destination("", -1, -1L))
+
+  private def rendered(accepted: Accepted, destination: Destination): Event =
+    val envelope = accepted.envelope
     Event(
-      name = resourceName(accepted.envelope.source, accepted.envelope.id),
-      id = accepted.envelope.id,
-      source = accepted.envelope.source,
-      eventType = accepted.envelope.eventType,
+      name = resourceName(envelope.source, envelope.id),
+      id = envelope.id,
+      source = envelope.source,
+      eventType = envelope.eventType,
       time = Rfc3339.render(accepted.occurredAt),
       partitionKey = accepted.partitionKey,
-      destination = Destination("", -1, -1L)
+      destination = destination
     )
 
   /** The one place a rejection becomes an HTTP error. Exhaustive over the enum, so a new rejection kind is a compile
