@@ -124,7 +124,7 @@ final class DeadLetterAdmin(
             Json.obj(
               "topic" -> Json.fromString(dlqTopic),
               "limit" -> Json.fromInt(request.size),
-              "reason" -> Option(reason).map(_.trim).filter(_.nonEmpty).fold(Json.Null)(Json.fromString),
+              "reason" -> reasonFilter(request.scope).fold(Json.Null)(Json.fromString),
               "scanned" -> Json.fromInt(found.scanned),
               "truncated" -> Json.fromBoolean(found.truncated),
               "returned" -> Json.fromInt(found.selected.size),
@@ -153,7 +153,7 @@ final class DeadLetterAdmin(
         metrics.operation(Meters.Outcomes.Failure)
         AdminRoutes.json(400, Json.obj("error" -> Json.fromString(problem)))
       case Right(request) =>
-        if !dryRun && !config.enabled then
+        if !request.dryRun && !config.enabled then
           // A dry run is inspection and stays available: a deployment that has switched replay off still benefits from
           // being able to see what one would do, and refusing that too would only push the operator to a console
           // consumer, which is the tool this endpoint exists to replace.
@@ -170,7 +170,7 @@ final class DeadLetterAdmin(
             val plan = DeadLetterReplay.plan(scan(request), request, ownTopic, config.maxAttempts)
             plan.refusal match
               case Some(problem) => refused(plan, problem)
-              case None          => if dryRun then planned(plan) else commit(plan)
+              case None          => if plan.dryRun then planned(plan) else commit(plan)
 
   /** One fetch, bounded by what the request needs to *see* rather than by what it asked for, filtered in one place.
     *
@@ -179,6 +179,11 @@ final class DeadLetterAdmin(
     */
   private def scan(request: ReplayRequest): DlqScan =
     DeadLetterReplay.select(store.recent(request.fetchLimit(config.maxRecords)), request, config.maxRecords)
+
+  /** The reason filter as parsed: trimmed, and absent when blank or when the scope names records instead. */
+  private def reasonFilter(scope: ReplayScope): Option[String] = scope match
+    case ReplayScope.Recent(_, reason) => reason
+    case ReplayScope.Named(_)          => None
 
   /** A dry run: the plan, nothing published, and the operation counted as [[Meters.Outcomes.Skipped]]. */
   private def planned(plan: ReplayPlan): AdminReply =
@@ -204,7 +209,6 @@ final class DeadLetterAdmin(
     */
   private def commit(plan: ReplayPlan): AdminReply =
     val published = Vector.newBuilder[String]
-    var count = 0
     var failure: Option[ReplayFailure] = None
     val pending = plan.replays.iterator
     while failure.isEmpty && pending.hasNext do
@@ -212,10 +216,10 @@ final class DeadLetterAdmin(
       try
         store.publish(DeadLetterReplay.producerRecord(decision))
         val _ = published += decision.source.ref
-        count += 1
       catch
         case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, RecordDecoder.describe(error)))
     val outcome = ReplayOutcome(published.result(), failure)
+    val count = outcome.published.size
     metrics.records(Meters.Outcomes.Success, count)
     metrics.records(Meters.Outcomes.Skipped, plan.skips.size)
     failure match
