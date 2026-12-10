@@ -111,7 +111,10 @@ object HikariPool:
     // Must be set on the config, before the DataSource is constructed: HikariCP installs the tracker as the pool
     // starts, and `HikariDataSource#setMetricsTrackerFactory` on an already-started pool throws.
     metrics.foreach(config.setMetricsTrackerFactory)
-    HikariPool(HikariDataSource(config))
+    // The data source starts its pool in its constructor; a failed reflective lookup after that must not leak it.
+    val source = HikariDataSource(config)
+    try HikariPool(source)
+    catch case error: Throwable => Database.preserving(error)(source.close())
 
   /** `HikariDataSource.getConnection` cannot take a timeout. The pool object that can is not part of the public type. */
   private def checkoutsOf(source: HikariDataSource): com.zaxxer.hikari.pool.HikariPool =

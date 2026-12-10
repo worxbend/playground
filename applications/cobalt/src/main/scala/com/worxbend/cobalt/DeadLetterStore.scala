@@ -246,15 +246,18 @@ object KafkaDeadLetterStore:
       StringDeserializer(),
       ByteArrayDeserializer()
     )
-    val writer = KafkaProducer[String, Array[Byte]](
-      KafkaCodecs.producerConfig(common ++ Map("client.id" -> s"${consumer.groupId}-dlq-replay")),
-      StringSerializer(),
-      ByteArraySerializer()
-    )
-    KafkaDeadLetterStore(
-      reader,
-      writer,
-      consumer.dlqTopic,
-      replay.pollTimeout,
-      JavaDuration.ofMillis(consumer.drainTimeout.toMillis)
-    )
+    val closeTimeout = JavaDuration.ofMillis(consumer.drainTimeout.toMillis)
+    // A producer that fails to construct must not strand the reader: nothing else holds a reference to close it.
+    val writer =
+      try
+        KafkaProducer[String, Array[Byte]](
+          KafkaCodecs.producerConfig(common ++ Map("client.id" -> s"${consumer.groupId}-dlq-replay")),
+          StringSerializer(),
+          ByteArraySerializer()
+        )
+      catch
+        case error: Throwable =>
+          try reader.close(closeTimeout)
+          catch case NonFatal(suppressed) => error.addSuppressed(suppressed)
+          throw error
+    KafkaDeadLetterStore(reader, writer, consumer.dlqTopic, replay.pollTimeout, closeTimeout)
