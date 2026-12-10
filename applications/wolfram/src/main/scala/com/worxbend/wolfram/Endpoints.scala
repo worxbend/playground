@@ -292,7 +292,7 @@ object Endpoints:
           |**Always 200 when the request itself is usable.** A rejected event is a successful validation with
           |`valid: false`, not a failed request: the question was "would you accept this", and "no, because `time` is
           |200 days old" is an answer. The 4xx arm is reserved for the request being unusable — an unverifiable
-          |token, or a body over the size ceiling, which cannot be validated because it is refused before it is read.
+          |token, or a body over the size ceiling, which is refused without being decoded.
           |
           |Useful in a producer's own test suite: the time window is configuration, so a payload that validated
           |during development can start failing in production, and this is the endpoint that says so first.""".stripMargin
@@ -361,8 +361,9 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
   /** Validation reuses the service's own pure `validate`, so this endpoint cannot drift from what `createEvent` would
     * decide — the two call the same function, and a check added to one is a check added to both.
     *
-    * A size rejection is the one case that stays a 4xx: an oversize body is refused before it is read, so there is
-    * nothing to return a verdict about.
+    * A size rejection is the one case that stays a 4xx: an oversize body is refused without being decoded, so there is
+    * nothing to return a verdict about. The ceiling is checked on the fully buffered body, not enforced by the
+    * transport — `docs/operations.md` §8.
     */
   private def validate(input: (List[Header], Array[Byte])): Future[Either[ApiError, ValidateResponse]] =
     val (requestHeaders, body) = input

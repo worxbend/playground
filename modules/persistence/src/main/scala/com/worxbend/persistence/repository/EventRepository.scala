@@ -196,14 +196,16 @@ final case class HistogramRequest private (
 
 object HistogramRequest:
 
-  /** Kibana-shaped: enough bars to show shape, few enough that each is wider than a pixel. ADR §6.3 fixes the range at
-    * 60–120; the target sits in the middle so that a window growing slightly does not flip the width every reload.
+  /** The middle of ADR §6.3's 60–120 bar range: enough bars to show shape, few enough that each is wider than a pixel.
+    *
+    * [[widthFor]] does not use it. It picks the finest [[Ladder]] rung that stays within [[MaxBuckets]], so the count
+    * it produces depends on where the window falls between rungs. This is a reference value, not a knob.
     */
   val TargetBuckets: Int = 90
 
   val MaxBuckets: Int = 120
 
-  /** A fixed ladder rather than `span / TargetBuckets` rounded.
+  /** A fixed ladder rather than a width computed from the span and rounded.
     *
     * An arbitrary width — 7 minutes, 43 seconds — produces buckets whose boundaries fall in the middle of minutes and
     * hours, so two charts of overlapping windows cannot be compared and no bar lines up with anything a human reads off

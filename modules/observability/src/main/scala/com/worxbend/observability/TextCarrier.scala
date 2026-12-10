@@ -24,10 +24,11 @@ package com.worxbend.observability
 /** A minimal, transport-agnostic view of a string-keyed header set, used to carry W3C trace context across a process
   * boundary.
   *
-  * This exists so that trace propagation lives in one place while the *transports* stay in the modules that own them.
-  * `modules/eventing` binds this to `org.apache.kafka.common.header.Headers`, a Play filter binds it to request
-  * headers, and neither obligation leaks a Kafka or Play dependency into this module (ADR §2 — `observability` has no
-  * Kafka on its classpath and must not acquire one).
+  * This exists so that trace propagation lives in one place while the *transports* stay in the modules that own them. A
+  * transport binding belongs in the module that owns the header type, so it never leaks a Kafka or Play dependency into
+  * this one (ADR §2 — `observability` has no Kafka on its classpath and must not acquire one). The only binding today
+  * is [[TextCarrier.stringMap]]; `modules/eventing`'s `KafkaHeaderCarrier` is shaped so a module that sees both can
+  * bind `org.apache.kafka.common.header.Headers` in one delegating `given`.
   *
   * **Why `put` returns `C` rather than being `Unit`.** The two carriers that matter have opposite mutability: a Scala
   * `Map` is persistent and an update produces a new value, while Kafka's `Headers` is mutable and `add` returns `this`.

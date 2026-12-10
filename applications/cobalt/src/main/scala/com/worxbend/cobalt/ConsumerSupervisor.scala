@@ -271,7 +271,12 @@ final class ConsumerSupervisor(
 
   // --- internals ---------------------------------------------------------------------------------------------------
 
-  /** Runs a transition under the lock and reports the state on both sides of it. */
+  /** Runs a transition under the lock and reports the state on both sides of it.
+    *
+    * The transition runs on the caller's thread, before the returned `Future` exists: a caller's await bounds only the
+    * status read. The transition itself is bounded by [[ConsumerSupervisor.DrainTimeout]] twice plus the wait for the
+    * lock.
+    */
   private def command(name: String)(act: => Boolean): Future[LifecycleResult] =
     val (from, changed) = transition.synchronized:
       val before = current.get().state

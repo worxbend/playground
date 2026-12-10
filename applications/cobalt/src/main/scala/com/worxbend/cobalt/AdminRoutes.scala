@@ -224,7 +224,9 @@ object AdminRoutes:
     *
     *   - `/metrics` and the two `/health` probes must stay open or the stack goes down: Prometheus scrapes one and the
     *     container orchestrator probes the others, and neither can hold a bearer token. They disclose meter values and
-    *     a dependency-reachability boolean — no event data and no configuration.
+    *     dependency reachability — no event data. A `DOWN` dependency in `/health/ready` also carries the last probe
+    *     failure's message, which can name a host or a database user; accepted, because the probe carrying its own
+    *     diagnosis is what an operator needs during an outage (`docs/operations.md` §8).
     *   - `/openapi.json`, `/openapi.yaml`, `/docs` and its assets are open, and that is a decision rather than an
     *     oversight. The document is a static description of *this build's* routes, identical in every deployment and
     *     already readable in the repository; it contains no data, no configuration and no secret. Closing it would cost

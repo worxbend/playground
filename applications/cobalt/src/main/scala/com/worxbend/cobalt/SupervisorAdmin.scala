@@ -43,7 +43,11 @@ import scala.util.control.NonFatal
   * **The blocking is deliberate and bounded.** These handlers `Await` on the supervisor. Cask serves each request on
   * its own Undertow worker thread, a lifecycle transition is inherently one-at-a-time, and an operator issuing a stop
   * wants the response to mean *stopped* — a 202 with an opaque promise would put them straight back into polling the
-  * status endpoint. The timeout is what keeps a hung drain from holding the worker forever.
+  * status endpoint. What bounds the wait differs by route. `pause`, `resume`, `stop` and `start` run their transition
+  * on this worker thread before a `Future` exists, so `timeout` never sees it; the bound is
+  * [[ConsumerSupervisor.DrainTimeout]] twice (drain, then a forced shutdown) plus the wait for the transition lock, and
+  * `timeout` bounds only the status read that follows. `restart` runs its transition inside a `Future`, so `timeout`
+  * does bound the response — though not the transition, which carries on after a 504.
   */
 final class SupervisorAdmin(
   supervisor: ConsumerSupervisor,
@@ -152,8 +156,11 @@ final class SupervisorAdmin(
     reply
 
   /** Awaits a supervisor call and renders it, turning a timeout or a failure into a status code rather than a stack
-    * trace. 504 for a timeout specifically: it says "the operation may still be in progress", which for a drain that
-    * outran its bound is the truth.
+    * trace. 504 for a timeout specifically: it says "the operation may still be in progress", which for an operation
+    * that outran its bound is the truth.
+    *
+    * `timeout` starts once `action` has returned its `Future`. Work `action` does synchronously before that — a
+    * lifecycle transition, see the class Scaladoc — is not covered by it.
     */
   private def respond[A](action: => scala.concurrent.Future[A])(render: A => Json): AdminReply =
     try AdminRoutes.json(200, render(Await.result(action, timeout)))

@@ -193,8 +193,9 @@ create response should see one field's contents change, not the whole message ch
 **Always 200 when the request itself is usable.** A rejected event is a *successful* validation with
 `valid: false` and the AIP-193 `error` body inline — the question was "would you accept this", and "no, because
 `time` is 200 days old" is an answer, not a failed request. The 4xx arm is reserved for the request being
-unusable: an unverifiable token (401/403), or a body over `max-event-bytes` (413), which cannot be validated
-because it is refused before it is read.
+unusable: an unverifiable token (401/403), or a body over `max-event-bytes` (413), which is refused without being
+decoded. The ceiling is checked on the fully buffered body, not enforced by the transport — see
+[operations §8](../operations.md#8-known-limitations).
 
 This is the textbook AIP-136 custom method: it acts on the collection, it is not one of the five standard
 methods, and it has no side effect. It exists because the time window is *configuration* — a payload that

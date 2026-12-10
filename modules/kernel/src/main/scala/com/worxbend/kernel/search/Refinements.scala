@@ -268,8 +268,8 @@ enum NumOp(val symbol: String):
 
 object NumOp:
 
-  /** Two-character operators are tried first; `=` and `<>` are accepted as the spellings a human would actually type
-    * into a URL bar.
+  /** Exact match on the whole symbol — `FilterQuery` extracts the full operator run first, so `=>` is rejected rather
+    * than read as `=`. `=` and `<>` are accepted as the spellings a human would actually type into a URL bar.
     */
   def parse(raw: String): Option[NumOp] = raw match
     case ">=" => Some(Gte)

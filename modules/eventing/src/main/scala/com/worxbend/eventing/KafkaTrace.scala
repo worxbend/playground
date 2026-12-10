@@ -46,10 +46,10 @@ import scala.util.control.NonFatal
   * through the broker, into the consumer and its database write.
   *
   * **Why the propagator is a parameter with a W3C default rather than a hard-wired global.** `GlobalOpenTelemetry` is
-  * exactly the sort of hidden singleton that makes a test's outcome depend on suite ordering. Services pass
-  * `Telemetry.tracing.propagator`; a test passes its own; the default keeps a service that has not wired telemetry yet
-  * from silently *stripping* `traceparent` and breaking tracing for everyone downstream, which is what a no-op
-  * propagator would do.
+  * exactly the sort of hidden singleton that makes a test's outcome depend on suite ordering. Services rely on the W3C
+  * default, which matches the `tracecontext` propagator `Tracing.autoConfigured` forces, so the two ends of a trace
+  * agree without wiring; a test passes its own. The default is never a no-op, because a no-op propagator would silently
+  * *strip* `traceparent` and break tracing for everyone downstream.
   *
   * **Extraction always starts from `Context.root()`.** The consumer's poll loop may still be carrying the previous
   * record's context on that thread; inheriting it would chain every record in a batch into one ever-growing trace that

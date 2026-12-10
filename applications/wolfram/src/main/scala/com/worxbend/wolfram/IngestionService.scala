@@ -140,8 +140,9 @@ final class IngestionService(
         case Left(rejection) =>
           Left(record(rejection))
 
-  /** Counts a rejection and returns it unchanged, so that "every rejection is metered" is enforced by there being no
-    * other way to produce one from this class rather than by remembering to call the counter at eight sites.
+  /** Counts a rejection and returns it unchanged. Every rejection [[ingest]] and [[ingestBatch]] return passes through
+    * here, so their metering cannot be forgotten at one call site. [[validate]] is unmetered on purpose: a dry run is a
+    * question about an event, not an event that was refused.
     */
   private def record(rejection: Rejection): Rejection =
     metrics.rejected(rejection)

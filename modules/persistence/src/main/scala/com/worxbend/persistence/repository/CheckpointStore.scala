@@ -101,7 +101,7 @@ trait CheckpointStore:
 
 object CheckpointStore:
 
-  /** The table, qualified, for diagnostics and tests.
+  /** The table, qualified. Nothing in this build reads it today; it names the table for code outside this file.
     *
     * Not interpolated into the statements below: Magnum's `sql` interpolator binds every `$value` as a parameter, and a
     * table name cannot be a parameter, so those statements spell the name as a literal. Renaming the table means

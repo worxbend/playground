@@ -285,13 +285,16 @@ object Meters:
     */
   val ConsumeBatchSize: String = "consume.batch.size"
 
-  /** Counter. Rows written, tagged [[TagKeys.EventType]]. */
+  /** Counter. Records in a successful batch insert, tagged [[TagKeys.EventType]] — duplicates included, because the
+    * idempotent insert reports one number per batch, not per record (see `com.worxbend.cobalt.ConsumerMetrics`).
+    */
   val ConsumePersisted: String = "consume.records.persisted"
 
-  /** Counter. Records the idempotent upsert recognised as already stored.
+  /** Counter. Untagged. Records the idempotent upsert recognised as already stored — a subset of `persisted`, so
+    * `persisted - duplicate` approximates new rows.
     *
     * Non-zero is *normal* — the pipeline is at-least-once — so this is a rate to watch for spikes, never an error
-    * count. Kept separate from `persisted` so redelivery storms are visible without inflating throughput.
+    * count. A separate series so a redelivery storm is visible instead of hiding inside `persisted`.
     */
   val ConsumeDuplicate: String = "consume.records.duplicate"
 

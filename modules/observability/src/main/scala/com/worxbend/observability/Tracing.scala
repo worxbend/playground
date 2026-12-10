@@ -169,7 +169,7 @@ object Tracing:
     */
   val ShutdownTimeoutSeconds: Long = 10L
 
-  /** Mutable accumulator for [[Tracing.inject]]. Package-private and never escapes the call that creates it. */
+  /** Mutable accumulator for [[Tracing.inject]]. Private to `Tracing` and never escapes the call that creates it. */
   final private class Cell[C](var value: C)
 
   /** Wraps an existing `OpenTelemetry` instance.

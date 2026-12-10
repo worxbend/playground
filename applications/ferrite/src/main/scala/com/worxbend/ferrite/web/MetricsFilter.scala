@@ -69,8 +69,8 @@ final class MetricsFilter @Inject() (telemetry: Telemetry)(using ec: ExecutionCo
 
 object MetricsFilter:
 
-  /** Micrometer's outcome bucket, from [[Meters.HttpOutcomes]] so a 400 is `CLIENT_ERROR` here and in wolfram rather
-    * than ferrite's old success/failure split.
+  /** Micrometer's status-class outcome bucket, from [[Meters.HttpOutcomes]], so a 400 is `CLIENT_ERROR` here and in
+    * wolfram and one dashboard query reads both services.
     */
   private[ferrite] def outcome(status: Int): String = Meters.HttpOutcomes.of(status)
 
