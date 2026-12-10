@@ -60,8 +60,16 @@ final class AuthMetrics(registry: MeterRegistry, service: String):
   /** Records a refusal, classified from the verifier's own message. */
   def refused(detail: String): Unit = record(Meters.Outcomes.Failure, AuthMetrics.classify(detail))
 
-  /** Records a refusal whose category the caller already knows — a scope check, typically, where the classifier would
-    * have to reverse-engineer from prose something the call site knows for certain.
+  /** Records a token that verified but lacks the scope the operation requires. The call site knows this for certain, so
+    * it names the reason rather than making the classifier reverse-engineer it from prose.
+    */
+  def scopeMissing(): Unit = record(Meters.Outcomes.Failure, Meters.AuthReasons.ScopeMissing)
+
+  /** Records a refusal whose category the caller already knows.
+    *
+    * `reason` must be a [[Meters.AuthReasons]] constant. The parameter is a `String` for compatibility, so the type
+    * does not enforce the closed set; passing anything else, above all request-derived text, breaks the bounded-label
+    * guarantee this class exists for. Prefer a named method such as [[scopeMissing]].
     */
   def refusedAs(reason: String): Unit = record(Meters.Outcomes.Failure, reason)
 

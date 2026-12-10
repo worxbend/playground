@@ -133,6 +133,11 @@ final class JwtVerifier private (
 
   private val jwt: JwtCirce = JwtCirce(clock)
 
+  /** Whether this verifier checks tokens at all. The keying is the one place that knows, so callers ask here rather
+    * than comparing a result against [[JwtVerifier.Anonymous]].
+    */
+  def enabled: Boolean = keying != JwtVerifier.Keying.Disabled
+
   /** Verifies a bearer token and, on success, the scope the operation requires.
     *
     * `None` for the token is the *missing credential* case and is answered with 401 rather than with a decode error,
@@ -142,19 +147,22 @@ final class JwtVerifier private (
     token: Option[String],
     requiredScope: Option[String] = config.requiredScope
   ): Either[AuthProblem, Principal] =
-    if !config.enabled then Right(JwtVerifier.Anonymous)
-    else
-      token.map(_.trim).filter(_.nonEmpty) match
-        case None         => Left(AuthProblem.Unauthenticated("no bearer token"))
-        case Some(bearer) =>
-          decode(bearer).flatMap(claim => check(claim).flatMap(principal => authorise(principal, requiredScope)))
+    keying match
+      case JwtVerifier.Keying.Disabled                 => Right(JwtVerifier.Anonymous)
+      case JwtVerifier.Keying.Hmac(algorithms, secret) =>
+        authenticate(token, requiredScope)(jwt.decode(_, secret, algorithms, options))
+      case JwtVerifier.Keying.Asymmetric(algorithms, key) =>
+        authenticate(token, requiredScope)(jwt.decode(_, key, algorithms, options))
 
-  private def decode(token: String): Either[AuthProblem, JwtClaim] =
-    val attempt: Try[JwtClaim] = keying match
-      case JwtVerifier.Keying.Hmac(algorithms, secret)    => jwt.decode(token, secret, algorithms, options)
-      case JwtVerifier.Keying.Asymmetric(algorithms, key) => jwt.decode(token, key, algorithms, options)
-      // Unreachable: `verify` answers a disabled verifier with `Anonymous` before it decodes anything.
-      case JwtVerifier.Keying.Disabled => Failure(IllegalStateException("a disabled verifier decodes no token"))
+  private def authenticate(token: Option[String], requiredScope: Option[String])(
+    decodeWithKey: String => Try[JwtClaim]
+  ): Either[AuthProblem, Principal] =
+    token.map(_.trim).filter(_.nonEmpty) match
+      case None         => Left(AuthProblem.Unauthenticated("no bearer token"))
+      case Some(bearer) =>
+        decode(decodeWithKey(bearer)).flatMap(claim => check(claim).flatMap(authorise(_, requiredScope)))
+
+  private def decode(attempt: Try[JwtClaim]): Either[AuthProblem, JwtClaim] =
     attempt match
       case Success(claim) => Right(claim)
       case Failure(error) =>
@@ -194,11 +202,10 @@ object JwtVerifier:
     * **`AUTH_ENABLED=false` means open, and the scope check does not save you.** An earlier version of this comment
     * claimed the opposite — that a deployment which disabled authentication while still requiring a scope would refuse
     * every request, because this principal holds none. That was false: [[JwtVerifier.verify]] returns
-    * `Right(Anonymous)` on `if !config.enabled` *before* the scope check runs, so a disabled verifier admits
-    * everything. The behaviour is the right one — "off" should mean off, not a confusing 403 — but the comment
-    * described a safety property the code does not have, which is the kind of claim a reviewer trusts instead of
-    * reading the flow. It was found when the same sentence was copied into cobalt's verifier and cobalt's test suite
-    * failed on it.
+    * `Right(Anonymous)` for `Keying.Disabled` *before* the scope check runs, so a disabled verifier admits everything.
+    * The behaviour is the right one — "off" should mean off, not a confusing 403 — but the comment described a safety
+    * property the code does not have, which is the kind of claim a reviewer trusts instead of reading the flow. It was
+    * found when the same sentence was copied into cobalt's verifier and cobalt's test suite failed on it.
     *
     * The empty scope set is still worth having: nothing downstream can mistake this principal for an authorised one if
     * the short-circuit above is ever removed.

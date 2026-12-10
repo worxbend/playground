@@ -22,7 +22,6 @@
 package com.worxbend.wolfram
 
 import com.worxbend.observability.AuthMetrics
-import com.worxbend.observability.Meters
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import sttp.model.Header
@@ -321,10 +320,10 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
       // effect, so the composition root is where the two meet. It also means one counting site for three endpoints.
       val decision = verifier.verify(token, Some(JwtVerifier.PublishScope))
       decision match
-        case Right(principal) if principal == JwtVerifier.Anonymous => auth.disabled()
-        case Right(_)                                               => auth.accepted()
-        case Left(AuthProblem.Forbidden(_))                         => auth.refusedAs(Meters.AuthReasons.ScopeMissing)
-        case Left(problem)                                          => auth.refused(problem.detail)
+        case Right(_) if !verifier.enabled  => auth.disabled()
+        case Right(_)                       => auth.accepted()
+        case Left(AuthProblem.Forbidden(_)) => auth.scopeMissing()
+        case Left(problem)                  => auth.refused(problem.detail)
       decision.left.map(ApiModel.authFailure)
 
   /** Server endpoints, ready for any Tapir interpreter. */

@@ -232,9 +232,10 @@ final class AuthSuite extends FunSuite:
   test("a disabled verifier admits everyone — including where a scope is still required"):
     // The behaviour, asserted rather than assumed. A comment here used to claim the opposite: that a deployment
     // which disabled authentication while still requiring a scope would refuse every request, because the anonymous
-    // principal holds no scopes. `verify` short-circuits on `!config.enabled` before the scope check ever runs, so
+    // principal holds no scopes. `verify` short-circuits on a disabled keying before the scope check ever runs, so
     // that was false — and it is the kind of false claim a reviewer trusts instead of reading the flow.
     val off = JwtVerifier.from(Tokens.config.copy(enabled = false)).fold(fail(_), identity)
+    assert(!off.enabled)
     assertEquals(off.verify(None), Right(JwtVerifier.Anonymous))
     assertEquals(
       off.verify(None, Some(JwtVerifier.PublishScope)),
