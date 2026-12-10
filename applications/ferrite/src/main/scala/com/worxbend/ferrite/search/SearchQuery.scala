@@ -29,7 +29,6 @@ import com.worxbend.kernel.search.Severity
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.search.SortDirection
 import java.util.Locale
-import scala.util.Try
 
 /** A parsed `/events` query string: the domain filter plus the three presentation controls.
   *
@@ -197,14 +196,9 @@ object SearchQuery:
     case other       => Left(FilterError.Invalid(SortKey, s"'$other' is not a sort order; expected newest or oldest"))
 
   private def parseLimit(raw: String): Either[FilterError, Int] =
-    Try(raw.trim.toInt).toEither.left
-      .map(_ => FilterError.Invalid(LimitKey, s"'$raw' is not a whole number"))
-      .flatMap { value =>
-        if value < 1 then Left(FilterError.Invalid(LimitKey, "limit must be at least 1"))
-        else if value > SearchRequest.MaxLimit then
-          Left(FilterError.Invalid(LimitKey, s"limit must be at most ${SearchRequest.MaxLimit}"))
-        else Right(value)
-      }
+    raw.trim.toIntOption
+      .toRight(FilterError.Invalid(LimitKey, s"'$raw' is not a whole number"))
+      .flatMap(value => SearchRequest.checkLimit(value).left.map(FilterError.Invalid(LimitKey, _)))
 
   /** The parameters a query string actually states, split into the control half and the filter half.
     *

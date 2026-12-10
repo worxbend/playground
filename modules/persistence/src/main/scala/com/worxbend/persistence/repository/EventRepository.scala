@@ -100,7 +100,12 @@ object SearchRequest:
   ): Either[CursorError, Cursor] =
     Cursor.decode(encoded, Fingerprint.of(filter, sort))
 
-  private def checkLimit(limit: Int): Either[String, Int] =
+  /** The one owner of the page-size bound and its messages.
+    *
+    * Public so a caller validating `limit` before it has a filter to build a request from — ferrite's query-string
+    * parser — reports the same rule in the same words rather than keeping a copy that drifts.
+    */
+  def checkLimit(limit: Int): Either[String, Int] =
     if limit < 1 then Left("limit must be at least 1")
     else if limit > MaxLimit then Left(s"limit must be at most $MaxLimit")
     else Right(limit)
