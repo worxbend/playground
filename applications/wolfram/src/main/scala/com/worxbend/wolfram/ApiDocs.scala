@@ -21,6 +21,7 @@
 
 package com.worxbend.wolfram
 
+import java.util.Locale
 import scala.concurrent.Future
 import sttp.apispec.openapi.OpenAPI
 import sttp.apispec.openapi.circe.*
@@ -106,7 +107,7 @@ object ApiDocs:
       (_, pathComponents, method) =>
         // `name` is set on every endpoint in this service; the fallback keeps the generator total rather than
         // throwing on an endpoint somebody adds without one.
-        pathComponents.lastOption.getOrElse(method.method.toLowerCase)
+        pathComponents.lastOption.getOrElse(method.method.toLowerCase(Locale.ROOT))
     )
 
   /** The document, derived from the public endpoints. */

@@ -32,6 +32,7 @@ import com.worxbend.persistence.repository.RollupDimension
 import com.worxbend.persistence.repository.RollupSlice
 import com.worxbend.persistence.repository.VolumePoint
 import java.time.OffsetDateTime
+import java.util.Locale
 import scala.concurrent.duration.FiniteDuration
 
 /** [[Overview]] in, [[OverviewPage]] out. Pure, total, and the only place the two meet.
@@ -75,7 +76,7 @@ object OverviewPresenter:
       alertsUrl = Urls.events(alerts.permalink),
       alertsNote =
         if overview.alerts.nonEmpty then ""
-        else s"Nothing at $severityLabel or above in the last ${overview.range.label.toLowerCase}.",
+        else s"Nothing at $severityLabel or above in the last ${overview.range.label.toLowerCase(Locale.ROOT)}.",
       freshness = freshness(overview.freshness),
       stale = overview.freshness.isEmpty,
       searchUrl = Urls.events(base.permalink)
@@ -105,7 +106,7 @@ object OverviewPresenter:
       Tile(
         label = "Events",
         value = Format.count(events),
-        detail = s"in the last ${overview.range.label.toLowerCase}",
+        detail = s"in the last ${overview.range.label.toLowerCase(Locale.ROOT)}",
         url = Urls.events(base.permalink),
         tone = ""
       ),

@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import io.circe.Json
+import java.util.Locale
 import sttp.apispec.openapi.OpenAPI
 import sttp.apispec.openapi.circe.*
 import sttp.apispec.openapi.circe.yaml.*
@@ -401,7 +402,7 @@ object CobaltApiDocs:
 
   private val options: OpenAPIDocsOptions =
     OpenAPIDocsOptions.default.copy(operationIdGenerator =
-      (_, pathComponents, method) => pathComponents.lastOption.getOrElse(method.method.toLowerCase)
+      (_, pathComponents, method) => pathComponents.lastOption.getOrElse(method.method.toLowerCase(Locale.ROOT))
     )
 
   def openApi: OpenAPI =
