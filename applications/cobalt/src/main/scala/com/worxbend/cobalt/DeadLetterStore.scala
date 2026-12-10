@@ -109,12 +109,18 @@ final class KafkaDeadLetterStore(
     */
   private val pollSlice: JavaDuration = JavaDuration.ofMillis(math.min(500L, pollTimeout.toMillis).max(1L))
 
+  /** How long one offset lookup may block. Without it the client falls back to `default.api.timeout.ms` (60 s), and
+    * [[depth]] runs on the single `cobalt-probe` thread via [[SupervisorProbe]], so a dead broker would stall every
+    * other probe for a minute per call. A timeout surfaces as the same Kafka exception any other failure does.
+    */
+  private val lookupTimeout: JavaDuration = JavaDuration.ofMillis(pollTimeout.toMillis)
+
   def depth(): DlqDepth = lock.synchronized:
     val partitions = assignable()
     if partitions.isEmpty then DlqDepth(topic, Vector.empty)
     else
-      val earliest = consumer.beginningOffsets(partitions.asJava).asScala
-      val latest = consumer.endOffsets(partitions.asJava).asScala
+      val earliest = consumer.beginningOffsets(partitions.asJava, lookupTimeout).asScala
+      val latest = consumer.endOffsets(partitions.asJava, lookupTimeout).asScala
       DlqDepth(
         topic,
         partitions.toVector
@@ -146,8 +152,8 @@ final class KafkaDeadLetterStore(
     else
       consumer.assign(partitions.asJava)
       try
-        val earliest = consumer.beginningOffsets(partitions.asJava).asScala
-        val latest = consumer.endOffsets(partitions.asJava).asScala
+        val earliest = consumer.beginningOffsets(partitions.asJava, lookupTimeout).asScala
+        val latest = consumer.endOffsets(partitions.asJava, lookupTimeout).asScala
         val starts = partitions.iterator.map { partition =>
           val end = latest.get(partition).fold(0L)(_.longValue)
           val begin = earliest.get(partition).fold(0L)(_.longValue)
