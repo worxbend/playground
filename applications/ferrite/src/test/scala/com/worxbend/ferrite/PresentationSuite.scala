@@ -21,6 +21,7 @@
 
 package com.worxbend.ferrite
 
+import com.worxbend.ferrite.search.SearchMetrics
 import com.worxbend.ferrite.search.SearchOutcome
 import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
@@ -34,7 +35,12 @@ import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
 import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.SearchPage
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import java.time.Clock
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import munit.FunSuite
 import play.api.mvc.Results
 import play.api.test.FakeRequest
@@ -241,20 +247,44 @@ final class PresentationSuite extends FunSuite:
       SearchService.EmptyFacets,
       Vector.empty,
       0L,
-      TimeWindow(now.minusHours(24), now),
+      TimeWindow(now.minusHours(24), now, endsNow = true),
       15.minutes
     )
-    val empty = Presenter.emptiness(unfiltered, outcome, now)
+    val empty = Presenter.emptiness(unfiltered, outcome)
     assert(empty.headline.contains("last 24 hours"))
     assertEquals(empty.suggestions.map(_.label), Vector("Widen to the last 7 days"))
-    assert(Presenter.emptiness(filtered, outcome, now).headline.contains("match this search"))
-    assert(Presenter.emptiness(filtered, outcome, now).suggestions.nonEmpty)
-    val wider = outcome.copy(window = TimeWindow(now.minusDays(8), now))
-    assert(!Presenter.emptiness(unfiltered, wider, now).suggestions.exists(_.label.contains("7 days")))
+    assert(Presenter.emptiness(filtered, outcome).headline.contains("match this search"))
+    assert(Presenter.emptiness(filtered, outcome).suggestions.nonEmpty)
+    val wider = outcome.copy(window = TimeWindow(now.minusDays(8), now, endsNow = true))
+    assert(!Presenter.emptiness(unfiltered, wider).suggestions.exists(_.label.contains("7 days")))
     val historical = outcome.copy(window = TimeWindow(now.minusDays(10).minusHours(1), now.minusDays(10)))
-    val named = Presenter.emptiness(unfiltered, historical, now).suggestions.map(_.label).mkString
+    val named = Presenter.emptiness(unfiltered, historical).suggestions.map(_.label).mkString
     assert(!named.contains("last 7 days"), named)
     assert(named.contains("Widen to "), named)
+
+  test("a default window still offers 'the last 7 days' when the clock has moved on since it was computed"):
+    // Each read advances a second, as the controller's own `now` would lag the service's on a real clock.
+    val ticking = new Clock:
+      private val reads = new java.util.concurrent.atomic.AtomicLong(0L)
+      def getZone: ZoneId = ZoneOffset.UTC
+      override def withZone(zone: ZoneId): Clock = Clock.fixed(instant, zone)
+      def instant: Instant = now.toInstant.plusSeconds(reads.getAndIncrement())
+    val service =
+      SearchService(Fixtures.StubRepository(), SearchMetrics(SimpleMeterRegistry()), ticking)(using
+        Fixtures.searchExecutionContext
+      )
+    val unfiltered = SearchQuery.parse("").getOrElse(fail("query"))
+    val outcome = SearchOutcome(
+      SearchPage(Vector.empty, None),
+      SearchService.EmptyFacets,
+      Vector.empty,
+      0L,
+      service.windowOf(None),
+      15.minutes
+    )
+    val laterNow = OffsetDateTime.now(ticking)
+    val labels = Presenter.results(outcome, unfiltered, laterNow).emptiness.toVector.flatMap(_.suggestions.map(_.label))
+    assertEquals(labels, Vector("Widen to the last 7 days"))
 
   test("ferrite HTTP outcomes use Micrometer's buckets, including a 400 as a client error"):
     assertEquals(MetricsFilter.outcome(100), "INFORMATIONAL")
@@ -339,11 +369,12 @@ final class PresentationSuite extends FunSuite:
     val unbounded = service.windowOf(None)
     assertEquals(unbounded.until, now)
     assertEquals(unbounded.from, now.minusHours(24))
+    assert(unbounded.endsNow)
 
     val from = OffsetDateTime.parse("2026-07-01T00:00:00Z")
     val until = OffsetDateTime.parse("2026-07-02T00:00:00Z")
     val bounded = com.worxbend.kernel.search.Filter.occurred(Some(from), Some(until)).getOrElse(fail("filter"))
-    assertEquals(service.windowOf(Some(bounded)), TimeWindow(from, until))
+    assertEquals(service.windowOf(Some(bounded)), TimeWindow(from, until, endsNow = false))
 
   test("facet dimension keys cover every dimension the repository can return"):
     assertEquals(Presenter.FacetKeys.map((dimension, _) => dimension).toSet, FacetDimension.values.toSet)

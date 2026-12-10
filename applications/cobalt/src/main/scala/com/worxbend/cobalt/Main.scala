@@ -321,8 +321,8 @@ object CobaltApp extends StrictLogging:
 
   /** One slot in the boot-failure and shutdown teardown: a no-op until the resource it guards has opened, and a no-op
     * again once it has run. An `AtomicReference` rather than a captured `var`, because the arming happens on the boot
-    * thread and the close on the shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never
-    * see written.
+    * thread and the close on the shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may
+    * never see written.
     *
     * Run-once because two paths reach the same slot: the close-resources shutdown task, and [[abortStart]]'s fallback
     * close when that shutdown does not finish in time. Without the swap a slow failed start would close every resource

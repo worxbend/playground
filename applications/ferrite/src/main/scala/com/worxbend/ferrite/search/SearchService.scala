@@ -58,8 +58,14 @@ final case class SearchOutcome(
   /** False when the count hit its cap, in which case the UI must render "10,000+" and not a number (ADR §6.3). */
   def totalIsExact: Boolean = total <= SearchService.TotalCap
 
-/** The half-open window the histogram covers. */
-final case class TimeWindow(from: OffsetDateTime, until: OffsetDateTime)
+/** The half-open window the histogram covers.
+  *
+  * @param endsNow
+  *   true when `until` is the clock read that built the window rather than a bound the user typed. Decided here, at the
+  *   one place that read the clock: a later `until == now` against a second read never matches on a ticking clock, and
+  *   the empty state would then never offer "the last 7 days".
+  */
+final case class TimeWindow(from: OffsetDateTime, until: OffsetDateTime, endsNow: Boolean = false)
 
 /** The application service over [[EventRepository]].
   *
@@ -151,8 +157,9 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
     val (from, until) = bounds.getOrElse((None, None))
     val start = from.getOrElse(until.getOrElse(now).minusSeconds(DefaultWindow.toSeconds))
     val end = until.getOrElse(if start.isAfter(now) then start.plusSeconds(DefaultWindow.toSeconds) else now)
-    if start.isBefore(end) then TimeWindow(start, end)
-    else TimeWindow(end.minusSeconds(DefaultWindow.toSeconds), end)
+    val endsNow = until.isEmpty && !start.isAfter(now)
+    if start.isBefore(end) then TimeWindow(start, end, endsNow)
+    else TimeWindow(end.minusSeconds(DefaultWindow.toSeconds), end, endsNow)
 
 object SearchService:
 
