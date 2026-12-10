@@ -47,7 +47,8 @@ import scala.util.control.NonFatal
   * on this worker thread before a `Future` exists, so `timeout` never sees it; the bound is
   * [[ConsumerSupervisor.DrainTimeout]] twice (drain, then a forced shutdown) plus the wait for the transition lock, and
   * `timeout` bounds only the status read that follows. `restart` runs its transition inside a `Future`, so `timeout`
-  * does bound the response — though not the transition, which carries on after a 504.
+  * does bound the response — though not the transition, which carries on after the timeout surfaces as a 409 carrying
+  * the timeout message.
   */
 final class SupervisorAdmin(
   supervisor: ConsumerSupervisor,

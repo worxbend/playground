@@ -107,16 +107,6 @@ final case class Histogram(
   empty: Boolean
 ):
 
-  /** The same series as data, for the canvas chart that progressively enhances the bars.
-    *
-    * **A JSON island rather than attributes on each bar.** The Content-Security-Policy has no `'unsafe-inline'` in
-    * `script-src`, so the data cannot be a `<script>` literal; it goes in a `<script type="application/json">`, which
-    * is inert data and not script, and the CSP does not govern it. Reading ninety `data-` attributes back out of the
-    * DOM would work too and would make the parse cost linear in the number of bars for no benefit.
-    *
-    * `[timestamps, counts]` is uPlot's own column-major shape, so the client hands it straight to the constructor
-    * without a transform — and a transform is where a chart quietly starts disagreeing with the table beside it.
-    */
   /** [[series]] rendered for embedding in a `<script type="application/json">` element.
     *
     * **`<`, `>` and `&` are escaped as `\u003c`, `\u003e` and `\u0026`, and that is a security fix, not tidiness.** The
@@ -132,6 +122,16 @@ final case class Histogram(
   def seriesJson: String =
     series.noSpaces.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
+  /** The same series as data, for the canvas chart that progressively enhances the bars.
+    *
+    * **A JSON island rather than attributes on each bar.** The Content-Security-Policy has no `'unsafe-inline'` in
+    * `script-src`, so the data cannot be a `<script>` literal; it goes in a `<script type="application/json">`, which
+    * is inert data and not script, and the CSP does not govern it. Reading ninety `data-` attributes back out of the
+    * DOM would work too and would make the parse cost linear in the number of bars for no benefit.
+    *
+    * `[timestamps, counts]` is uPlot's own column-major shape, so the client hands it straight to the constructor
+    * without a transform — and a transform is where a chart quietly starts disagreeing with the table beside it.
+    */
   def series: io.circe.Json =
     val seconds = bars.map(bar => io.circe.Json.fromLong(java.time.Instant.parse(bar.start).getEpochSecond))
     val counts = bars.map(bar => io.circe.Json.fromLong(bar.count))

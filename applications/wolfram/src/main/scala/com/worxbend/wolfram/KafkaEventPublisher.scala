@@ -153,8 +153,8 @@ final class KafkaEventPublisher(
           else failed(span, started, error, promise, "broker refused a record")
       )
     catch
-      // send() throws synchronously when metadata cannot be fetched within max.block.ms, when the buffer is
-      // exhausted, or when serialization fails. All three are "not durable", so they answer like a broker refusal.
+      // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What
+      // send() throws synchronously is serialization and the other non-API failures; all are "not durable".
       case NonFatal(error) => failed(span, started, error, promise, "could not hand a record to the broker")
     finally scope.close()
 
@@ -199,9 +199,9 @@ final class KafkaEventPublisher(
     *
     * The order matters and is the whole reason this is not just `producer.close()`. `onClose` shuts the sender queue
     * down so no new record is enqueued; `flush` blocks until everything already accepted is acknowledged — those are
-    * records for which a client is *already holding a created-event response*, and dropping them would make the API a
-    * liar; only then is the producer closed, with a bounded timeout so an unreachable broker cannot hold a rolling
-    * deploy open indefinitely.
+    * in-flight produces whose client is still waiting, or was cut off when the server closed, and dropping them would
+    * lose events that may already be durable on some brokers and turn successes into 503s; only then is the producer
+    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely.
     */
   def close(): Unit =
     onClose()

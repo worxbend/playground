@@ -75,7 +75,7 @@ expects. Concretely:
 | 122 | Every response carries `name: "events/{event}"`. `{event}` is the percent-encoded CloudEvents `(source, id)` pair, because that pair and not `id` alone is what the spec makes unique. |
 | 136 | Operations that are not standard methods are **custom methods** and use a **colon**: `POST /v1/events:batchCreate`, `POST /v1/events:validate`. |
 | 185 | The `/v1` prefix is on the path, so a proxy can route on it and a browser can be pointed at it. |
-| 193 | Every failure is one `{"error": {code, message, status, details}}` envelope. |
+| 193 | Every failure the API's own logic produces is one `{"error": {code, message, status, details}}` envelope. No Tapir exception or reject handler is installed, so an unexpected server exception or an unrouted method gets Tapir's default response instead. |
 
 **The colon in a custom method is load-bearing, not decoration.** `POST /v1/events/batch` is indistinguishable
 from acting on a resource whose id is `batch`, and the day a `GET /v1/events/{event}` is added those two routes

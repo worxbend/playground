@@ -76,10 +76,10 @@ final case class DecodedRecord(
   * duration of the decode, which is what puts `trace_id`/`span_id` into the MDC of anything logged from it.
   *
   * **Known limitation, stated rather than hidden:** the span covers the decode, not the batched insert. The insert is a
-  * batch operation spanning many traces at once, so it cannot be a child of any one of them; it gets its own span in
-  * [[BatchProcessor]]. Holding every record's span open across the batch boundary was the alternative and it makes the
-  * consumer hold one live span per in-flight record — up to `batchSize` of them — with no way to end them if the stream
-  * is torn down mid-batch.
+  * batch operation spanning many traces at once, so it cannot be a child of any one of them, and [[BatchProcessor]]
+  * opens no span for it; its health is the [[ConsumerMetrics.batchWrite]] timer. Holding every record's span open
+  * across the batch boundary was the alternative and it makes the consumer hold one live span per in-flight record — up
+  * to `batchSize` of them — with no way to end them if the stream is torn down mid-batch.
   */
 final class RecordDecoder(source: Source, tracer: Tracer, metrics: Option[ConsumerMetrics] = None):
 

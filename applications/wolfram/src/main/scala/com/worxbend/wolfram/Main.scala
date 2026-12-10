@@ -45,10 +45,11 @@ import sttp.tapir.server.vertx.VertxFutureServerOptions
   * service that uses it) and the *reverse* order in which it must be torn down.
   *
   * **Shutdown order is the interesting part.** Stop the HTTP server first, so no new request can be accepted; then
-  * close the publisher, which drains records that clients have *already been told* were accepted; only then close
-  * telemetry, so the spans and metrics describing that drain are still exportable while it happens; Vert.x last,
-  * because everything above runs on its threads. Doing telemetry first is the common mistake and it makes the shutdown
-  * path the one part of the system with no observability.
+  * close the publisher, which drains produces still in flight — events that may already be durable on some brokers,
+  * whose clients are awaiting the ack or were cut off by the server closing; only then close telemetry, so the spans
+  * and metrics describing that drain are still exportable while it happens; Vert.x last, because everything above runs
+  * on its threads. Doing telemetry first is the common mistake and it makes the shutdown path the one part of the
+  * system with no observability.
   */
 final class WolframApp private (
   vertx: Vertx,

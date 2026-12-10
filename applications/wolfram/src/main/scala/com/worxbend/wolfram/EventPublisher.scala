@@ -69,7 +69,7 @@ trait EventPublisher extends AutoCloseable:
   * the idle case. The probe reads a single volatile reference.
   *
   * **Why the initial state is not ready.** A process that has never reached the broker must not receive traffic, and
-  * "no evidence" is not "good news". [[Unknown]] therefore fails readiness, and the composition root probes once
+  * "no evidence" is not "good news". [[Unknown]] therefore fails readiness, and `KafkaEventPublisher.start` probes once
   * synchronously at boot so the first answer is real rather than pessimistic.
   *
   * Liveness deliberately does not consult this (ADR §7 / Kubernetes practice): a broker outage must not restart every
@@ -81,8 +81,8 @@ final class BrokerHealth private (private val state: AtomicReference[BrokerHealt
   def observe(reachable: Boolean, at: Instant, cause: Option[String] = None): Unit =
     state.set(if reachable then BrokerHealth.Evidence.Reachable(at) else BrokerHealth.Evidence.Unreachable(at, cause))
 
-  /** The most recent evidence. Exposed so the readiness body can say *why*, which is the difference between a probe
-    * that fails and a probe that is diagnosable.
+  /** The most recent evidence, cause included. Exposed for tests and diagnostics; readiness itself reports only
+    * [[reachable]].
     */
   def evidence: BrokerHealth.Evidence = state.get()
 

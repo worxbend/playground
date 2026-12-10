@@ -95,15 +95,16 @@ final case class Overview(
 
 /** The application service behind `/`.
   *
-  * **Six queries, none of them awaited before all six are issued** — the same discipline as `SearchService`, for the
-  * same reason: they are independent, they run on a pool of eight, and a `for` comprehension over the calls would
-  * sequence them and turn one page into six serial round trips.
+  * **Seven queries, none of them awaited before all seven are issued** — the same discipline as `SearchService`, for
+  * the same reason: they are independent, they run on a pool of eight, and a `for` comprehension over the calls would
+  * sequence them and turn one page into seven serial round trips.
   *
-  * **Five of the six read the rollup; exactly one reads the fact table.** That split is the whole point of the page.
-  * `events.event_rollup_hourly` collapses a month of events into a few thousand rows, so the volume chart, the totals
-  * and the three breakdowns cost the same for thirty days as for one. The exception is the alert feed, which needs
-  * individual events and gets them through index (11) of ADR §5 — the partial index over `severity_rank >= 50`, which
-  * covers well under one percent of rows and exists precisely for "the last twenty alerts".
+  * **Six of the seven read the rollup; exactly one reads the fact table.** That split is the whole point of the page.
+  * `events.event_rollup_hourly` collapses a month of events into a few thousand rows, so the volume chart, the totals,
+  * the three breakdowns and the freshness watermark cost the same for thirty days as for one. The exception is the
+  * alert feed, which needs individual events and gets them through index (11) of ADR §5 — the partial index over
+  * `severity_rank >= 50`, which covers well under one percent of rows and exists precisely for "the last twenty
+  * alerts".
   *
   * @param clock
   *   injected, not `OffsetDateTime.now()`, so the window is deterministic in a test. A dashboard whose window depends

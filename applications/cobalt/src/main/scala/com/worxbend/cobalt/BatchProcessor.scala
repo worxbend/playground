@@ -161,13 +161,16 @@ final class BatchProcessor(
         backoff().flatMap(_ => attempt(pending, accounted, remaining - 1))
       case NonFatal(error) => isolate(pending, accounted, error)
 
-  /** Halve, or attribute. See the class Scaladoc for why this is not allowed to run on a transient failure.
+  /** Halve, or attribute. Runs whenever whole-batch retries are exhausted, transient failure or not; what keeps a
+    * transient failure from losing data is that only a singleton failing with a [[BatchProcessor.isDataError]] is
+    * dead-lettered. A database that is merely down bisects to one record and then fails the stream, offsets
+    * uncommitted.
     *
-    * **The right half inherits the whole scope's offsets and the left half gets only its own.** Within a partition a
-    * batch arrives in offset order, so the left half's high-water mark is always below the right's — and making the
-    * *last* durable write of a bisection the one that carries the parent's position is what keeps the invariant true on
-    * this path too. Give both halves their own and a batch that ends in poison, or in a record the database refuses,
-    * checkpoints short of what it committed to Kafka.
+    * **The right half inherits the whole scope's offsets and the left half gets only its own.** `accounted.less(spent)`
+    * keeps the parent's per-partition high-water mark and drops only the left half's record count, so the *last*
+    * durable write of a bisection is the one that carries the parent's position, whatever order the offsets arrived in.
+    * Give both halves their own and a batch that ends in poison, or in a record the database refuses, checkpoints short
+    * of what it committed to Kafka.
     */
   private def isolate(
     pending: Vector[PendingWrite],
@@ -176,7 +179,7 @@ final class BatchProcessor(
   ): Future[Unit] =
     if pending.sizeIs > 1 then
       val (left, right) = pending.splitAt(pending.size / 2)
-      logger.warn(s"isolating a poison record: splitting a failed batch of ${pending.size}")
+      logger.warn(s"isolating a failed write: splitting a batch of ${pending.size}")
       val spent = left.map(_.record)
       write(left, BatchProcessor.Accounted.of(spent)).flatMap(_ => write(right, accounted.less(spent)))
     else if pending.sizeIs == 1 && BatchProcessor.isDataError(error) then

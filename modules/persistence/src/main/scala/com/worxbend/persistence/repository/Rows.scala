@@ -115,7 +115,8 @@ final case class FacetValue(value: String, count: Long) derives DbCodec
   *
   * `occurredAt` is passed separately from `raw` even though it is *in* `raw`, because it is the partition key and ADR
   * §5 forbids generating a partition key column (`text::timestamptz` is only `STABLE`). The ingestion layer is what
-  * validated and clamped it; the database takes it on trust and files the row accordingly.
+  * validated it against the plausibility window (wolfram's `TimeClamp`, which rejects rather than rewrites); the
+  * database takes it on trust and files the row accordingly.
   *
   * @param canonical
   *   `raw.noSpaces`, rendered once. It is a field and not a method because it is needed twice per record on the consume

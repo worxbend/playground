@@ -254,7 +254,7 @@ object CobaltApiDocs:
           .description("Defaults to **true**. The plan is returned and nothing is stopped or moved.")
       )
       .out(jsonBody[Json].description("The plan, or what was committed, plus the resulting status."))
-      .errorOut(statusCode(StatusCode.Conflict).description("The offsets could not be moved; the consumer is stopped."))
+      .errorOut(statusCode(StatusCode.Conflict).description("The restart failed or timed out; see the description."))
       .name("restartConsumer")
       .summary("Restart the consumer, optionally at new offsets")
       .description(
@@ -264,7 +264,9 @@ object CobaltApiDocs:
           |while the group has live members, and it is right to: an offset moved under a running consumer is
           |overwritten by that consumer's next commit, so the call would appear to succeed and change nothing.
           |
-          |On a 409 the consumer is left **stopped**, not started against offsets nobody chose.""".stripMargin
+          |When the seek fails the 409 leaves the consumer **stopped**, not started against offsets nobody chose. A
+          |409 for a timeout means only that the answer did not arrive in time: the restart may still be in
+          |progress, so read the consumer's status before acting on it.""".stripMargin
       )
       .tag(consumerTag)
 

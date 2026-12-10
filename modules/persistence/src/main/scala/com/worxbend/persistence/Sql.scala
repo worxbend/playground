@@ -27,7 +27,7 @@ import java.sql.PreparedStatement
 import scala.compiletime.constValueOpt
 import scala.compiletime.error
 
-/** The fragment algebra every query in this module is built from — and the one place SQL text is produced.
+/** The fragment algebra every query built from a `Filter` or other request input is made of.
   *
   * **The security property is structural, not a convention.** [[lit]] is an inline method that rejects, at compile
   * time, any argument that is not a literal constant: it asks `constValueOpt` for the argument's value and calls
@@ -36,8 +36,11 @@ import scala.compiletime.error
   * fixed when this module compiles, and every value the user supplied travels through [[bind]] into a JDBC placeholder.
   *
   * That is stronger than ADR §6.2's "`lit` is private to `FilterSql.scala`", which is a file-scope rule a reviewer has
-  * to notice being broken, and it is why the fragment builders live here rather than being duplicated per query: there
-  * is exactly one function in the module whose argument becomes SQL, and the compiler guards it.
+  * to notice being broken, and it is why the fragment builders live here rather than being duplicated per query: for
+  * request-shaped queries there is exactly one function whose argument becomes SQL, and the compiler guards it. The
+  * statements outside this algebra take no request input: `PartitionDdl` interpolates typed, regex-checked partition
+  * identifiers, `RollupRefresh` and `AdvisoryLock` run literal maintenance and lock statements, and `CheckpointStore`
+  * binds its values through Magnum's `sql` interpolator.
   *
   * A `String & Singleton` bound alone was tried first and is **not** sufficient: a stable `val` holding a request
   * parameter has a singleton type and would have been accepted. The bound is still present — it is what stops the
