@@ -84,9 +84,10 @@ final class SupervisorMetrics(
 
   /** Counts a lifecycle command.
     *
-    * The audit trail for an API that can stop ingestion and move offsets. `http.server.requests` records that a POST
-    * happened; this records *which verb* and whether it changed anything — and an unexpected non-zero rate here is the
-    * first sign that something automated is driving the pipeline.
+    * The audit trail for an API that can stop ingestion and move offsets. This admin surface is not timed, so no
+    * `http.server.requests` series records that a POST happened; this records *which verb* and whether it changed
+    * anything — and an unexpected non-zero rate here is the first sign that something automated is driving the
+    * pipeline.
     *
     * `outcome=skipped` for a no-op is the same convention the maintenance jobs use for a lost advisory-lock race:
     * neither succeeded nor failed, and folding it into either would misreport a healthy steady state.

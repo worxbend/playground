@@ -150,8 +150,8 @@ object NewEvent:
   /** The bridge from the domain.
     *
     * Fails when the envelope carries no `time`: the CloudEvents spec makes `time` optional, but the partition key is
-    * `NOT NULL` and inventing a timestamp would file the event in a month it did not happen in. The caller — wolfram at
-    * ingest, cobalt at the DLQ boundary — is the layer that knows what to do about it.
+    * `NOT NULL` and inventing a timestamp would file the event in a month it did not happen in. The caller is the layer
+    * that knows what to do about it: cobalt's `RecordDecoder` dead-letters the record as `Unconvertible`.
     */
   def from(envelope: Envelope): Either[String, NewEvent] =
     envelope.time.toRight("event has no time attribute and cannot be assigned to a partition").map { time =>

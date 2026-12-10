@@ -40,9 +40,9 @@ import sttp.tapir.server.vertx.VertxFutureServerOptions
 /** The composition root: every dependency is constructed here, once, and passed down.
   *
   * **Explicit and not a framework.** wolfram has no Guice module and no global registry because it has exactly one
-  * object graph and that graph is eleven lines long; a container would hide the two things that actually matter about
-  * it — the construction order (telemetry before anything that meters, the publisher before the service that uses it)
-  * and the *reverse* order in which it must be torn down.
+  * object graph and that graph is short enough to read in one screen; a container would hide the two things that
+  * actually matter about it — the construction order (telemetry before anything that meters, the publisher before the
+  * service that uses it) and the *reverse* order in which it must be torn down.
   *
   * **Shutdown order is the interesting part.** Stop the HTTP server first, so no new request can be accepted; then
   * close the publisher, which drains records that clients have *already been told* were accepted; only then close

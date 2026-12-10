@@ -361,8 +361,8 @@ object Meters:
     */
   val SearchQueryDuration: String = "search.query.duration"
 
-  /** Counter. A facet result hit the display cap and was truncated. Rising means the cap is now hiding information
-    * users need, which is a product signal, not an error.
+  /** Counter. A facet query's candidate set hit the candidate cap, so its counts are lower bounds. Rising means the cap
+    * is now hiding information users need, which is a product signal, not an error.
     */
   val SearchFacetsCapped: String = "search.facets.capped"
 
@@ -426,8 +426,9 @@ object Meters:
 
   /** Counter. Every credential decision, tagged [[TagKeys.AuthReason]] and [[TagKeys.Outcome]].
     *
-    * Emitted by wolfram's ingestion API and cobalt's admin API, which is why it lives here rather than under a service
-    * prefix: one panel answers "is anything being refused, anywhere" for the whole fleet.
+    * Emitted by wolfram's ingestion API today. It lives here rather than under a service prefix so that any service
+    * that verifies credentials joins the same series and one panel answers "is anything being refused, anywhere";
+    * cobalt's admin API verifies tokens but does not count the decisions (docs/operations.md §4).
     *
     * **Accepted decisions are counted too.** A failure count alone cannot distinguish "forty refusals out of forty
     * requests" from "forty out of four hundred thousand", and only one of those is an incident.
@@ -474,9 +475,10 @@ object Meters:
 
   /** Counter. Lifecycle commands, tagged [[TagKeys.Command]] and [[TagKeys.Outcome]].
     *
-    * The audit trail for an API that can stop ingestion and move offsets. `http.server.requests` records that a POST
-    * happened; this records *which* verb and whether it changed anything — and an unexpected non-zero rate here is the
-    * first sign that something automated is driving the pipeline.
+    * The audit trail for an API that can stop ingestion and move offsets. cobalt's admin surface is not timed, so no
+    * `http.server.requests` series records that a POST happened; this records *which* verb and whether it changed
+    * anything — and an unexpected non-zero rate here is the first sign that something automated is driving the
+    * pipeline.
     */
   val ConsumeLifecycle: String = "consume.lifecycle.commands"
 
@@ -551,7 +553,8 @@ object Meters:
   /** Micrometer's HTTP server timer name.
     *
     * The enforceable rule of ADR §7.1: exactly one component times each request and it is always Micrometer, so this
-    * family has identical names and tags across Play, Vert.x/Tapir and Cask, and one dashboard works everywhere. Never
+    * family has identical names and tags across Play and Vert.x/Tapir, and one dashboard works everywhere. cobalt's
+    * Cask admin surface is not timed by anything, so the family has no cobalt series (docs/operations.md §4). Never
     * introduce a framework-native equivalent (`request_total`, `http_requests_total`, …) alongside it.
     */
   val HttpServerRequests: String = "http.server.requests"
@@ -598,14 +601,14 @@ object Meters:
     */
   object Buckets:
 
-    /** [[HttpServerRequests]], for all three services.
+    /** [[HttpServerRequests]], for wolfram and ferrite — the services that emit it.
       *
       * The widest range here, because it covers a Vert.x endpoint that should answer in single-digit milliseconds and a
       * server-rendered search page that legitimately takes a second. 5ms is below anything worth distinguishing; 10s is
       * past every client timeout in the stack.
       *
       * This is also the ladder that costs the most: it multiplies whatever `uri` cardinality survives
-      * [[Telemetry.MaxUriTagValues]], times the distinct status codes. With the handful of route templates the three
+      * [[Telemetry.MaxUriTagValues]], times the distinct status codes. With the handful of route templates the two
       * services actually serve that is a few hundred series each — the cap exists so that stays true after a mistake.
       */
     val HttpServerRequests: Seq[FiniteDuration] =

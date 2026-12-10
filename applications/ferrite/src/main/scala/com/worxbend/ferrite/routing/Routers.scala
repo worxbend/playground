@@ -117,7 +117,7 @@ object AssetsRouter:
 /** The application's routing table: the UI, the assets, then the operational endpoints.
   *
   * Selected by `play.http.router` in `application.conf`. Composition by `orElse` rather than one large partial function
-  * keeps each half independently testable and makes precedence explicit — the UI claims `/`, `/events` and `/live`,
+  * keeps each router independently testable and makes precedence explicit — the UI claims `/`, `/events` and `/live`,
   * assets claim `/assets/…`, and the operational routes come last because they are exact paths that cannot collide with
   * either.
   */

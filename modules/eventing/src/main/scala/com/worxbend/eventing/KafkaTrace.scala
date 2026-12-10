@@ -61,7 +61,8 @@ import scala.util.control.NonFatal
   * This module deliberately does not depend on `com.worxbend.observability` (ADR §3.3 lists eventing's dependencies as
   * kernel, cloudevents, kafka-clients and opentelemetry-api). [[KafkaHeaderCarrier]] therefore exposes the three
   * operations of that module's `TextCarrier` without naming it, so a module that sees both can bind
-  * `given TextCarrier[Headers]` in one delegating line and get `Tracing.spanFrom` over Kafka headers for free.
+  * `given TextCarrier[Headers]` in one delegating line and get `Tracing.spanFrom` over Kafka headers. No service does
+  * so today; [[withConsumerSpan]] covers the consumer path without the bridge.
   */
 object KafkaTrace:
 
@@ -137,6 +138,7 @@ object KafkaTrace:
       .setParent(extract(record.headers, propagator))
       .setAllAttributes(attributesOf(record))
       .startSpan()
+    // `Tracing.span`'s scope-and-status shape, minus its MDC fields: this module cannot depend on observability.
     val scope = span.makeCurrent()
     try
       try body(span)
@@ -172,8 +174,8 @@ object KafkaTrace:
   *
   * Structurally identical to `com.worxbend.observability.TextCarrier[Headers]`, and named separately only because
   * `modules/eventing` must not depend on `modules/observability` (ADR §3.3 fixes this module's dependencies at kernel,
-  * cloudevents, kafka-clients and opentelemetry-api). A module that sees both — wolfram, cobalt — binds the two
-  * together in one line:
+  * cloudevents, kafka-clients and opentelemetry-api). A module that sees both — wolfram, cobalt — can bind the two
+  * together in one line (neither does today):
   *
   * {{{
   * given TextCarrier[Headers] with

@@ -557,8 +557,8 @@ Common tags `service=ferrite`, `version`, `instance`.
 Plus the JVM/system binders registered by `Telemetry`.
 
 **Exactly one component times each request, and it is always Micrometer** (ADR §7.1) — that is what makes
-`http.server.requests` carry identical names and tags in all three services so one Grafana dashboard works
-everywhere. A Play-native or framework-supplied timer would fork the family for this service alone.
+`http.server.requests` carry identical names and tags in ferrite and wolfram so one Grafana dashboard works for
+both; cobalt's admin surface is not timed. A Play-native or framework-supplied timer would fork the family for this service alone.
 
 **`uri` is a route template, never a raw path.** ferrite serves server-rendered search over millions of events;
 one timeseries per permalink is, in the ADR's words, the single most likely way to take down Prometheus in this

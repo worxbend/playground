@@ -28,9 +28,10 @@ import java.util.Locale
 /** Credential decisions, counted the same way by every service that has a credential.
   *
   * **This module, and not each service's own metrics façade.** wolfram and cobalt verify tokens with two different
-  * implementations — one on jwt-scala, one on the JDK's JCA — and the whole point of a shared metric is that a panel
-  * reading `auth_decisions_total{reason="bad-signature"}` gets both. Two façades would have been two chances to spell a
-  * reason differently, and a Grafana row that silently covers one service.
+  * implementations — one on jwt-scala, one on the JDK's JCA — and the point of a shared metric is that a panel reading
+  * `auth_decisions_total{reason="bad-signature"}` covers every service that records here. Two façades would have been
+  * two chances to spell a reason differently. Only wolfram records today; cobalt verifies but does not count, so its
+  * decisions are absent from the panel rather than misspelled in it (docs/operations.md §4).
   *
   * **The classifier is the interesting part.** An auth layer's failures are only useful when you can tell *which check*
   * refused: `bad-signature` at volume is an attack, `expired` at volume is a client that stopped refreshing,

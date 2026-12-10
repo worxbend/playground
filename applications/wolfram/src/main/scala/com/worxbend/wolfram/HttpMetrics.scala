@@ -35,10 +35,10 @@ import sttp.tapir.server.metrics.Metric
 /** `http.server.requests`, timed by Micrometer and by nothing else.
   *
   * ADR §7.1 makes this the enforceable rule of the whole observability design: exactly one component times each HTTP
-  * request in each of the three services, and it is always Micrometer, so the meter has identical names and tags in
-  * Play, in Cask and here — and one Grafana dashboard works for the fleet. ADR §3.6 rejects `tapir-prometheus-metrics`
-  * for precisely this reason: it publishes `request_total` / `request_duration_seconds`, which is a second, parallel
-  * family that no shared dashboard can join against.
+  * request in each service that times HTTP at all, and it is always Micrometer, so the meter has identical names and
+  * tags in ferrite's Play filter and here — and one Grafana dashboard works for both. cobalt's Cask admin surface is
+  * not timed. ADR §3.6 rejects `tapir-prometheus-metrics` for precisely this reason: it publishes `request_total` /
+  * `request_duration_seconds`, which is a second, parallel family that no shared dashboard can join against.
   *
   * **`uri` is the matched route template, never the raw path.** ADR §7.1 calls unbounded `uri` cardinality the single
   * most likely way to take down Prometheus in this system. `Telemetry` installs a cap on this exact meter and tag as a

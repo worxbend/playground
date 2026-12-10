@@ -49,13 +49,15 @@ object LogContext:
   /** MDC key for the span id. */
   val SpanIdKey: String = "span_id"
 
-  /** Both keys, for the logback encoder's include list. */
+  /** Both MDC keys this object writes. The JSON encoder includes the MDC wholesale (`includeMdc` in
+    * `logback-json.xml`), so this set is what log queries can rely on finding, not a filter anything applies.
+    */
   val TraceKeys: Set[String] = Set(TraceIdKey, SpanIdKey)
 
   /** Runs `body` with the current span's ids in the MDC, restoring the previous values afterwards.
     *
-    * A no-op when there is no recording span, and deliberately so: writing the all-zero invalid trace id onto log lines
-    * produces a field that looks populated and matches nothing.
+    * A no-op when the current span has no valid span context, and deliberately so: writing the all-zero invalid trace
+    * id onto log lines produces a field that looks populated and matches nothing.
     */
   def withCurrentSpan[A](body: => A): A = withSpan(Span.current())(body)
 
@@ -99,6 +101,6 @@ object LogContext:
     */
   def kv(key: String, value: Any): StructuredArgument = StructuredArguments.kv(key, value)
 
-  /** Several key/value pairs as one argument, rendered as a nested JSON object under `key`. */
+  /** Several key/value pairs as one argument, each rendered as its own top-level JSON field. */
   def entries(pairs: (String, Any)*): StructuredArgument =
     StructuredArguments.entries(pairs.toMap.asJava)

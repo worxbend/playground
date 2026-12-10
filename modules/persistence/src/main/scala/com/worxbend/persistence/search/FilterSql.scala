@@ -66,9 +66,10 @@ object FilterSql:
 
   /** Compiles a filter into a boolean expression over `events.cloud_event`.
     *
-    * The result is a bare predicate with no `WHERE` — callers splice it into whatever surrounds it (see [[whereOf]]),
-    * and the facet and histogram queries splice the *same* fragment into their candidate CTE, which is what makes a
-    * facet count mean "refine within the current selection" rather than "count of something adjacent".
+    * The result is a bare predicate with no `WHERE`. Every repository query reaches it through [[whereOf]] — the result
+    * page, the facets' candidate CTE, the histogram's counting subquery and the bounded count all splice the *same*
+    * fragment, which is what makes a facet count mean "refine within the current selection" rather than "count of
+    * something adjacent".
     */
   def compile(filter: Filter): Frag = filter match
     case Filter.And(fs) => Sql.parens(Sql.join(" AND ", fs.map(compile)))
@@ -150,9 +151,9 @@ object FilterSql:
 
   /** `WHERE <predicate>`, or `WHERE TRUE` when there is no filter.
     *
-    * `TRUE` rather than an omitted clause: every caller appends further conjuncts (the keyset predicate, the facet
-    * cap), and a fragment that is sometimes a clause and sometimes nothing forces each of them to branch. Postgres
-    * discards the constant during planning.
+    * `TRUE` rather than an omitted clause: callers append `AND` conjuncts after it (the keyset predicate, the
+    * histogram's window bounds), and a fragment that is sometimes a clause and sometimes nothing would force each of
+    * them to branch. Postgres discards the constant during planning.
     */
   def whereOf(filter: Option[Filter]): Frag =
     Sql.lit(" WHERE ") ++ filter.fold(Sql.lit("TRUE"))(compile)

@@ -88,8 +88,10 @@ object SearchRequest:
       }
     yield request.copy(cursor = decoded)
 
-  /** The same decode, keeping the structured reason. ferrite distinguishes them: a malformed cursor is a bad request, a
-    * changed filter is a silent restart at page one.
+  /** The same decode, keeping the structured reason that `of` flattens to a message.
+    *
+    * `CursorError.Malformed` and `CursorError.FilterChanged` call for different responses — a bad request versus a
+    * restart at page one — and a caller that wants to give them has to be able to tell them apart without parsing text.
     */
   def decodeCursor(
     filter: Option[Filter],

@@ -32,12 +32,12 @@ import scala.util.control.NonFatal
 
 /** A source of a `DataSource`.
   *
-  * Structurally identical to `jakarta.inject.Provider[DataSource]` — one method, `get()`, same erasure — so ferrite
-  * binds it in a Guice module with a one-line adapter and nothing about this module leaks into the injection container.
-  * It is declared here rather than *being* `jakarta.inject.Provider` because `jakarta.inject-api` is not on this
-  * module's classpath, and adding a DI annotation library to an infrastructure library to express "a thing you can ask
-  * for a DataSource" would invert the dependency this trait exists to keep pointing inward: cobalt has no Guice at all
-  * and must be able to use the same pool.
+  * Structurally identical to `jakarta.inject.Provider[DataSource]` — one method, `get()`, same erasure — so it can be
+  * bound in a Guice module with a one-line adapter without anything about this module leaking into the injection
+  * container. Neither service binds it that way today; the services pass `HikariPool` directly. It is declared here
+  * rather than *being* `jakarta.inject.Provider` because `jakarta.inject-api` is not on this module's classpath, and
+  * adding a DI annotation library to an infrastructure library to express "a thing you can ask for a DataSource" would
+  * invert the dependency this trait exists to keep pointing inward: cobalt has no Guice at all.
   */
 trait DataSourceProvider:
 

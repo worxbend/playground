@@ -100,5 +100,5 @@ final class LogContextSuite extends munit.FunSuite:
     assert(rendered.contains("events.cloudevents.v1"), rendered)
     assert(rendered.contains("partition"), rendered)
 
-  test("the encoder's MDC include list and the keys we write are the same two strings"):
+  test("the trace keys written to the MDC are exactly trace_id and span_id"):
     assertEquals(LogContext.TraceKeys, Set("trace_id", "span_id"))
