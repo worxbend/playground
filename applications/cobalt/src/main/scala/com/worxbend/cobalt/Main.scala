@@ -157,7 +157,9 @@ object CobaltApp extends StrictLogging:
       val health = HealthChecks.create()
       val metrics = ConsumerMetrics(telemetry.registry)
       val admin = Admin.create(adminProperties(config).asJava)
-      closeAdmin.arm(admin.close())
+      // Bounded like every other Kafka close in the teardown: the no-argument `close()` waits indefinitely for pending
+      // requests, so a dead broker would hold the close-resources phase until Pekko gave up on it and skip telemetry.
+      closeAdmin.arm(admin.close(java.time.Duration.ofMillis(config.lag.requestTimeout.toMillis)))
       // Sized to the probe interval: three missed ticks is a poller that has stopped, one is a slow broker.
       val supervisorMetrics = SupervisorMetrics(telemetry.registry, config.lag.refreshInterval * 3)
 
@@ -317,16 +319,21 @@ object CobaltApp extends StrictLogging:
       "default.api.timeout.ms" -> config.lag.requestTimeout.toMillis.toString
     )
 
-  /** One slot in the boot-failure and shutdown teardown: a no-op until the resource it guards has opened. An
-    * `AtomicReference` rather than a captured `var`, because the arming happens on the boot thread and the close on the
-    * shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never see written.
+  /** One slot in the boot-failure and shutdown teardown: a no-op until the resource it guards has opened, and a no-op
+    * again once it has run. An `AtomicReference` rather than a captured `var`, because the arming happens on the boot
+    * thread and the close on the shutdown thread, and a captured `var` is a non-volatile `ObjectRef` the latter may never
+    * see written.
+    *
+    * Run-once because two paths reach the same slot: the close-resources shutdown task, and [[abortStart]]'s fallback
+    * close when that shutdown does not finish in time. Without the swap a slow failed start would close every resource
+    * twice, concurrently, from two threads; with it, whichever path reaches a slot first closes it.
     */
   final private class Closer(label: String):
     private val close = AtomicReference[() => Unit](() => ())
 
     def arm(action: => Unit): Unit = close.set(() => action)
 
-    def run(): Unit = quietly(label)(close.get()())
+    def run(): Unit = quietly(label)(close.getAndSet(() => ())())
 
   private def quietly(what: String)(action: => Unit): Unit =
     try action

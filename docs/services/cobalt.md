@@ -493,7 +493,10 @@ No env var (file or `-D` only): `cobalt.consumer.commit-max-batch` (1000), `comm
 Pekko overrides in `application.conf`: SLF4J logging (so the connector's own logs join the same JSON pipeline),
 `coordinated-shutdown.run-by-jvm-shutdown-hook = on`, and
 `phases.service-requests-done.timeout = 40 seconds` — long enough for a full batch write plus its commit, short
-enough that a wedged drain cannot hold a rolling deploy open.
+enough that a wedged drain cannot hold a rolling deploy open — and
+`phases.before-actor-system-terminate.timeout = 120 seconds`, above the sum of the bounded closes the close-resources
+task runs there (three DLQ client closes at `drain-timeout`, the admin client at `lag.request-timeout`), so telemetry,
+which closes last, is never cut off by Pekko's 5 s default.
 
 Cross-cutting: `SERVICE_VERSION`, `HOSTNAME`, `OTEL_*` (traces only; `OTEL_SDK_DISABLED=true` disables),
 `LOG_LEVEL` (default `INFO`).
