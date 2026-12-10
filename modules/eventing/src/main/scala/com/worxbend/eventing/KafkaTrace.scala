@@ -161,14 +161,23 @@ object KafkaTrace:
   private def attributesOf[K, V](record: ConsumerRecord[K, V]): Attributes =
     val base = Attributes
       .builder()
-      .put(AttributeKey.stringKey("messaging.system"), "kafka")
-      .put(AttributeKey.stringKey("messaging.operation"), "process")
-      .put(AttributeKey.stringKey("messaging.destination.name"), record.topic)
-      .put(AttributeKey.longKey("messaging.kafka.destination.partition"), record.partition.toLong)
-      .put(AttributeKey.longKey("messaging.kafka.message.offset"), record.offset)
+      .put(MessagingSystem, "kafka")
+      .put(MessagingOperation, "process")
+      .put(DestinationName, record.topic)
+      .put(DestinationPartition, record.partition.toLong)
+      .put(MessageOffset, record.offset)
     Option(record.key)
-      .fold(base)(key => base.put(AttributeKey.stringKey("messaging.kafka.message.key"), key.toString))
+      .fold(base)(key => base.put(MessageKey, key.toString))
       .build()
+
+  // Built once: attributesOf runs for every consumed record.
+  private val MessagingSystem: AttributeKey[String] = AttributeKey.stringKey("messaging.system")
+  private val MessagingOperation: AttributeKey[String] = AttributeKey.stringKey("messaging.operation")
+  private val DestinationName: AttributeKey[String] = AttributeKey.stringKey("messaging.destination.name")
+  private val DestinationPartition: AttributeKey[java.lang.Long] =
+    AttributeKey.longKey("messaging.kafka.destination.partition")
+  private val MessageOffset: AttributeKey[java.lang.Long] = AttributeKey.longKey("messaging.kafka.message.offset")
+  private val MessageKey: AttributeKey[String] = AttributeKey.stringKey("messaging.kafka.message.key")
 
 /** Kafka `Headers` seen as a string-keyed carrier: `keys`, `get`, `put`.
   *

@@ -231,7 +231,7 @@ object CloudEventAdapter:
   ): Either[String, Payload] = data match
     case None        => Right(Payload.Empty)
     case Some(bytes) =>
-      val opaque = Payload.Opaque(Binary.copyOf(bytes), contentType.getOrElse(ContentType.OctetStream))
+      def opaque = Payload.Opaque(Binary.copyOf(bytes), contentType.getOrElse(ContentType.OctetStream))
       contentType match
         case Some(media) if isJsonMediaType(media) =>
           utf8Text(bytes).flatMap(text => parser.parse(text).left.map(_.message)).map(Payload.Structured.apply)
