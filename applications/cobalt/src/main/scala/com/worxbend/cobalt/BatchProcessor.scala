@@ -96,10 +96,10 @@ final class BatchProcessor(
     * or its repository cannot honour one. Deciding it here rather than at each write keeps the two conditions from
     * drifting apart, and gives [[write]] a single question to ask about whether a rowless batch has anything to do.
     *
-    * **A requested checkpoint the repository cannot honour is logged, once, here.** The type test cannot be lifted
-    * into the signature without breaking the suites that pass a plain `EventRepository`, so the mismatch is a runtime
-    * fact; left silent it reads as working while `events.consumer_checkpoint` never advances and
-    * `restart?target=stored` rewinds to a stale position.
+    * **A requested checkpoint the repository cannot honour is logged, once, here.** The type test cannot be lifted into
+    * the signature without breaking the suites that pass a plain `EventRepository`, so the mismatch is a runtime fact;
+    * left silent it reads as working while `events.consumer_checkpoint` never advances and `restart?target=stored`
+    * rewinds to a stale position.
     */
   private val checkpointing: Option[(CheckpointingWriter, BatchProcessor.Checkpointing)] =
     (repository, checkpoint) match
@@ -110,7 +110,7 @@ final class BatchProcessor(
             "CheckpointingWriter; offsets will not be externalised"
         )
         None
-      case (_, None)                                  => None
+      case (_, None) => None
 
   /** Processes one batch and yields the offsets it earned, in arrival order. */
   def process(batch: Vector[DecodedRecord]): Future[Vector[Committable]] =
