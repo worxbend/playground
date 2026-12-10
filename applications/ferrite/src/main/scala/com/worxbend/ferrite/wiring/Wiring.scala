@@ -21,6 +21,7 @@
 
 package com.worxbend.ferrite.wiring
 
+import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchExecutionContext
 import com.worxbend.observability.Telemetry
 import com.worxbend.observability.TelemetryConfig
@@ -104,11 +105,14 @@ final class Databases @Inject() (
   * `Connection.isValid` and not `SELECT 1`: the driver implements it as a protocol-level check with a timeout the pool
   * cannot swallow, and it does not consume a statement slot on a pool whose whole budget is a two-second
   * `statement_timeout`. The check runs on the search dispatcher because checkout blocks — a probe that parks a request
-  * thread is a probe that takes the service down while reporting on it. The checkout itself gives up after one second,
-  * so a saturated pool is "not ready" rather than a three-second wait on one of the eight search threads.
+  * thread is a probe that takes the service down while reporting on it. The checkout gives up one second after a search
+  * thread picks the probe up, so a saturated pool is "not ready" rather than a three-second wait on one of the eight
+  * search threads. Time spent queued for that thread is not covered by the bound.
   */
 @Singleton
-final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchExecutionContext) extends Readiness:
+final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchExecutionContext)
+    extends Readiness
+    with StrictLogging:
 
   /** Seconds. The checkout itself uses the same bound. `isValid` runs only on a connection already in hand, so a
     * saturated pool cannot stretch the probe out to `connectionTimeout`.
@@ -123,12 +127,16 @@ final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchE
           try connection.isValid(ValidationSeconds)
           finally connection.close()
 
-  /** `None` is a checkout that did not return in time, which is "not ready". A later `isValid` failure still fails the
+  /** `None` is any failed checkout — a timeout, or a database that refused the connection — which is "not ready". It is
+    * logged at warn because the probe's `false` alone cannot say which. A later `isValid` failure still fails the
     * future, as it did when the connection was already in hand.
     */
   private def borrow(): Option[Connection] =
     try Some(databases.database.read.borrow(1.second))
-    catch case _: SQLException => None
+    catch
+      case error: SQLException =>
+        logger.warn(s"read pool checkout failed: ${error.getMessage}")
+        None
 
 /** The read-side repository, bound to the search pool and the bounded search dispatcher.
   *

@@ -21,6 +21,7 @@
 
 package com.worxbend.observability
 
+import com.typesafe.scalalogging.StrictLogging
 import io.micrometer.core.instrument.Clock
 import io.micrometer.core.instrument.Meter
 import io.micrometer.core.instrument.Tag
@@ -76,7 +77,8 @@ final class Telemetry private (
   val registry: PrometheusMeterRegistry,
   val tracing: Tracing,
   private val binders: List[AutoCloseable]
-) extends AutoCloseable:
+) extends AutoCloseable
+    with StrictLogging:
 
   /** The Prometheus text exposition. Serve it verbatim with [[Telemetry.ContentType]].
     *
@@ -90,8 +92,9 @@ final class Telemetry private (
     *
     * In that order: `JvmGcMetrics` and `JvmHeapPressureMetrics` register JMX notification listeners and
     * `VirtualThreadMetrics` opens a JFR recording stream, all of which outlive the registry and leak a thread per
-    * instance if a test — or a Play application reload — constructs telemetry more than once. Failures are swallowed
-    * per-component so one bad close does not strand the rest.
+    * instance if a test — or a Play application reload — constructs telemetry more than once. Each component's failure
+    * is logged and skipped, so one bad close does not strand the rest and still leaves a trace of the leak it may
+    * cause.
     */
   def close(): Unit =
     binders.foreach(closeQuietly)
@@ -101,7 +104,9 @@ final class Telemetry private (
 
   private def closeQuietly(resource: AutoCloseable): Unit =
     try resource.close()
-    catch case _: Exception => ()
+    catch
+      case error: Exception =>
+        logger.warn(s"closing ${resource.getClass.getSimpleName} failed; continuing teardown", error)
 
 object Telemetry:
 
