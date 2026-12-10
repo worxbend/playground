@@ -31,14 +31,17 @@ import scala.concurrent.duration.DurationInt
 
 /** A failed start releases what it opened.
   *
-  * Telemetry is the last thing closed on every failure path, so seeing it closed proves the release ran rather than
-  * the exception escaping past it. Vert.x's threads are not daemons: a release that skipped it would leave this JVM
+  * Telemetry is the last thing closed on every failure path, so seeing it closed proves the release ran rather than the
+  * exception escaping past it. Vert.x's threads are not daemons: a release that skipped it would leave this JVM
   * running, which is the defect the bind test exists to catch.
   */
 final class WolframAppSuite extends FunSuite:
 
   private def telemetry(closed: AtomicBoolean): Telemetry =
-    Telemetry.start(TelemetryConfig("wolfram", "test", "test-0"), Tracing(Tracing.noop.openTelemetry, onClose = () => closed.set(true)))
+    Telemetry.start(
+      TelemetryConfig("wolfram", "test", "test-0"),
+      Tracing(Tracing.noop.openTelemetry, onClose = () => closed.set(true))
+    )
 
   private def config(port: Int, auth: AuthConfig = Tokens.config): WolframConfig =
     WolframConfig(

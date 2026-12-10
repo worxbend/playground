@@ -86,6 +86,9 @@ object EventConsumer extends StrictLogging:
     * the stream still has a materializer and a dispatcher while it drains. Registering later (in `PhaseServiceStop`, or
     * worse in a JVM shutdown hook that races the actor system) gives a drain that starts and then loses the threads it
     * needs to finish.
+    *
+    * The supervisor calls this once per start or resume, so the task is cancelled when the stream completes. Otherwise
+    * every pause/resume cycle would leave a drain task behind, each holding a dead stream's control.
     */
   def start(
     config: ConsumerConfig,
@@ -112,10 +115,12 @@ object EventConsumer extends StrictLogging:
     val completion = restarted.runWith(Sink.ignore)
 
     val consumer = EventConsumer(control, completion)
-    val _ = CoordinatedShutdown(system).addTask(
+    val registration = CoordinatedShutdown(system).addCancellableTask(
       CoordinatedShutdown.PhaseServiceRequestsDone,
       "drain-kafka-consumer"
     )(() => consumer.drain())
+    completion.onComplete: _ =>
+      val _ = registration.cancel()
     logger.info(s"consuming ${config.topic} as group ${config.groupId} from ${config.bootstrapServers}")
     consumer
 
