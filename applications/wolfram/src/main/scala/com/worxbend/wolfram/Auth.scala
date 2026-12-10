@@ -98,7 +98,21 @@ final case class AuthConfig(
   audience: Option[String],
   requiredScope: Option[String],
   leeway: FiniteDuration
-)
+):
+
+  /** Redacted, because the derived one is not.
+    *
+    * A `case class` holding a credential gets a `toString` that prints it, and every way a configuration object reaches
+    * a log is a `toString`: an `s"…$config…"` in a debug line, a munit assertion message in CI output, an exception
+    * built from a value. None of those exist today and the point is that none of them can start the leak later.
+    * `AuthSuite` asserts the secret is absent from the rendering.
+    */
+  override def toString: String =
+    s"AuthConfig(enabled=$enabled, algorithm=$algorithm, secret=${redact(secret)}, " +
+      s"publicKey=${redact(publicKey)}, issuer=$issuer, audience=$audience, " +
+      s"requiredScope=$requiredScope, leeway=$leeway)"
+
+  private def redact(value: Option[String]): String = value.fold("<unset>")(_ => "<redacted>")
 
 /** Verifies bearer tokens, or verifies nothing and says so.
   *

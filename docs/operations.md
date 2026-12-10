@@ -237,7 +237,7 @@ Mandatory — compose refuses to start without them (`${VAR:?message}`):
 | Variable | Used by | Notes |
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | postgres, cobalt, ferrite, postgres-exporter | `openssl rand -base64 32`. |
-| `APPLICATION_SECRET` | ferrite | Play refuses to start in prod mode without it. `openssl rand -base64 48`. |
+| `APPLICATION_SECRET` | ferrite | Required by the compose file. Play itself boots on the checked-in development default, which signs sessions and CSRF tokens with a public key. `openssl rand -base64 48`. |
 | `GRAFANA_ADMIN_PASSWORD` | grafana | Sign-up is disabled, so this is the only way in. |
 
 Optional, with compose defaults:
@@ -1113,14 +1113,12 @@ Ordered by operational blast radius.
 18. **Docker image IDs are not reproducible, though the layers are.** Two builds of the same commit produce
     identical RootFS layer digests and identical application jars but different image IDs, because Docker stamps
     `created` with wall-clock time. Content is reproducible; identity is not.
-19. **`DatabaseConfig` holds the database password as a plain field with a derived `toString`.** Nothing renders it
-    today — every call site was checked — but a debug line, an assertion message or an exception built from the
-    value would print it. `AuthConfig` had the same defect and now redacts; this one is the same three-line fix.
-20. **`events.saved_search` is created and read by nothing.** `V1__events.sql` creates the table; no code in the
+19. **`events.saved_search` is created and read by nothing.** `V1__events.sql` creates the table; no code in the
     build touches it, so the `?s=…` short-link fallback ADR §6.3 promises for a filter too long for a URL does not
     exist. Either implement it or drop the table.
 
-Fixed, and no longer listed: **the supervisor probe's timeout computed in the composition root** (it is
+Fixed, and no longer listed: **credentials in a derived `toString`** (`DatabaseConfig` and both services'
+`AuthConfig` redact their password, secret and public key); **the supervisor probe's timeout computed in the composition root** (it is
 `ConsumerSupervisor.statusBudget` now, beside the `StatusRoundTrips` it counts, so a fourth round trip changes the
 budget in the same file — and the checkpoint read now runs *concurrently* with the broker round trips rather than
 before them, so the budget is the larger of the two rather than their sum, which is what brings it back under

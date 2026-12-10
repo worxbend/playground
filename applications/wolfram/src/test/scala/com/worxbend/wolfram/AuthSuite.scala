@@ -221,6 +221,12 @@ final class AuthSuite extends FunSuite:
     assert(JwtVerifier.parsePublicKey(armoured).isRight, "armoured PEM")
     assert(JwtVerifier.parsePublicKey(armoured.replace("\n", "\\n")).isRight, "escaped newlines")
 
+  test("the configuration does not print its own secret"):
+    // Every way a config object reaches a log is a toString; this is what stops one starting to leak the key later.
+    val rendered = Tokens.config.toString
+    assert(!rendered.contains(Tokens.Secret), rendered)
+    assert(rendered.contains("HS256"), s"redaction ate the fields that are safe to see: $rendered")
+
   // --- the disabled path ---------------------------------------------------------------------------------------
 
   test("a disabled verifier admits everyone — including where a scope is still required"):
