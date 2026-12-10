@@ -53,11 +53,6 @@ object Hx:
   /** Set when htmx is restoring a history entry whose snapshot it no longer has. Full page, always. */
   val HistoryRestoreHeader: String = "HX-History-Restore-Request"
 
-  /** The one client-event channel (ADR §8.4). Anything the page must react to travels as a named event here, never as a
-    * sentinel element in the swapped markup.
-    */
-  val TriggerHeader: String = "HX-Trigger"
-
   /** Response header asking htmx to replace the browser URL, used when the server canonicalises a permalink. */
   val PushUrlHeader: String = "HX-Push-Url"
 
@@ -77,6 +72,3 @@ object Hx:
       val existing = result.header.headers.get(Vary).toVector.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
       val merged = (existing :+ RequestHeader).distinct.mkString(", ")
       result.withHeaders(Vary -> merged)
-
-    /** Emits a client event. Kept behind this extension so the header name is spelled once. */
-    def triggering(event: String): Result = result.withHeaders(TriggerHeader -> event)

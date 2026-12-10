@@ -131,9 +131,7 @@ final case class ConsumerStatus(
   totalLag: Option[Long]
 ):
 
-  /** Derived, not stored: a separate field could disagree with `state`, and the response would then contradict
-    * itself.
-    */
+  /** Derived, not stored: a separate field could disagree with `state`, and the response would then contradict itself. */
   def consuming: Boolean = state.consuming
 
 object ConsumerStatus:

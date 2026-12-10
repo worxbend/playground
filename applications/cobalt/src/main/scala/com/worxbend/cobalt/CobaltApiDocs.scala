@@ -411,11 +411,3 @@ object CobaltApiDocs:
   def json: Json = io.circe.syntax.EncoderOps(openApi).asJson.deepDropNullValues
 
   def yaml: String = openApi.toYaml
-
-  /** The paths this document describes, in the spelling Cask routes use.
-    *
-    * Tapir renders a path with a leading slash and no trailing one, which is already Cask's spelling — so the drift
-    * test can compare the two sets directly instead of normalising, and a normalisation step is one more place the
-    * comparison could be made to pass by accident.
-    */
-  def documentedPaths: Set[String] = all.map(_.showPathTemplate(showQueryParam = None)).toSet

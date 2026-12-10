@@ -24,7 +24,6 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.DeadLetter
 import com.worxbend.eventing.KafkaCodecs
-import com.worxbend.kernel.event.Topics
 import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.common.serialization.ByteArraySerializer
@@ -113,8 +112,3 @@ object KafkaDeadLetterPublisher:
         ByteArraySerializer()
       )
     KafkaDeadLetterPublisher(producer, config.dlqTopic, java.time.Duration.ofMillis(config.drainTimeout.toMillis))
-
-  /** The topic a dead letter goes to when nothing overrides it: kernel's constant, so cobalt and any replayer agree on
-    * the name.
-    */
-  val DefaultTopic: String = Topics.CloudEventsDlq
