@@ -171,6 +171,15 @@ object CloudEventAdapter:
     * operator (ADR §4.3, step 3).
     */
   def toEnvelope(event: CloudEvent): Either[String, Envelope] =
+    attributesOf(event).map: envelope =>
+      envelope.copy(payload = payloadOf(Option(event.getData).map(_.toBytes), envelope.dataContentType))
+
+  /** [[toEnvelope]] without the payload, which is left `Payload.Empty`.
+    *
+    * Binary-mode reads take the payload from the record value rather than the SDK's data, so decoding the SDK's copy as
+    * well would parse every consumed body twice and throw one result away.
+    */
+  private[eventing] def attributesOf(event: CloudEvent): Either[String, Envelope] =
     for
       _ <- Either.cond(
         event.getSpecVersion == SpecVersion.V1,
@@ -191,7 +200,7 @@ object CloudEventAdapter:
       dataContentType = mediaType,
       schema = Option(event.getDataSchema).map(SchemaRef.apply),
       extensions = extensionsOf(event),
-      payload = payloadOf(Option(event.getData).map(_.toBytes), mediaType)
+      payload = Payload.Empty
     )
 
   /** The bytes a payload occupies on the wire, or `None` when the event carries no `data` at all.

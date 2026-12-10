@@ -185,7 +185,7 @@ object ContentMode:
         case NonFatal(error) =>
           Left(DecodeFailure.MalformedBinary(binaryDetail(error)))
     event
-      .flatMap(CloudEventAdapter.toEnvelope(_).left.map(DecodeFailure.Unconvertible.apply))
+      .flatMap(CloudEventAdapter.attributesOf(_).left.map(DecodeFailure.Unconvertible.apply))
       .flatMap: envelope =>
         CloudEventAdapter
           .decodePayload(value, envelope.dataContentType)
