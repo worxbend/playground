@@ -25,29 +25,30 @@ import com.worxbend.kernel.event.Topics
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanContext
+import io.opentelemetry.api.trace.SpanKind
+import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.TraceFlags
 import io.opentelemetry.api.trace.TraceState
 import io.opentelemetry.context.Context
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import io.opentelemetry.sdk.trace.`export`.SimpleSpanProcessor
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.data.SpanData
 import java.util.Optional
 import munit.FunSuite
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.record.TimestampType
+import scala.jdk.CollectionConverters.*
 
 /** Trace propagation over Kafka headers: inject on produce, extract on consume, and the consumer span landing in the
   * producer's trace.
   *
-  * These assertions are made against the OpenTelemetry **API** — a remote `SpanContext`, the W3C propagator and a no-op
-  * tracer — rather than against an SDK `InMemorySpanExporter`. That is not the preferred shape: an exporter would let
-  * the test assert on the recorded span's *parent span id* directly. It is what this module's classpath allows, because
-  * `opentelemetry-sdk-testing` is scoped to `modules/observability` only (ADR §3.5) and adding it here is a build
-  * change outside this change's scope.
-  *
-  * What is asserted is nevertheless the property that matters end to end: the traceparent survives the header round
-  * trip byte for byte, and a span opened by [[KafkaTrace.withConsumerSpan]] on the consuming side reports the
-  * producer's trace id and the producer's span id as its parent — which is exactly what makes one trace span HTTP
-  * ingestion, the broker and the consumer. The `applications/cobalt` integration tier is where the exporter-based
-  * assertion belongs anyway, since only there is a real SDK configured.
+  * Header round trips are asserted against the OpenTelemetry API alone. The consumer span is asserted against an SDK
+  * tracer feeding an `InMemorySpanExporter`, because the API's no-op tracer only wraps the parent context: a
+  * `withConsumerSpan` that never started a span would still report the producer's ids from `Span.current()`. The
+  * exported span is the evidence that a CONSUMER span exists, is a child of the producer's span, and carries the
+  * failure status when the body throws.
   */
 class KafkaTraceSuite extends FunSuite:
 
@@ -98,21 +99,22 @@ class KafkaTraceSuite extends FunSuite:
   test("the consumer span continues the producer's trace, which is the whole cross-service story"):
     val headers = RecordHeaders()
     val _ = KafkaTrace.inject(remoteContext, headers)
-    val record = consumerRecord(headers)
-    val tracer = OpenTelemetry.noop().getTracer("test")
 
-    val observed = KafkaTrace.withConsumerSpan(record, tracer): _ =>
-      val current = Span.current().getSpanContext
-      (current.getTraceId, current.getSpanId)
+    val span = recordedSpan(tracer => KafkaTrace.withConsumerSpan(consumerRecord(headers), tracer)(_ => ()))
 
-    assertEquals(observed, (traceId, spanId))
+    assertEquals(span.getTraceId, traceId)
+    assertEquals(span.getParentSpanId, spanId)
+    assertNotEquals(span.getSpanId, spanId)
+    assertEquals(span.getKind, SpanKind.CONSUMER)
 
   test("withConsumerSpan returns the body's value and rethrows its failure"):
     val record = consumerRecord(RecordHeaders())
     val tracer = OpenTelemetry.noop().getTracer("test")
     assertEquals(KafkaTrace.withConsumerSpan(record, tracer)(_ => 7), 7)
-    intercept[IllegalStateException]:
-      KafkaTrace.withConsumerSpan(record, tracer)(_ => throw IllegalStateException("boom"))
+    val span = recordedSpan: tracer =>
+      val _ = intercept[IllegalStateException]:
+        KafkaTrace.withConsumerSpan(record, tracer)(_ => throw IllegalStateException("boom"))
+    assertEquals(span.getStatus.getStatusCode, StatusCode.ERROR)
 
   test("trace context travels alongside the CloudEvents headers without disturbing them"):
     val envelope = WireGenerators.force(
@@ -147,6 +149,18 @@ class KafkaTraceSuite extends FunSuite:
     assertEquals(KafkaHeaderCarrier.get(headers, "k"), Some("v"))
     assertEquals(KafkaHeaderCarrier.keys(headers).toSeq, Seq("k"))
     assertEquals(KafkaHeaderCarrier.get(headers, "absent"), None)
+
+  /** Runs `use` against an SDK tracer and returns the one span it finished. */
+  private def recordedSpan(use: io.opentelemetry.api.trace.Tracer => Unit): SpanData =
+    val exporter = InMemorySpanExporter.create()
+    val provider = SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()
+    try
+      use(provider.get("test"))
+      exporter.getFinishedSpanItems.asScala.toList match
+        case span :: Nil => span
+        case other       => fail(s"expected exactly one finished span, got ${other.size}")
+    finally
+      val _ = provider.shutdown()
 
   private def consumerRecord(headers: RecordHeaders): ConsumerRecord[String, Array[Byte]] =
     ConsumerRecord[String, Array[Byte]](

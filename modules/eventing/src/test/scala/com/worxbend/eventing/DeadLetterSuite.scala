@@ -22,6 +22,7 @@
 package com.worxbend.eventing
 
 import com.worxbend.kernel.event.Binary
+import com.worxbend.kernel.event.EventType
 import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.Topics
 import io.circe.Json
@@ -95,16 +96,7 @@ class DeadLetterSuite extends ScalaCheckSuite:
     assertEquals(deadLetter.reason, "malformed-binary")
 
   test("the dead-letter envelope is a plain CloudEvent, readable by the same decoder as everything else"):
-    val deadLetter = DeadLetter(
-      origin = RecordOrigin(Topics.CloudEvents, 1, 2L, None, None),
-      reason = "unknown-encoding",
-      detail = "no CloudEvents headers",
-      failedAt = java.time.OffsetDateTime.of(2024, 5, 1, 8, 0, 0, 0, java.time.ZoneOffset.UTC),
-      headers = Map.empty,
-      payload = None,
-      source = DeadLetter.DefaultSource
-    )
-    val record = KafkaCodecs.deadLetterRecord(deadLetter).getOrElse(fail("could not build the DLQ record"))
+    val record = KafkaCodecs.deadLetterRecord(sampleDeadLetter).getOrElse(fail("could not build the DLQ record"))
     val decoded = ContentMode.read(record.headers, Option(record.value))
     assertEquals(decoded.map(_.eventType: String), Right(DeadLetter.EventTypeName: String))
     assertEquals(decoded.map(_.id: String), Right("events.cloudevents.v1/1/2"))
@@ -112,16 +104,7 @@ class DeadLetterSuite extends ScalaCheckSuite:
     assert(String(record.value, UTF_8).contains("unknown-encoding"))
 
   test("fromEnvelope keeps the JSON path on a missing or mistyped field"):
-    val deadLetter = DeadLetter(
-      origin = RecordOrigin(Topics.CloudEvents, 1, 2L, None, None),
-      reason = "unknown-encoding",
-      detail = "no CloudEvents headers",
-      failedAt = java.time.OffsetDateTime.of(2024, 5, 1, 8, 0, 0, 0, java.time.ZoneOffset.UTC),
-      headers = Map.empty,
-      payload = None,
-      source = DeadLetter.DefaultSource
-    )
-    val envelope = deadLetter.toEnvelope
+    val envelope = sampleDeadLetter.toEnvelope
     val json = envelope.payload match
       case Payload.Structured(value) => value
       case other                     => fail(s"expected a JSON payload, got $other")
@@ -135,28 +118,22 @@ class DeadLetterSuite extends ScalaCheckSuite:
     assert(badPayload.left.exists(_.contains(".payload")), badPayload)
 
   test("an envelope that is not a dead letter is refused rather than half-decoded"):
-    val envelope = WireGenerators.force(
-      Envelopes.simple(Topics.CloudEvents)
-    )
-    assert(DeadLetter.fromEnvelope(envelope).isLeft)
+    val envelope = sampleDeadLetter.toEnvelope
+    val notDeadLetter = envelope.copy(eventType = WireGenerators.force(EventType("com.worxbend.iot.telemetry")))
+    val refused = DeadLetter.fromEnvelope(notDeadLetter)
+    assert(refused.left.exists(_.startsWith("not a dead letter")), refused)
 
-/** A minimal well-formed envelope, kept out of the suite body so the intent of each test stays visible. */
-private object Envelopes:
+  test("a dead-letter envelope without a JSON payload is refused"):
+    val envelope = sampleDeadLetter.toEnvelope.copy(payload = Payload.Empty)
+    assertEquals(DeadLetter.fromEnvelope(envelope), Left("dead-letter event carries no JSON payload"))
 
-  def simple(subject: String): Either[String, com.worxbend.kernel.event.Envelope] =
-    for
-      id <- com.worxbend.kernel.event.EventId("plain-1")
-      source <- com.worxbend.kernel.event.Source("/sensors/kitchen")
-      eventType <- com.worxbend.kernel.event.EventType("com.worxbend.iot.telemetry")
-      subj <- com.worxbend.kernel.event.Subject(subject)
-    yield com.worxbend.kernel.event.Envelope(
-      id,
-      source,
-      eventType,
-      None,
-      Some(subj),
-      None,
-      None,
-      Map.empty,
-      com.worxbend.kernel.event.Payload.Empty
+  private def sampleDeadLetter: DeadLetter =
+    DeadLetter(
+      origin = RecordOrigin(Topics.CloudEvents, 1, 2L, None, None),
+      reason = "unknown-encoding",
+      detail = "no CloudEvents headers",
+      failedAt = java.time.OffsetDateTime.of(2024, 5, 1, 8, 0, 0, 0, java.time.ZoneOffset.UTC),
+      headers = Map.empty,
+      payload = None,
+      source = DeadLetter.DefaultSource
     )

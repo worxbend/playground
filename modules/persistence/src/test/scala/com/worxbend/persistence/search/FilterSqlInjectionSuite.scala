@@ -68,8 +68,16 @@ final class FilterSqlInjectionSuite extends munit.FunSuite:
     eachHostile("DeviceIn")(payload => force(Filter.deviceIn(Vector(payload))))
     eachHostile("RoomIn")(payload => force(Filter.roomIn(Vector(payload))))
     eachHostile("PersonIn")(payload => force(Filter.personIn(Vector(payload))))
-    Filters.hostile.foreach: payload =>
-      assert(boundValues(force(Filter.deviceIn(Vector(payload)))).contains(payload), payload)
+    val builders = Vector(
+      "SourceIn" -> Filter.sourceIn,
+      "DeviceIn" -> Filter.deviceIn,
+      "RoomIn" -> Filter.roomIn,
+      "PersonIn" -> Filter.personIn
+    )
+    for
+      (name, build) <- builders
+      payload <- Filters.hostile
+    do assert(boundValues(force(build(Vector(payload)))).contains(payload), s"$name: $payload")
 
   test("a list of hostile values is one array parameter, not one placeholder each"):
     // The plan-cache argument of ADR §6.2 and the injection argument are the same mechanism here: if the list were

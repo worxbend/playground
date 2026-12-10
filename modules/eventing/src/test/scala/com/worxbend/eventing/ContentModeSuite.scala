@@ -213,7 +213,7 @@ class ContentModeSuite extends ScalaCheckSuite:
     val headers = RecordHeaders()
     val _ = CloudEventHeaders.put(headers, "content-type", "application/cloudevents+json")
     val json = """{"specversion":"1.0","id":"caf\u00e9","source":"/x","type":"com.example.a"}"""
-    assert(ContentMode.read(headers, Some(json.getBytes(UTF_8))).isRight)
+    assertEquals(ContentMode.read(headers, Some(json.getBytes(UTF_8))).map(_.id: String), Right("caf\u00e9"))
 
   test("binary bytes with no content type that do not parse stay opaque"):
     val bytes = "not-json".getBytes(UTF_8)
