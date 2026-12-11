@@ -84,30 +84,37 @@ final class EventsController @Inject() (cc: ControllerComponents, service: Searc
           Future.successful(failure(Presenter.badQuery(errors), Some(bar), request))
         case Right(query) =>
           val now = OffsetDateTime.now(clock)
-          def rejected(reason: String): Result =
-            failure(Presenter.rejected(reason, Urls.events(query.permalink)), None, request)
-          if Hx.isFragment(request) && query.cursor.isDefined then
-            service.page(query).map {
-              case Left(reason) => rejected(reason)
-              case Right(page)  =>
-                val rows = page.rows.map(Presenter.row(_, now, query))
-                val more = page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
-                Ok(views.html.fragments.rows(rows, more)).varyOnHx
-            }
-          else
-            service.search(query).map {
-              case Left(reason)   => rejected(reason)
-              case Right(outcome) =>
-                val model = EventsPage(Presenter.filterBar(query, Vector.empty), Presenter.results(outcome, query, now))
-                if Hx.isFragment(request) then
-                  // The push-url header keeps the address bar honest when the swap came from the filter bar: the URL
-                  // a user copies must be the search they are looking at, not the one they arrived with.
-                  Ok(views.html.fragments.results(model.results))
-                    .withHeaders(Hx.PushUrlHeader -> Urls.events(query.permalink))
-                    .varyOnHx
-                else Ok(views.html.pages.events(model)(request)).varyOnHx
-            }
+          if Hx.isFragment(request) && query.cursor.isDefined then continuation(query, now, request)
+          else fullSearch(query, now, request)
     }(failure(_, None, request))
+
+  /** A paging request: rows plus a fresh sentinel, nothing else. */
+  private def continuation(query: SearchQuery, now: OffsetDateTime, request: RequestHeader): Future[Result] =
+    service.page(query).map {
+      case Left(reason) => rejected(query, reason, request)
+      case Right(page)  =>
+        val rows = page.rows.map(Presenter.row(_, now, query))
+        val more = page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
+        Ok(views.html.fragments.rows(rows, more)).varyOnHx
+    }
+
+  /** A navigation or a filter change: the whole results region, as a page or as a fragment. */
+  private def fullSearch(query: SearchQuery, now: OffsetDateTime, request: RequestHeader): Future[Result] =
+    service.search(query).map {
+      case Left(reason)   => rejected(query, reason, request)
+      case Right(outcome) =>
+        val model = EventsPage(Presenter.filterBar(query, Vector.empty), Presenter.results(outcome, query, now))
+        if Hx.isFragment(request) then
+          // The push-url header keeps the address bar honest when the swap came from the filter bar: the URL a user
+          // copies must be the search they are looking at, not the one they arrived with.
+          Ok(views.html.fragments.results(model.results))
+            .withHeaders(Hx.PushUrlHeader -> Urls.events(query.permalink))
+            .varyOnHx
+        else Ok(views.html.pages.events(model)(request)).varyOnHx
+    }
+
+  private def rejected(query: SearchQuery, reason: String, request: RequestHeader): Result =
+    failure(Presenter.rejected(reason, Urls.events(query.permalink)), None, request)
 
   /** One event: the decoded observation and the raw CloudEvent side by side.
     *

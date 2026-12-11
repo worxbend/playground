@@ -108,16 +108,8 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
         val shape = SearchShape.of(query.filter)
 
         val pageF = repository.search(request)
-        val facetsF = facetRequest match
-          case Left(reason) =>
-            logger.warn(s"Search facets degraded to empty: $reason")
-            Future.successful(EmptyFacets)
-          case Right(facets) => repository.facets(facets)
-        val histogramF = histogramRequest match
-          case Left(reason) =>
-            logger.warn(s"Search histogram degraded to empty: $reason")
-            Future.successful(Vector.empty)
-          case Right(histogram) => repository.histogram(histogram)
+        val facetsF = orEmpty("facets", facetRequest, EmptyFacets)(repository.facets)
+        val histogramF = orEmpty("histogram", histogramRequest, Vector.empty[HistogramBucket])(repository.histogram)
         val totalF = repository.countAtMost(query.filter, TotalCap)
         val width = histogramRequest.map(_.width).getOrElse(DefaultBucketWidth)
 
@@ -137,6 +129,16 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
             if result.facets.capped then metrics.facetsCapped()
             metrics.returned(shape, result.page.rows.size, continuation = query.cursor.isDefined)
         }.map(Right.apply)
+
+  /** Runs a sub-query whose request could not be built as its empty answer instead. A facet panel or histogram that
+    * cannot be computed must not cost the user the page; the warning is what keeps the degradation visible.
+    */
+  private def orEmpty[R, A](what: String, built: Either[String, R], empty: => A)(run: R => Future[A]): Future[A] =
+    built match
+      case Left(reason) =>
+        logger.warn(s"Search $what degraded to empty: $reason")
+        Future.successful(empty)
+      case Right(request) => run(request)
 
   /** A continuation page only. No facets, no histogram, no count: the filter has not changed, so neither have they, and
     * re-running them on every scroll would triple the cost of paging for markup that is thrown away.

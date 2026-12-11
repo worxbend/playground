@@ -27,6 +27,7 @@ import com.worxbend.kernel.search.FilterError
 import com.worxbend.kernel.search.Severity
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.search.SortDirection
+import java.time.OffsetDateTime
 import munit.FunSuite
 
 /** Query string in, kernel `Filter` out, repository `SearchRequest` out.
@@ -130,7 +131,8 @@ final class SearchQuerySuite extends FunSuite:
     val parsed = SearchQuery.parse("v=1&type=a&cursor=abc").getOrElse(fail("query"))
     assert(!parsed.toggled("device", "kitchen-1").contains("cursor"))
     assert(!parsed.without("type", "a").contains("cursor"))
-    assert(!parsed.within("2026-07-26T00:00:00Z", "2026-07-27T00:00:00Z").contains("cursor"))
+    val from = OffsetDateTime.parse("2026-07-26T00:00:00Z")
+    assert(!parsed.within(from, from.plusDays(1)).contains("cursor"))
 
   test("toggling a facet adds it once and removes it again"):
     val parsed = SearchQuery.parse("v=1").getOrElse(fail("query"))

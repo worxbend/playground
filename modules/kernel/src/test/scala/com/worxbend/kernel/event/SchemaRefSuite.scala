@@ -23,8 +23,8 @@ package com.worxbend.kernel.event
 
 /** `dataschema` parsing.
   *
-  * `major` is half the decoder-registry key, so a URI that silently stops yielding a version changes which decoder runs.
-  * The cases pin today's derived views, including the ones that yield nothing and so fall back to
+  * `major` is half the decoder-registry key, so a URI that silently stops yielding a version changes which decoder
+  * runs. The cases pin today's derived views, including the ones that yield nothing and so fall back to
   * [[Observation.DefaultMajor]].
   */
 final class SchemaRefSuite extends munit.FunSuite:

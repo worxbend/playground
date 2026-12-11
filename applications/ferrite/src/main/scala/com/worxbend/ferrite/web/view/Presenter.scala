@@ -189,7 +189,7 @@ object Presenter extends StrictLogging:
     */
   private[view] def bucketLink(query: SearchQuery, start: OffsetDateTime, width: FiniteDuration): String =
     val end = Rfc3339.atOrBeforeMax(start.plusSeconds(width.toSeconds))
-    Urls.events(query.within(Rfc3339.render(start), Rfc3339.render(end)))
+    Urls.events(query.within(start, end))
 
   /** The stylesheet class carrying a bar's height, on [[Format.quantisedPercent]]'s steps.
     *
@@ -454,7 +454,7 @@ object Presenter extends StrictLogging:
     val widenedFrom = until.minusDays(7)
     if !outcome.window.from.isAfter(widenedFrom) || !Rfc3339.inRange(widenedFrom) then None
     else
-      val href = Urls.events(query.within(Rfc3339.render(widenedFrom), Rfc3339.render(until)))
+      val href = Urls.events(query.within(widenedFrom, until))
       val label =
         if outcome.window.endsNow then "Widen to the last 7 days"
         else s"Widen to ${Format.absolute(widenedFrom)} – ${Format.absolute(until)}"

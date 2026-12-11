@@ -22,12 +22,14 @@
 package com.worxbend.ferrite.search
 
 import com.worxbend.ferrite.web.Query
+import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.FilterError
 import com.worxbend.kernel.search.FilterQuery
 import com.worxbend.kernel.search.Severity
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.search.SortDirection
+import java.time.OffsetDateTime
 import java.util.Locale
 
 /** A parsed `/events` query string: the domain filter plus the three presentation controls.
@@ -98,9 +100,19 @@ final case class SearchQuery(
   /** This query with one filter value removed — the chip dismissal. */
   def without(key: String, value: String): String = link(Query.remove(_, key, value))
 
-  /** This query narrowed to a half-open time window — what clicking a histogram bar means. */
-  def within(from: String, until: String): String =
-    link(pairs => Query.set(Query.set(pairs, SearchQuery.FromKey, from), SearchQuery.UntilKey, until))
+  /** This query narrowed to a half-open time window — what clicking a histogram bar means.
+    *
+    * Takes instants and renders them here, so every window link spells its bounds the way the codec parses them.
+    * `Rfc3339.render` throws outside its year range; a caller deriving a bound clamps or checks it first.
+    */
+  def within(from: OffsetDateTime, until: OffsetDateTime): String =
+    link(pairs =>
+      Query.set(
+        Query.set(pairs, SearchQuery.FromKey, Rfc3339.render(from)),
+        SearchQuery.UntilKey,
+        Rfc3339.render(until)
+      )
+    )
 
   /** The severity floor this search asks for, canonicalised.
     *
