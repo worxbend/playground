@@ -72,8 +72,6 @@ final class DlqReplayIT extends CobaltIT:
 
   private val at: OffsetDateTime = OffsetDateTime.of(2026, 7, 24, 8, 15, 0, 0, ZoneOffset.UTC)
 
-  private def force[A](result: Either[String, A]): A = result.fold(reason => fail(reason), identity)
-
   private def envelope(id: String): Envelope =
     Envelope(
       id = force(EventId(id)),
@@ -85,23 +83,6 @@ final class DlqReplayIT extends CobaltIT:
       schema = None,
       extensions = Map.empty,
       payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("device-replay")))
-    )
-
-  private def consumerConfig(topic: String, dlq: String, group: String): ConsumerConfig =
-    ConsumerConfig(
-      bootstrapServers = servers,
-      topic = topic,
-      dlqTopic = dlq,
-      groupId = group,
-      batchSize = 50,
-      batchWindow = 200.millis,
-      writeAttempts = 2,
-      retryDelay = 50.millis,
-      commitMaxBatch = 10L,
-      commitMaxInterval = 1.second,
-      commitParallelism = 1,
-      drainTimeout = 10.seconds,
-      properties = Map.empty
     )
 
   /** Kafka stores the next offset, so a commit past `offset` means that record was handed to the committer. */

@@ -39,6 +39,7 @@ import org.apache.kafka.common.serialization.StringSerializer
 import org.testcontainers.utility.DockerImageName
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
+import scala.concurrent.ExecutionContextExecutorService
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
@@ -129,9 +130,17 @@ abstract class CobaltIT extends munit.FunSuite:
 
   protected val patience: FiniteDuration = 60.seconds
 
-  /** Sized to the pool, as ADR §0 decision 8 requires of every executor running blocking JDBC. */
-  protected given executionContext: ExecutionContext =
-    ExecutionContext.fromExecutorService(Executors.newFixedThreadPool(4))
+  /** Sized to the pool, as ADR §0 decision 8 requires of every executor running blocking JDBC.
+    *
+    * Daemon threads, shut down in [[afterAll]]: every suite builds its own pool in one forked JVM, and a non-daemon
+    * pool nobody shuts down outlives the suite that made it.
+    */
+  private val executor: ExecutionContextExecutorService =
+    ExecutionContext.fromExecutorService(
+      Executors.newFixedThreadPool(4, Thread.ofPlatform().name("cobalt-it-jdbc-", 0).daemon(true).factory())
+    )
+
+  protected given executionContext: ExecutionContext = executor
 
   protected def database: Database = CobaltIT.database.getOrElse(fail("no database configured"))
 
@@ -142,6 +151,30 @@ abstract class CobaltIT extends munit.FunSuite:
   override def beforeAll(): Unit =
     if CobaltIT.available then
       val _ = CobaltIT.migrated
+
+  override def afterAll(): Unit =
+    executor.shutdown()
+    super.afterAll()
+
+  protected def force[A](result: Either[String, A]): A = result.fold(reason => fail(reason), identity)
+
+  /** The production consumer settings with test-sized batches and timeouts, on a topic and group of the suite's own. */
+  protected def consumerConfig(topic: String, dlq: String, group: String): ConsumerConfig =
+    ConsumerConfig(
+      bootstrapServers = servers,
+      topic = topic,
+      dlqTopic = dlq,
+      groupId = group,
+      batchSize = 50,
+      batchWindow = 200.millis,
+      writeAttempts = 2,
+      retryDelay = 50.millis,
+      commitMaxBatch = 10L,
+      commitMaxInterval = 1.second,
+      commitParallelism = 1,
+      drainTimeout = 10.seconds,
+      properties = Map.empty
+    )
 
   protected def withConnection[A](use: Connection => A): A =
     Using.resource(database.write.get().getConnection)(use)

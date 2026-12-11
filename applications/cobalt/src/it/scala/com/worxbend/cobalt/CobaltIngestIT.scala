@@ -34,11 +34,13 @@ import com.worxbend.kernel.event.Subject
 import com.worxbend.observability.Telemetry
 import com.worxbend.observability.TelemetryConfig
 import com.worxbend.observability.Tracing
+import com.worxbend.persistence.repository.EventRepository
 import com.worxbend.persistence.repository.NewEvent
 import com.worxbend.persistence.repository.PostgresEventRepository
 import io.circe.Json
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.pekko.actor.ActorSystem
@@ -48,6 +50,7 @@ import org.apache.pekko.kafka.scaladsl.Consumer
 import org.apache.pekko.stream.scaladsl.Keep
 import org.apache.pekko.stream.scaladsl.Sink
 import scala.concurrent.Future
+import scala.concurrent.Promise
 import scala.concurrent.duration.DurationInt
 
 /** The at-least-once contract, end to end, against a real broker and a real PostgreSQL.
@@ -62,8 +65,6 @@ import scala.concurrent.duration.DurationInt
 final class CobaltIngestIT extends CobaltIT:
 
   private val at: OffsetDateTime = OffsetDateTime.of(2026, 7, 22, 9, 30, 0, 0, ZoneOffset.UTC)
-
-  private def force[A](result: Either[String, A]): A = result.fold(reason => fail(reason), identity)
 
   private def envelope(id: String): Envelope =
     Envelope(
@@ -82,23 +83,6 @@ final class CobaltIngestIT extends CobaltIT:
           "unit" -> Json.fromString("celsius")
         )
       )
-    )
-
-  private def consumerConfig(topic: String, dlq: String, group: String): ConsumerConfig =
-    ConsumerConfig(
-      bootstrapServers = servers,
-      topic = topic,
-      dlqTopic = dlq,
-      groupId = group,
-      batchSize = 50,
-      batchWindow = 200.millis,
-      writeAttempts = 2,
-      retryDelay = 50.millis,
-      commitMaxBatch = 10L,
-      commitMaxInterval = 1.second,
-      commitParallelism = 1,
-      drainTimeout = 10.seconds,
-      properties = Map.empty
     )
 
   test("a produced CloudEvent lands as a row, and replaying it is a no-op"):
@@ -160,18 +144,21 @@ final class CobaltIngestIT extends CobaltIT:
     assertEquals(countById("evt-replay"), 1L)
 
   test("the consumer control captured by the restart wrapper is the live one after a failure"):
+    truncateEvents()
     val topic = newTopic("cobalt-restart")
     val group = s"cobalt-it-${java.util.UUID.randomUUID()}"
     val config = consumerConfig(topic, topic + "-dlq", group)
+    val outage = Promise[Unit]()
     val telemetry = Telemetry.start(TelemetryConfig("x", "0", "0"), Tracing.noop)
     try
       given system: ActorSystem = ActorSystem("cobalt-restart-it")
       try
         val captured = AtomicReference[Consumer.Control](Consumer.NoopControl)
+        val repository = PostgresEventRepository(database.read.transactor, database.write.transactor)
         val processing = ConsumerStream.processing(
           decode = RecordDecoder(CobaltApp.DeadLetterSource, Tracing.noop.tracer).decode,
           processor = BatchProcessor(
-            repository = PostgresEventRepository(database.read.transactor, database.write.transactor),
+            repository = FailsFirstWrite(repository, outage.future),
             deadLetters = NoopDeadLetters,
             metrics = ConsumerMetrics(telemetry.registry),
             source = CobaltApp.DeadLetterSource,
@@ -185,8 +172,14 @@ final class CobaltIngestIT extends CobaltIT:
         val settings = EventConsumer.consumerSettings(config)
         val attempt = () => ConsumerStream.attempt(settings, Subscriptions.topics(topic), processing)
         val restarted = ConsumerStream.restarting(ConsumerStream.restartSettings(restartConfig), captured)(attempt)
+        publish(Vector(force(KafkaCodecs.producerRecord(topic, envelope("evt-it-restart"), ContentMode.Binary))))
         val completion = restarted.runWith(Sink.ignore)
         eventually("the consumer control to be captured")(captured.get() != Consumer.NoopControl)
+        // The first write is held until here, so the first attempt cannot fail before its control has been read.
+        val first = captured.get()
+        outage.success(())
+        eventually("the restarted attempt to persist the redelivered record")(countById("evt-it-restart") == 1L)
+        assert(captured.get() ne first, "a stale control would be drained instead of the live consumer")
         val _ = await(captured.get().shutdown())
         val _ = await(completion)
       finally
@@ -199,3 +192,16 @@ final class CobaltIngestIT extends CobaltIT:
   private object NoopDeadLetters extends DeadLetterPublisher:
     def publish(deadLetter: DeadLetter): Future[Unit] = Future.unit
     def close(): Unit = ()
+
+  /** The real repository, except that the first write fails once `outage` completes.
+    *
+    * Not a data error, so with `attempts = 1` the processor fails the stream with the offset uncommitted, and only a
+    * restarted attempt can store the redelivered record.
+    */
+  final private class FailsFirstWrite(underlying: EventRepository, outage: Future[Unit])
+      extends Fixtures.WriteOnlyRepository:
+    private val failed = AtomicBoolean(false)
+
+    def insertAll(events: Vector[NewEvent]): Future[Long] =
+      if failed.compareAndSet(false, true) then outage.flatMap(_ => Future.failed(RuntimeException("injected outage")))
+      else underlying.insertAll(events)
