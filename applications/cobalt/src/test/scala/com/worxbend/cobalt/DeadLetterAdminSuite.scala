@@ -46,7 +46,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     registry: MeterRegistry,
     settings: ReplayConfig = config
   ): DeadLetterAdmin =
-    DeadLetterAdmin(store, ReplayMetrics(registry), settings, Fixtures.Topic, "dlq")
+    DeadLetterAdmin(store, ReplayMetrics(registry), settings, Fixtures.Topic)
 
   private def json(reply: AdminReply): io.circe.HCursor =
     parser.parse(reply.body).fold(error => fail(s"the reply is not JSON: $error"), _.hcursor)

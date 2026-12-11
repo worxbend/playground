@@ -67,6 +67,9 @@ final case class DlqDepth(topic: String, partitions: Vector[DlqPartitionDepth]):
   */
 trait DeadLetterStore:
 
+  /** The DLQ topic this store reads and replays from. */
+  def topic: String
+
   /** Offsets per partition. Two admin-style round trips; no records are fetched. */
   def depth(): DlqDepth
 
@@ -97,7 +100,7 @@ trait DeadLetterStore:
 final class KafkaDeadLetterStore(
   consumer: Consumer[String, Array[Byte]],
   producer: Producer[String, Array[Byte]],
-  topic: String,
+  val topic: String,
   pollTimeout: FiniteDuration,
   closeTimeout: JavaDuration
 ) extends DeadLetterStore

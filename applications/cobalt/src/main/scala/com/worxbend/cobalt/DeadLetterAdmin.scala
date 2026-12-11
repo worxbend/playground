@@ -63,8 +63,7 @@ final class DeadLetterAdmin(
   store: DeadLetterStore,
   metrics: ReplayMetrics,
   config: ReplayConfig,
-  ownTopic: String,
-  dlqTopic: String
+  ownTopic: String
 ) extends StrictLogging:
 
   /** How deep the DLQ is, and what the replay endpoint will and will not do.
@@ -123,9 +122,9 @@ final class DeadLetterAdmin(
           AdminRoutes.json(
             200,
             Json.obj(
-              "topic" -> Json.fromString(dlqTopic),
+              "topic" -> Json.fromString(store.topic),
               "limit" -> Json.fromInt(request.size),
-              "reason" -> reasonFilter(request.scope).fold(Json.Null)(Json.fromString),
+              "reason" -> request.reason.fold(Json.Null)(Json.fromString),
               "scanned" -> Json.fromInt(found.scanned),
               "truncated" -> Json.fromBoolean(found.truncated),
               "returned" -> Json.fromInt(found.selected.size),
@@ -183,11 +182,6 @@ final class DeadLetterAdmin(
     */
   private def scan(request: ReplayRequest): DlqScan =
     DeadLetterReplay.select(store.recent(request.fetchLimit(config.maxRecords)), request, config.maxRecords)
-
-  /** The reason filter as parsed: trimmed, and absent when blank or when the scope names records instead. */
-  private def reasonFilter(scope: ReplayScope): Option[String] = scope match
-    case ReplayScope.Recent(_, reason) => reason
-    case ReplayScope.Named(_)          => None
 
   /** A dry run: the plan, nothing published, and the operation counted as [[Meters.Outcomes.Skipped]]. */
   private def planned(plan: ReplayPlan): AdminReply =

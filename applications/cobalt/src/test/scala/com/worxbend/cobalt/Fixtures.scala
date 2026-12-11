@@ -201,7 +201,8 @@ object Fixtures:
     val records: Vector[DlqRecord] = Vector.empty,
     val partitions: Vector[DlqPartitionDepth] = Vector.empty,
     failFrom: Int = Int.MaxValue,
-    unreachable: Boolean = false
+    unreachable: Boolean = false,
+    val topic: String = Topics.CloudEventsDlq
   ) extends DeadLetterStore:
 
     private val sent: ConcurrentLinkedQueue[ProducerRecord[String, Array[Byte]]] =
@@ -212,7 +213,7 @@ object Fixtures:
 
     def depth(): DlqDepth =
       if unreachable then throw IllegalStateException("the broker is unreachable")
-      else DlqDepth(Topics.CloudEventsDlq, partitions)
+      else DlqDepth(topic, partitions)
 
     def recent(limit: Int): Vector[DlqRecord] =
       if unreachable then throw IllegalStateException("the broker is unreachable")
@@ -435,8 +436,7 @@ object Fixtures:
               StubDeadLetterStore(),
               ReplayMetrics(telemetry.registry),
               ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-              Topic,
-              "dlq"
+              Topic
             ),
             SupervisorAdmin(supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
           )

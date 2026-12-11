@@ -150,7 +150,7 @@ final class DlqReplayIT extends CobaltIT:
     given system: ActorSystem = ActorSystem("cobalt-replay-it")
     val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)
-    val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic, dlq)
+    val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic)
     try
       // A good event that the database refused, dead-lettered exactly as BatchProcessor would have done.
       val event = envelope("evt-replay-1")
@@ -228,7 +228,7 @@ final class DlqReplayIT extends CobaltIT:
     given system: ActorSystem = ActorSystem("cobalt-poison-it")
     val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)
-    val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic, dlq)
+    val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic)
     try
       val processing = ConsumerStream.processing(
         decode = RecordDecoder(CobaltApp.DeadLetterSource, Tracing.noop.tracer).decode,

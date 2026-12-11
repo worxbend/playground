@@ -47,8 +47,7 @@ final class AdminAuthIT extends munit.FunSuite:
         Fixtures.StubDeadLetterStore(partitions = Vector(DlqPartitionDepth(0, 0L, 2L))),
         ReplayMetrics(telemetry.registry),
         ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-        Fixtures.Topic,
-        "dlq"
+        Fixtures.Topic
       )
       given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
       val lease = Fixtures.leaseIdleSupervisor
@@ -147,8 +146,7 @@ final class AdminAuthIT extends munit.FunSuite:
         Fixtures.StubDeadLetterStore(),
         ReplayMetrics(telemetry.registry),
         ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-        Fixtures.Topic,
-        "dlq"
+        Fixtures.Topic
       ),
       SupervisorAdmin(lease.supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
     )

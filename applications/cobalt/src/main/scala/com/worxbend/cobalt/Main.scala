@@ -226,8 +226,7 @@ object CobaltApp extends StrictLogging:
         store = deadLetterStore,
         metrics = ReplayMetrics(telemetry.registry),
         config = config.replay,
-        ownTopic = config.consumer.topic,
-        dlqTopic = config.consumer.dlqTopic
+        ownTopic = config.consumer.topic
       )
 
       // The probes go last, because both of the readings they take need something built above them. An earlier revision

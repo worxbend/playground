@@ -144,6 +144,11 @@ final case class ReplayRequest(scope: ReplayScope, dryRun: Boolean):
     case ReplayScope.Recent(limit, _) => limit
     case ReplayScope.Named(refs)      => refs.size
 
+  /** The reason filter as parsed: trimmed, and absent when blank or when the scope names records instead. */
+  def reason: Option[String] = scope match
+    case ReplayScope.Recent(_, reason) => reason
+    case ReplayScope.Named(_)          => None
+
   /** How many DLQ records the store must **read** to answer this. Bounded before any I/O happens, in every shape.
     *
     * **Not the same as [[size]], and conflating them was a bug.** A reason filter can only match inside the window that

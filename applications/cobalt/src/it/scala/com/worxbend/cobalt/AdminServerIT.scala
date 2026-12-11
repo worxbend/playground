@@ -49,8 +49,7 @@ final class AdminServerIT extends munit.FunSuite:
         Fixtures.StubDeadLetterStore(partitions = Vector(DlqPartitionDepth(0, 0L, 2L))),
         ReplayMetrics(telemetry.registry),
         ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-        Fixtures.Topic,
-        "dlq"
+        Fixtures.Topic
       )
       given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
       val lease = Fixtures.leaseIdleSupervisor
