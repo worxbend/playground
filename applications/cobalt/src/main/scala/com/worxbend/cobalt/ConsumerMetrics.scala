@@ -81,7 +81,7 @@ final class ConsumerMetrics(registry: MeterRegistry):
     * A timer and not a counter for the same reason `kafka.produce.latency` is one: a rising median is database
     * pressure, a rising p99 over a flat median is one partition or one oversized payload.
     */
-  def batchWrite(outcome: String, elapsedNanos: Long): Unit =
+  def batchWrite(outcome: Meters.Outcome, elapsedNanos: Long): Unit =
     registry
-      .timer(Meters.ConsumeBatchLatency, Tags.of(Meters.TagKeys.Outcome, outcome))
+      .timer(Meters.ConsumeBatchLatency, Tags.of(Meters.TagKeys.Outcome, outcome.tag))
       .record(elapsedNanos, TimeUnit.NANOSECONDS)

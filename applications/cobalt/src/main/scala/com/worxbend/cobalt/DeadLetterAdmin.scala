@@ -150,14 +150,14 @@ final class DeadLetterAdmin(
   def replay(limit: Int, reason: String, refs: String, dryRun: Boolean): AdminReply =
     ReplayRequest.parse(limit, reason, refs, dryRun, config.maxRecords) match
       case Left(problem) =>
-        metrics.operation(Meters.Outcomes.Failure)
+        metrics.operation(Meters.Outcome.Failure)
         AdminRoutes.error(400, problem)
       case Right(request) =>
         if !request.dryRun && !config.enabled then
           // A dry run is inspection and stays available: a deployment that has switched replay off still benefits from
           // being able to see what one would do, and refusing that too would only push the operator to a console
           // consumer, which is the tool this endpoint exists to replace.
-          metrics.operation(Meters.Outcomes.Failure)
+          metrics.operation(Meters.Outcome.Failure)
           AdminRoutes.json(
             403,
             AdminRoutes
@@ -183,16 +183,16 @@ final class DeadLetterAdmin(
   private def scan(request: ReplayRequest): DlqScan =
     DeadLetterReplay.select(store.recent(request.fetchLimit(config.maxRecords)), request, config.maxRecords)
 
-  /** A dry run: the plan, nothing published, and the operation counted as [[Meters.Outcomes.Skipped]]. */
+  /** A dry run: the plan, nothing published, and the operation counted as [[Meters.Outcome.Skipped]]. */
   private def planned(plan: ReplayPlan): AdminReply =
-    metrics.operation(Meters.Outcomes.Skipped)
-    metrics.records(Meters.Outcomes.Skipped, plan.skips.size)
+    metrics.operation(Meters.Outcome.Skipped)
+    metrics.records(Meters.Outcome.Skipped, plan.skips.size)
     AdminRoutes.json(200, body(plan, ReplayOutcome(Vector.empty, None)))
 
   /** A named set that cannot be satisfied in full. Nothing was published and nothing will be. */
   private def refused(plan: ReplayPlan, problem: String): AdminReply =
-    metrics.operation(Meters.Outcomes.Failure)
-    metrics.records(Meters.Outcomes.Skipped, plan.decisions.size)
+    metrics.operation(Meters.Outcome.Failure)
+    metrics.records(Meters.Outcome.Skipped, plan.decisions.size)
     logger.warn(s"a dead-letter replay was refused: $problem")
     AdminRoutes.json(
       422,
@@ -218,16 +218,16 @@ final class DeadLetterAdmin(
         case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, Throwables.describe(error)))
     val outcome = ReplayOutcome(published.result(), failure)
     val count = outcome.published.size
-    metrics.records(Meters.Outcomes.Success, count)
-    metrics.records(Meters.Outcomes.Skipped, plan.skips.size)
+    metrics.records(Meters.Outcome.Success, count)
+    metrics.records(Meters.Outcome.Skipped, plan.skips.size)
     failure match
       case None =>
-        metrics.operation(Meters.Outcomes.Success)
+        metrics.operation(Meters.Outcome.Success)
         logger.info(s"replayed $count dead letter(s) onto $ownTopic; ${plan.skips.size} skipped")
         AdminRoutes.json(200, body(plan, outcome))
       case Some(problem) =>
-        metrics.records(Meters.Outcomes.Failure, 1)
-        metrics.operation(Meters.Outcomes.Failure)
+        metrics.records(Meters.Outcome.Failure, 1)
+        metrics.operation(Meters.Outcome.Failure)
         logger.error(
           s"a dead-letter replay stopped after $count record(s) at ${problem.ref}: ${problem.detail}"
         )

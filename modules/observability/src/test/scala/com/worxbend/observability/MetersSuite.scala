@@ -141,3 +141,8 @@ final class MetersSuite extends munit.FunSuite:
       assertEquals(values.distinct.size, values.size, s"two values of $ownerName collide: $values")
       values.foreach: value =>
         assert(value.matches("[a-z][a-z-]*[a-z]"), s"$value in $ownerName is not a stable kebab-case category")
+
+  test("the Outcome enum and the Outcomes strings are the same closed set"):
+    // Metric methods take the enum and readers match on the strings; a case added to one alone would emit a label no
+    // reader expects, or leave a string no method can write.
+    assertEquals(Meters.Outcome.values.map(_.tag).toSet, stringConstants(Meters.Outcomes).map(_._2).toSet)

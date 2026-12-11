@@ -103,7 +103,7 @@ object MaintenanceJobs extends StrictLogging:
     runQuietly(Meters.Jobs.Partitions, metrics):
       partitions.run(clock()) match
         case None =>
-          Meters.Outcomes.Skipped
+          Meters.Outcome.Skipped
         case Some(report) =>
           metrics.partitions(report)
           if report.blocked.nonEmpty then
@@ -113,13 +113,13 @@ object MaintenanceJobs extends StrictLogging:
               s"${report.blocked.size} month(s) cannot be partitioned until rows are moved out of the default " +
                 "partition; see the remedy logged above"
             )
-          Meters.Outcomes.Success
+          Meters.Outcome.Success
 
   private def runRollup(rollup: RollupRefresh, metrics: MaintenanceMetrics): Unit =
     runQuietly(Meters.Jobs.Rollup, metrics):
       rollup.run() match
-        case None    => Meters.Outcomes.Skipped
-        case Some(_) => Meters.Outcomes.Success
+        case None    => Meters.Outcome.Skipped
+        case Some(_) => Meters.Outcome.Success
 
   /** Times the body, records its outcome, and never lets it escape.
     *
@@ -131,14 +131,14 @@ object MaintenanceJobs extends StrictLogging:
     * timing tagged `failure` — without a database. That mapping is the entire mechanism by which a broken maintenance
     * job reaches an operator, and it would otherwise only be exercised on the slow tier.
     */
-  private[cobalt] def runQuietly(job: String, metrics: MaintenanceMetrics)(body: => String): Unit =
+  private[cobalt] def runQuietly(job: String, metrics: MaintenanceMetrics)(body: => Meters.Outcome): Unit =
     val started = System.nanoTime()
     val outcome =
       try body
       catch
         case NonFatal(error) =>
           logger.error(s"the $job job failed; it will be retried on the next tick", error)
-          Meters.Outcomes.Failure
+          Meters.Outcome.Failure
     metrics.observe(job, outcome, System.nanoTime() - started)
 
   private def cancelBoth(first: Cancellable, second: Cancellable): AutoCloseable =

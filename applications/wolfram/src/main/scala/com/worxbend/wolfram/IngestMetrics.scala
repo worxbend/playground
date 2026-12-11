@@ -122,9 +122,9 @@ final class IngestMetrics(registry: MeterRegistry):
   /** Broker acknowledgement latency for one produce. The p99 is the signal this exists for (see [[Meters]]): a rising
     * median is broker pressure, a rising p99 over a flat median is one slow partition leader.
     */
-  def published(topic: String, outcome: String, elapsedNanos: Long): Unit =
+  def published(topic: String, outcome: Meters.Outcome, elapsedNanos: Long): Unit =
     registry
-      .timer(Meters.KafkaProduceLatency, Tags.of(Meters.TagKeys.Topic, topic, Meters.TagKeys.Outcome, outcome))
+      .timer(Meters.KafkaProduceLatency, Tags.of(Meters.TagKeys.Topic, topic, Meters.TagKeys.Outcome, outcome.tag))
       .record(elapsedNanos, TimeUnit.NANOSECONDS)
 
 object IngestMetrics:

@@ -138,10 +138,20 @@ object Meters:
     * tick, and that ratio is itself the signal that the locking works.
     */
   object Outcomes:
-    val Success: String = "success"
-    val Failure: String = "failure"
-    val Duplicate: String = "duplicate"
-    val Skipped: String = "skipped"
+    val Success: String = Outcome.Success.tag
+    val Failure: String = Outcome.Failure.tag
+    val Duplicate: String = Outcome.Duplicate.tag
+    val Skipped: String = Outcome.Skipped.tag
+
+  /** [[Outcomes]] as a type. A metric method that tags an outcome takes this, so a free-text string — an exception's
+    * class name, a request field — cannot reach the label. [[Outcomes]] keeps the `String` spellings for code that
+    * reads a meter back by its tag.
+    */
+  enum Outcome(val tag: String):
+    case Success extends Outcome("success")
+    case Failure extends Outcome("failure")
+    case Duplicate extends Outcome("duplicate")
+    case Skipped extends Outcome("skipped")
 
   /** Closed value set for [[TagKeys.Outcome]] on `http.server.requests` only: Micrometer's status-class buckets.
     *

@@ -177,7 +177,7 @@ final class KafkaEventPublisher(
           val elapsed = System.nanoTime() - started
           if error == null then
             span.end()
-            metrics.published(topic, Meters.Outcomes.Success, elapsed)
+            metrics.published(topic, Meters.Outcome.Success, elapsed)
             health.markReachable(now())
             val _ = promise.success(
               Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
@@ -205,7 +205,7 @@ final class KafkaEventPublisher(
     val _ = span.setStatus(StatusCode.ERROR, cause)
     val _ = span.recordException(error)
     span.end()
-    metrics.published(topic, Meters.Outcomes.Failure, elapsed)
+    metrics.published(topic, Meters.Outcome.Failure, elapsed)
     health.markUnreachable(now(), cause)
     LogContext.withSpan(span):
       logger.warn(s"$what for topic $topic: $cause", error)

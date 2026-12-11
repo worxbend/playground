@@ -207,11 +207,11 @@ final class BatchProcessor(
     written
       .transform:
         case Success(written) =>
-          metrics.batchWrite(Meters.Outcomes.Success, System.nanoTime() - started)
+          metrics.batchWrite(Meters.Outcome.Success, System.nanoTime() - started)
           count(pending, written)
           Success(())
         case Failure(error) =>
-          metrics.batchWrite(Meters.Outcomes.Failure, System.nanoTime() - started)
+          metrics.batchWrite(Meters.Outcome.Failure, System.nanoTime() - started)
           Failure(error)
 
   private def count(pending: Vector[PendingWrite], written: Long): Unit =
