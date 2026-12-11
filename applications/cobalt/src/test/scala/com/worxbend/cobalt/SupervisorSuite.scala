@@ -124,7 +124,7 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
       Nil,
       None
     )
-    val json = io.circe.Encoder[LifecycleResult].apply(LifecycleResult("pause", RunState.Running, status, true))
+    val json = io.circe.Encoder[LifecycleResult].apply(LifecycleResult(LifecycleCommand.Pause, RunState.Running, status, true))
     assertEquals(json.hcursor.get[String]("from").toOption, Some("running"))
     assertEquals(json.hcursor.get[Boolean]("changed").toOption, Some(true))
     assertEquals(json.hcursor.downField("status").get[String]("state").toOption, Some("paused"))

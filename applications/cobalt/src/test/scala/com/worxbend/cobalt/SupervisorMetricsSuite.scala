@@ -191,9 +191,9 @@ final class SupervisorMetricsSuite extends FunSuite:
           .counter()
       ).map(_.count()).getOrElse(0.0)
 
-    metrics.command(com.worxbend.observability.Meters.Commands.Pause, changed = true)
-    metrics.command(com.worxbend.observability.Meters.Commands.Pause, changed = false)
-    metrics.commandFailed(com.worxbend.observability.Meters.Commands.Restart)
+    metrics.command(LifecycleCommand.Pause, changed = true)
+    metrics.command(LifecycleCommand.Pause, changed = false)
+    metrics.commandFailed(LifecycleCommand.Restart)
     assertEquals(counted(com.worxbend.observability.Meters.Commands.Pause, "success"), 1.0)
     assertEquals(counted(com.worxbend.observability.Meters.Commands.Pause, "skipped"), 1.0)
     assertEquals(counted(com.worxbend.observability.Meters.Commands.Restart, "failure"), 1.0)

@@ -23,7 +23,6 @@ package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
-import com.worxbend.observability.Meters
 import io.circe.Encoder
 import io.circe.Json
 import io.circe.syntax.*
@@ -63,16 +62,16 @@ final class SupervisorAdmin(
     respond(supervisor.status)(status => Encoder[ConsumerStatus].apply(status))
 
   /** `POST /admin/consumer:pause` — drain, commit, leave the group, and stay out. */
-  def pause(): AdminReply = lifecycle(Meters.Commands.Pause)(supervisor.pause())
+  def pause(): AdminReply = lifecycle(LifecycleCommand.Pause)(supervisor.pause())
 
   /** `POST /admin/consumer:resume` — materialise a fresh stream and rejoin the group. */
-  def resume(): AdminReply = lifecycle(Meters.Commands.Resume)(supervisor.resume())
+  def resume(): AdminReply = lifecycle(LifecycleCommand.Resume)(supervisor.resume())
 
   /** `POST /admin/consumer:stop` — the same as pause, reported as an outage rather than as intent. */
-  def stop(): AdminReply = lifecycle(Meters.Commands.Stop)(supervisor.stop())
+  def stop(): AdminReply = lifecycle(LifecycleCommand.Stop)(supervisor.stop())
 
   /** `POST /admin/consumer:start` */
-  def start(): AdminReply = lifecycle(Meters.Commands.Start)(supervisor.start())
+  def start(): AdminReply = lifecycle(LifecycleCommand.Start)(supervisor.start())
 
   /** `POST /admin/consumer:restart` — stop, move the group's offsets, start.
     *
@@ -109,11 +108,11 @@ final class SupervisorAdmin(
   private def commitRestart(request: RestartRequest): AdminReply =
     attempt(Await.result(supervisor.restart(request), timeout)) match
       case Left(problem) =>
-        metrics.commandFailed(Meters.Commands.Restart)
+        metrics.commandFailed(LifecycleCommand.Restart)
         AdminRoutes.error(409, problem)
       case Right(outcome) =>
         respond(supervisor.status): status =>
-          metrics.command(Meters.Commands.Restart, changed = true)
+          metrics.command(LifecycleCommand.Restart, changed = true)
           Json.obj(
             "dryRun" -> Json.fromBoolean(false),
             "committed" -> Json.fromBoolean(true),
@@ -131,7 +130,7 @@ final class SupervisorAdmin(
     */
   def clearCheckpoints(): AdminReply =
     respond(supervisor.clearCheckpoints()): cleared =>
-      metrics.command(Meters.Commands.ClearCheckpoints, changed = cleared > 0)
+      metrics.command(LifecycleCommand.ClearCheckpoints, changed = cleared > 0)
       Json.obj(
         "cleared" -> Json.fromInt(cleared),
         "note" -> Json.fromString("Kafka's own committed offsets are untouched; only the external checkpoints are gone")
@@ -145,7 +144,7 @@ final class SupervisorAdmin(
     * supervisor also transitions on its own (a stream that fails, a drain at shutdown), and folding those into the same
     * counter would make the audit trail unable to answer "did a person do this".
     */
-  private def lifecycle(name: String)(action: => scala.concurrent.Future[LifecycleResult]): AdminReply =
+  private def lifecycle(name: LifecycleCommand)(action: => scala.concurrent.Future[LifecycleResult]): AdminReply =
     val reply = respond(action): result =>
       metrics.command(name, result.changed)
       Encoder[LifecycleResult].apply(result)

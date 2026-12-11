@@ -43,7 +43,6 @@ import scala.util.control.NonFatal
 final class Probes(
   offsets: AdminOffsets,
   gauge: ConsumerLagGauge,
-  groupId: String,
   dataSource: DataSource,
   health: HealthChecks,
   validationTimeout: FiniteDuration,
@@ -75,7 +74,7 @@ final class Probes(
       if nodes <= 0 then health.broker.down("the cluster reports no brokers")
       else
         health.broker.up()
-        val committed = offsets.committed(groupId)
+        val committed = offsets.committed(gauge.groupId)
         gauge.update(ConsumerLag.lags(committed, offsets.logEnds(committed.keySet)))
     catch
       case NonFatal(error) =>

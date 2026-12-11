@@ -21,6 +21,7 @@
 
 package com.worxbend.cobalt
 
+import com.worxbend.observability.Meters
 import io.circe.Codec
 import io.circe.Encoder
 import io.circe.Json
@@ -151,19 +152,30 @@ object ConsumerStatus:
       "positions" -> Json.arr(status.positions.map(Encoder[PartitionPosition].apply)*)
     )
 
+/** An operator's lifecycle verb. Each case carries its `command` tag from [[Meters.Commands]], so the supervisor, the
+  * admin surface and the counter cannot spell one verb two ways.
+  */
+enum LifecycleCommand(val tag: String):
+  case Start extends LifecycleCommand(Meters.Commands.Start)
+  case Stop extends LifecycleCommand(Meters.Commands.Stop)
+  case Pause extends LifecycleCommand(Meters.Commands.Pause)
+  case Resume extends LifecycleCommand(Meters.Commands.Resume)
+  case Restart extends LifecycleCommand(Meters.Commands.Restart)
+  case ClearCheckpoints extends LifecycleCommand(Meters.Commands.ClearCheckpoints)
+
 /** The outcome of a lifecycle command.
   *
   * Carries the state *before* as well as after, because "pause" applied to an already-paused consumer and "pause"
   * applied to a running one are both successes and an operator needs to know which one happened — particularly when the
   * command was issued twice because the first response was slow.
   */
-final case class LifecycleResult(command: String, from: RunState, status: ConsumerStatus, changed: Boolean)
+final case class LifecycleResult(command: LifecycleCommand, from: RunState, status: ConsumerStatus, changed: Boolean)
 
 object LifecycleResult:
 
   given Encoder[LifecycleResult] = result =>
     Json.obj(
-      "command" -> Json.fromString(result.command),
+      "command" -> Json.fromString(result.command.tag),
       "changed" -> Json.fromBoolean(result.changed),
       "from" -> result.from.asJson,
       "status" -> Encoder[ConsumerStatus].apply(result.status)

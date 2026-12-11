@@ -554,13 +554,12 @@ object AdminAuth:
     } match
       case None                              => Right(None)
       case Some(values) if values.isEmpty    => Right(None)
-      case Some(values) if values.sizeIs > 1 =>
-        Left("the request carries more than one Authorization header")
-      case Some(values) =>
-        val value = values.head.trim
+      case Some(collection.Seq(single))      =>
+        val value = single.trim
         if value.regionMatches(true, 0, BearerPrefix, 0, BearerPrefix.length) then
           Right(Some(value.substring(BearerPrefix.length).trim))
         else Right(None)
+      case Some(_) => Left("the request carries more than one Authorization header")
 
   /** 401 with the challenge RFC 6750 §3 requires. A 401 without `WWW-Authenticate` is a protocol violation and, more
     * practically, the thing that stops `curl --oauth2-bearer` and every HTTP client library from retrying correctly.

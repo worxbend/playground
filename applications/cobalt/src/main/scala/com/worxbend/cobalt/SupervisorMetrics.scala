@@ -93,18 +93,18 @@ final class SupervisorMetrics(
     * `outcome=skipped` for a no-op is the same convention the maintenance jobs use for a lost advisory-lock race:
     * neither succeeded nor failed, and folding it into either would misreport a healthy steady state.
     */
-  def command(name: String, changed: Boolean): Unit =
+  def command(name: LifecycleCommand, changed: Boolean): Unit =
     val outcome = if changed then Meters.Outcomes.Success else Meters.Outcomes.Skipped
     registry
-      .counter(Meters.ConsumeLifecycle, Tags.of(Meters.TagKeys.Command, name, Meters.TagKeys.Outcome, outcome))
+      .counter(Meters.ConsumeLifecycle, Tags.of(Meters.TagKeys.Command, name.tag, Meters.TagKeys.Outcome, outcome))
       .increment()
 
   /** Counts a lifecycle command that failed outright — a refused seek, a drain that threw. */
-  def commandFailed(name: String): Unit =
+  def commandFailed(name: LifecycleCommand): Unit =
     registry
       .counter(
         Meters.ConsumeLifecycle,
-        Tags.of(Meters.TagKeys.Command, name, Meters.TagKeys.Outcome, Meters.Outcomes.Failure)
+        Tags.of(Meters.TagKeys.Command, name.tag, Meters.TagKeys.Outcome, Meters.Outcomes.Failure)
       )
       .increment()
 

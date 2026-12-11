@@ -24,7 +24,6 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.Logger
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
-import com.worxbend.observability.Meters
 import com.worxbend.persistence.repository.CheckpointStore
 import java.time.Clock
 import java.time.Instant
@@ -138,14 +137,14 @@ final class ConsumerSupervisor(
     yield ConsumerSupervisor.assemble(snapshot, groupId, topic, kafka, storedOffsets)
 
   /** Starts the stream if it is not already running. Idempotent. */
-  def start(): Future[LifecycleResult] = command(Meters.Commands.Start):
+  def start(): Future[LifecycleResult] = command(LifecycleCommand.Start):
     if current.get().state.consuming then false
     else
       materialise()
       true
 
   /** Drains and stops. Idempotent; a second call on a stopped consumer changes nothing and says so. */
-  def stop(): Future[LifecycleResult] = command(Meters.Commands.Stop):
+  def stop(): Future[LifecycleResult] = command(LifecycleCommand.Stop):
     if !current.get().state.consuming then false
     else
       drain(RunState.Stopped)
@@ -157,14 +156,14 @@ final class ConsumerSupervisor(
     * `stopped` and stay quiet for `paused`, because one of them is somebody deliberately holding the pipeline while
     * they work on the database.
     */
-  def pause(): Future[LifecycleResult] = command(Meters.Commands.Pause):
+  def pause(): Future[LifecycleResult] = command(LifecycleCommand.Pause):
     if current.get().state == RunState.Paused then false
     else
       if current.get().state.consuming then drain(RunState.Paused) else transitionTo(RunState.Paused)
       true
 
   /** Materialises a fresh stream that rejoins the group from its committed offsets; a no-op if already consuming. */
-  def resume(): Future[LifecycleResult] = command(Meters.Commands.Resume):
+  def resume(): Future[LifecycleResult] = command(LifecycleCommand.Resume):
     if current.get().state.consuming then false
     else
       materialise()
@@ -248,7 +247,7 @@ final class ConsumerSupervisor(
     * status read. The transition itself is bounded by [[ConsumerSupervisor.DrainTimeout]] twice plus the wait for the
     * lock.
     */
-  private def command(name: String)(act: => Boolean): Future[LifecycleResult] =
+  private def command(name: LifecycleCommand)(act: => Boolean): Future[LifecycleResult] =
     val (from, changed) = transition.synchronized:
       val before = current.get().state
       (before, act)

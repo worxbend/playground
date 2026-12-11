@@ -244,7 +244,6 @@ object CobaltApp extends StrictLogging:
       val probes = Probes(
         offsets = adminOffsets,
         gauge = ConsumerLagGauge(telemetry.registry, config.consumer.groupId),
-        groupId = config.consumer.groupId,
         dataSource = pools.read.get(),
         health = health,
         validationTimeout = database.read.validationTimeout,

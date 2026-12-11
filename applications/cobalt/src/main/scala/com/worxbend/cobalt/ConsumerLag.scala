@@ -80,7 +80,7 @@ object ConsumerLag:
   * `MultiGauge.register(rows, overwrite = true)` is what makes a partition that stops being assigned *disappear* from
   * the exposition rather than freezing at its last value — a frozen gauge is indistinguishable from a stuck consumer.
   */
-final class ConsumerLagGauge(registry: MeterRegistry, groupId: String):
+final class ConsumerLagGauge(registry: MeterRegistry, val groupId: String):
 
   private val gauge: MultiGauge = MultiGauge.builder(Meters.ConsumerLag).register(registry)
 
