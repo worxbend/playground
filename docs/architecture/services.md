@@ -243,9 +243,9 @@ whole reading easy to forget.
 Two more asymmetries the graph hides unless you look for them:
 
 * The DLQ has **two** owners with two Kafka clients. `KafkaDeadLetterPublisher` writes dead letters from the batch
-  path; `KafkaDeadLetterStore` reads and republishes them from the admin path, behind one lock, with its own consumer
-  (`assign`, never `subscribe`) and its own producer. Sharing one producer would tie two lifetimes together and the
-  failure — a replay against a producer the shutdown sequence already closed — is silent.
+  path; `KafkaDeadLetterStore` reads and republishes them from the admin path, one lock per client, with its own
+  consumer (`assign`, never `subscribe`) and its own producer. Sharing one producer would tie two lifetimes together
+  and the failure — a replay against a producer the shutdown sequence already closed — is silent.
 * `Probes` and `ConsumerSupervisor` each hold their **own** `AdminOffsets`, over the same `Admin` client. Two thin
   wrappers, one connection, one owner that closes it.
 

@@ -63,8 +63,8 @@ final case class DlqDepth(topic: String, partitions: Vector[DlqPartitionDepth]):
 /** Read and write access to the DLQ topic, as the two operations an operator needs and nothing else.
   *
   * A trait because [[DeadLetterAdmin]]'s decisions — bounding, refusal, the dry-run split, the meters — are worth
-  * testing without a broker, and because the Kafka implementation is a lock around two clients that a unit test would
-  * learn nothing from.
+  * testing without a broker, and because the Kafka implementation is two locked clients that a unit test would learn
+  * nothing from.
   */
 trait DeadLetterStore:
 
@@ -82,13 +82,14 @@ trait DeadLetterStore:
 
   def close(): Unit
 
-/** The real one: one `KafkaConsumer` and one `KafkaProducer`, serialised behind a single lock.
+/** The real one: one `KafkaConsumer` and one `KafkaProducer`, each behind its own lock.
   *
-  * **The lock is a feature, not an implementation detail.** `KafkaConsumer` is not thread-safe and Undertow hands every
-  * request to a different worker thread, so some serialisation is mandatory; making it one lock over the *whole* store
-  * additionally means two operators cannot replay at the same time. A replay is a deliberate burst of produces at a
-  * broker that is, by the nature of the situation, already having a bad day — two of them interleaved is how a bad
-  * moment becomes an outage, and the second operator waiting is the correct outcome.
+  * **Two locks, because the clients share nothing.** `KafkaConsumer` is not thread-safe and Undertow hands every
+  * request to a different worker thread, so the consumer lock is mandatory. The producer lock serialises individual
+  * produces. Neither stops two replays from interleaving record by record: each lock is held for one call, not one
+  * replay, so a concurrent replay can republish the same refs, which is safe only because the insert is idempotent.
+  * Splitting them means [[depth]] no longer waits behind a send that is stuck on a sick broker, so `lookupTimeout`
+  * bounds the `cobalt-probe` thread again.
   *
   * **`assign`, never `subscribe`.** This consumer joins no group: it seeks to explicit offsets and reads a bounded
   * range. Subscribing would give it group membership, a rebalance it can trigger by being slow, and — worst — committed
@@ -107,7 +108,8 @@ final class KafkaDeadLetterStore(
 ) extends DeadLetterStore
     with StrictLogging:
 
-  private val lock: Object = Object()
+  private val consumerLock: Object = Object()
+  private val producerLock: Object = Object()
 
   /** How long one `poll` may block. Short relative to [[pollTimeout]], which bounds the whole read, so a partition that
     * has nothing left to give costs a fraction of the budget rather than all of it.
@@ -120,7 +122,7 @@ final class KafkaDeadLetterStore(
     */
   private val lookupTimeout: JavaDuration = JavaDuration.ofMillis(pollTimeout.toMillis)
 
-  def depth(): DlqDepth = lock.synchronized:
+  def depth(): DlqDepth = consumerLock.synchronized:
     val partitions = assignable()
     if partitions.isEmpty then DlqDepth(topic, Vector.empty)
     else
@@ -151,7 +153,7 @@ final class KafkaDeadLetterStore(
     * `limit / partitions` from each — silently returns the wrong set whenever the dead letters are skewed to one
     * partition, which is the normal case when one device is producing all of them.
     */
-  def recent(limit: Int): Vector[DlqRecord] = lock.synchronized:
+  def recent(limit: Int): Vector[DlqRecord] = consumerLock.synchronized:
     val partitions = assignable()
     if partitions.isEmpty || limit <= 0 then Vector.empty
     else
@@ -176,13 +178,14 @@ final class KafkaDeadLetterStore(
     * replay whose records are acknowledged one at a time is a replay whose partial failure has an exact boundary, which
     * is what makes "published 37 of 50, stopped at ref X" a statement rather than a guess.
     */
-  def publish(record: ProducerRecord[String, Array[Byte]]): Unit = lock.synchronized:
+  def publish(record: ProducerRecord[String, Array[Byte]]): Unit = producerLock.synchronized:
     val _ = producer.send(record).get(closeTimeout.toMillis, TimeUnit.MILLISECONDS)
 
   def close(): Unit =
-    lock.synchronized:
+    consumerLock.synchronized:
       try consumer.close(closeTimeout)
       catch case NonFatal(error) => logger.warn("closing the DLQ reader failed", error)
+    producerLock.synchronized:
       try producer.close(closeTimeout)
       catch case NonFatal(error) => logger.warn("closing the DLQ replay producer failed", error)
 

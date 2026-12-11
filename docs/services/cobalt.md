@@ -433,10 +433,12 @@ than a pile of unrelated dead letters.
 
 ### How it is wired
 
-`DeadLetterStore` is one `KafkaConsumer` and one `KafkaProducer` behind a single lock. The lock is a feature:
-`KafkaConsumer` is not thread-safe and Undertow hands every request to a different worker thread, so some
-serialisation is mandatory — and one lock over the whole store additionally means two operators cannot replay
-simultaneously, which is the correct outcome. The consumer uses `assign`, never `subscribe`: it joins no group, it
+`DeadLetterStore` is one `KafkaConsumer` and one `KafkaProducer`, each behind its own lock. `KafkaConsumer` is not
+thread-safe and Undertow hands every request to a different worker thread, so the consumer lock is mandatory; the
+producer lock serialises individual produces. Neither stops two replays from interleaving record by record — a
+concurrent replay can republish the same refs, which is safe only because the insert is idempotent. Two locks
+rather than one so that `depth()` never waits behind a send stuck on a sick broker, which keeps its lookup timeout
+a real bound on the probe thread. The consumer uses `assign`, never `subscribe`: it joins no group, it
 seeks to explicit offsets, and it has no committed offsets that could be confused with the real consumer's.
 Reading the DLQ must not be able to move anything. It has its own producer rather than sharing the dead-letter
 publisher's, so each owner closes what it opened.
