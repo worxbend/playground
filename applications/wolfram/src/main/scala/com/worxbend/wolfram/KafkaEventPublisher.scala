@@ -29,8 +29,6 @@ import com.worxbend.kernel.event.Envelope
 import com.worxbend.observability.LogContext
 import com.worxbend.observability.Meters
 import com.worxbend.observability.Tracing
-import io.opentelemetry.api.common.AttributeKey
-import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
@@ -44,12 +42,9 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
-import org.apache.kafka.common.serialization.ByteArraySerializer
-import org.apache.kafka.common.serialization.StringSerializer
 import scala.concurrent.Future
 import scala.concurrent.Promise
 import scala.concurrent.duration.FiniteDuration
@@ -169,7 +164,7 @@ final class KafkaEventPublisher(
         .spanBuilder(KafkaEventPublisher.SpanName)
         .setSpanKind(SpanKind.PRODUCER)
         .setParent(context)
-        .setAllAttributes(KafkaEventPublisher.attributesOf(topic, record.key))
+        .setAllAttributes(KafkaTrace.producerAttributes(topic, record.key))
         .startSpan()
 
       /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the
@@ -233,27 +228,9 @@ object KafkaEventPublisher:
     */
   private val ProbeIntervalMillis: Long = 5000L
 
-  private val MessagingSystem: AttributeKey[String] = AttributeKey.stringKey("messaging.system")
-  private val MessagingDestination: AttributeKey[String] = AttributeKey.stringKey("messaging.destination.name")
-  private val MessagingKey: AttributeKey[String] = AttributeKey.stringKey("messaging.kafka.message.key")
-
-  /** OTel semantic-convention attributes for a Kafka produce. Spelled out rather than taken from
-    * `opentelemetry-semconv`'s incubating classes, which rename constants between minor versions.
-    */
-  private def attributesOf(topic: String, key: String): Attributes =
-    Attributes
-      .builder()
-      .put(MessagingSystem, "kafka")
-      .put(MessagingDestination, topic)
-      .put(MessagingKey, key)
-      .build()
-
   /** Builds the production publisher: a real `KafkaProducer`, the bounded sender, and the readiness prober.
     *
-    * The serializers are `String`/`Array[Byte]` and **not** `io.cloudevents.kafka.CloudEventSerializer`: the record is
-    * already fully formed by `KafkaCodecs.producerRecord`, which writes the binary-mode headers itself because the
-    * SDK's serializer renders `time` in a shape that is not RFC 3339 (see `modules/eventing`'s `ContentMode`). Letting
-    * the SDK re-encode here would reintroduce exactly the defect that module exists to avoid.
+    * The producer is `KafkaCodecs.producer`, whose Scaladoc says why it must never be a `CloudEventSerializer`.
     */
   def start(
     config: PublisherConfig,
@@ -279,14 +256,8 @@ object KafkaEventPublisher:
       finally shutdown(sender)
 
     val producer =
-      try
-        KafkaProducer[String, Array[Byte]](
-          KafkaCodecs.producerConfig(settings),
-          StringSerializer(),
-          ByteArraySerializer()
-        )
-      catch
-        case NonFatal(error) => Throwables.preserving(error)(stopExecutors())
+      try KafkaCodecs.producer(settings)
+      catch case NonFatal(error) => Throwables.preserving(error)(stopExecutors())
 
     val publisher =
       new KafkaEventPublisher(

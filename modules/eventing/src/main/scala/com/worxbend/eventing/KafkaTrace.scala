@@ -172,7 +172,18 @@ object KafkaTrace:
       .fold(base)(key => base.put(MessageKey, key.toString))
       .build()
 
-  // Built once: attributesOf runs for every consumed record.
+  /** The messaging attributes OTel's semantic conventions name for a Kafka produce of `key` to `topic`, spelled with
+    * the same keys as the consumer side so both ends of a trace are searchable by one vocabulary.
+    */
+  def producerAttributes(topic: String, key: String): Attributes =
+    Attributes
+      .builder()
+      .put(MessagingSystem, "kafka")
+      .put(DestinationName, topic)
+      .put(MessageKey, key)
+      .build()
+
+  // Built once: attributesOf runs for every consumed record, producerAttributes for every produced one.
   private val MessagingSystem: AttributeKey[String] = AttributeKey.stringKey("messaging.system")
   private val MessagingOperation: AttributeKey[String] = AttributeKey.stringKey("messaging.operation")
   private val DestinationName: AttributeKey[String] = AttributeKey.stringKey("messaging.destination.name")

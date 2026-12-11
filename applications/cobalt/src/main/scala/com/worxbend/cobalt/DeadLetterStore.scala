@@ -30,14 +30,11 @@ import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
-import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
-import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringDeserializer
-import org.apache.kafka.common.serialization.StringSerializer
 import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
@@ -282,12 +279,7 @@ object KafkaDeadLetterStore:
     val brokerTimeout = JavaDuration.ofMillis(consumer.drainTimeout.toMillis)
     // A producer that fails to construct must not strand the reader: nothing else holds a reference to close it.
     val writer =
-      try
-        KafkaProducer[String, Array[Byte]](
-          KafkaCodecs.producerConfig(common ++ Map("client.id" -> s"${consumer.groupId}-dlq-replay")),
-          StringSerializer(),
-          ByteArraySerializer()
-        )
+      try KafkaCodecs.producer(common ++ Map("client.id" -> s"${consumer.groupId}-dlq-replay"))
       catch
         case error: Throwable => Throwables.preserving(error)(reader.close(brokerTimeout))
     KafkaDeadLetterStore(reader, writer, consumer.dlqTopic, replay.pollTimeout, brokerTimeout)

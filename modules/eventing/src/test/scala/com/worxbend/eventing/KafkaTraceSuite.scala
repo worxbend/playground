@@ -23,6 +23,7 @@ package com.worxbend.eventing
 
 import com.worxbend.kernel.event.Topics
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanContext
 import io.opentelemetry.api.trace.SpanKind
@@ -108,6 +109,18 @@ class KafkaTraceSuite extends ScalaCheckSuite:
     assertEquals(span.getParentSpanId, spanId)
     assertNotEquals(span.getSpanId, spanId)
     assertEquals(span.getKind, SpanKind.CONSUMER)
+
+  test("producer attributes carry exactly the system, destination and key, under the consumer's key names"):
+    val attributes = KafkaTrace.producerAttributes("events.cloudevents.v1", "device-7")
+    assertEquals(
+      attributes.asMap.asScala.map((key, value) => key.getKey -> value).toMap,
+      Map[String, Any](
+        "messaging.system" -> "kafka",
+        "messaging.destination.name" -> "events.cloudevents.v1",
+        "messaging.kafka.message.key" -> "device-7"
+      )
+    )
+    assertEquals(attributes.get(AttributeKey.stringKey("messaging.kafka.message.key")), "device-7")
 
   test("withConsumerSpan returns the body's value and rethrows its failure"):
     val record = consumerRecord(RecordHeaders())

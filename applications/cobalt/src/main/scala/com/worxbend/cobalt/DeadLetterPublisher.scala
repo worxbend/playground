@@ -24,10 +24,7 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.DeadLetter
 import com.worxbend.eventing.KafkaCodecs
-import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
-import org.apache.kafka.common.serialization.ByteArraySerializer
-import org.apache.kafka.common.serialization.StringSerializer
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.Promise
@@ -108,23 +105,15 @@ object KafkaDeadLetterPublisher:
 
   /** Builds the production publisher.
     *
-    * The serializers are `String`/`Array[Byte]` and never `io.cloudevents.kafka.CloudEventSerializer`: the record is
-    * already fully formed by `KafkaCodecs.deadLetterRecord`, which writes structured mode itself. Letting the SDK
-    * re-encode would reintroduce the RFC 3339 rendering defect `modules/eventing` exists to avoid.
+    * The producer is `KafkaCodecs.producer`, whose Scaladoc says why it must never be a `CloudEventSerializer`.
     *
     * `blocking` is explicit rather than a `using` parameter so the caller's given dispatcher is never picked up by
     * accident; it must tolerate threads parked in `send`.
     */
   def start(config: ConsumerConfig, blocking: ExecutionContext): KafkaDeadLetterPublisher =
     val settings = config.properties ++ Map("bootstrap.servers" -> config.bootstrapServers)
-    val producer =
-      KafkaProducer[String, Array[Byte]](
-        KafkaCodecs.producerConfig(settings),
-        StringSerializer(),
-        ByteArraySerializer()
-      )
     KafkaDeadLetterPublisher(
-      producer,
+      KafkaCodecs.producer(settings),
       config.dlqTopic,
       java.time.Duration.ofMillis(config.drainTimeout.toMillis),
       blocking

@@ -27,12 +27,15 @@ import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Topics
 import java.util as ju
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.header.Headers
 import org.apache.kafka.common.header.internals.RecordHeaders
+import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.Deserializer
 import org.apache.kafka.common.serialization.Serializer
+import org.apache.kafka.common.serialization.StringSerializer
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
@@ -183,3 +186,14 @@ object KafkaCodecs:
     */
   def producerConfig(overrides: Map[String, String]): ju.Map[String, AnyRef] =
     (overrides ++ producerDefaults).view.mapValues(v => v: AnyRef).toMap.asJava
+
+  /** A producer for the pre-encoded records [[producerRecord]] and [[deadLetterRecord]] build, under
+    * [[producerConfig]].
+    *
+    * The serializers are `String`/`Array[Byte]` and never `io.cloudevents.kafka.CloudEventSerializer`: the record
+    * already carries its CloudEvents headers and body, written by [[ContentMode]] because the SDK's serializer renders
+    * `time` in a shape that is not RFC 3339. Letting the SDK re-encode at the producer would reintroduce exactly the
+    * defect this module exists to avoid. Closing the producer is the caller's job.
+    */
+  def producer(overrides: Map[String, String]): KafkaProducer[String, Array[Byte]] =
+    KafkaProducer(producerConfig(overrides), StringSerializer(), ByteArraySerializer())
