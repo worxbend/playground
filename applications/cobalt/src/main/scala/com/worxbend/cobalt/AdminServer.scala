@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import io.undertow.Undertow
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicReference
@@ -225,9 +226,7 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
     val server = Undertow.builder.addHttpListener(bindPort, bindHost).setHandler(defaultHandler).build
     try server.start()
     catch
-      case NonFatal(error) =>
-        server.stop()
-        throw error
+      case NonFatal(error) => Throwables.preserving(error)(server.stop())
     if !listener.compareAndSet(None, Some(server)) then
       server.stop()
       throw alreadyStarted()

@@ -286,8 +286,16 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
           .flatMap: row =>
             // `YYYY-MM` is `YearMonth`'s own ISO form, which is why the query renders it that way rather than handing
             // the driver a timestamp and letting its timezone handling back into an answer that is about timezones.
-            val month = Try(YearMonth.parse(row.getString(1))).toOption
-            month.map(_ -> row.getLong(2))
+            val raw = row.getString(1)
+            val count = row.getLong(2)
+            Try(YearMonth.parse(raw)).toOption match
+              case Some(month) => Some(month -> count)
+              case None        =>
+                logger.warn(
+                  s"$count row(s) in ${MonthPartition.DefaultPartition} carry month '$raw', which does not parse as " +
+                    "YYYY-MM; they are left out of the blocked-month report"
+                )
+                None
           .toMap
 
   private def execute(connection: Connection, sql: String): Unit =
