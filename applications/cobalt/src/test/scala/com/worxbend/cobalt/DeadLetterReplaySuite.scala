@@ -232,7 +232,10 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
   test("attemptsOf reads an absent header as never replayed"):
     assertEquals(ReplayHeaders.attemptsOf(Map.empty), Right(0))
     assertEquals(ReplayHeaders.attemptsOf(Map(ReplayHeaders.Attempt -> " 2 ")), Right(2))
-    assert(ReplayHeaders.attemptsOf(Map(ReplayHeaders.Attempt -> "2.5")).isLeft)
+    assertEquals(
+      ReplayHeaders.attemptsOf(Map(ReplayHeaders.Attempt -> "2.5")),
+      Left(s"${ReplayHeaders.Attempt} is '2.5', which is not a replay count")
+    )
 
   // --- reconstruction -----------------------------------------------------------------------------------------
 

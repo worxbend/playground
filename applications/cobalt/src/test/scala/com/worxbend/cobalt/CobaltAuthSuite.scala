@@ -337,7 +337,7 @@ final class CobaltAuthSuite extends FunSuite:
     // Which header a proxy, a WAF and this service each consider authoritative is unspecified, and disagreement
     // between two hops about which credential was presented is the shape of a smuggling bypass.
     val two = AdminAuth.bearerToken(Map("authorization" -> Seq("Bearer a", "Bearer b")))
-    assert(two.isLeft, two.toString)
+    assertEquals(two, Left("the request carries more than one Authorization header"))
 
   test("a 401 carries the WWW-Authenticate challenge RFC 6750 requires, and a 403 does not"):
     val auth = Tokens.admin()

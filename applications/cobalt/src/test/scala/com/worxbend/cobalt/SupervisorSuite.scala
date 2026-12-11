@@ -56,6 +56,19 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     assertEquals(SeekOffset.parse("t/-1/0"), Left("partition -1 is negative in 't/-1/0'"))
     assertEquals(SeekOffset.parse("t/0/-5"), Left("offset -5 is negative in 't/0/-5'"))
 
+  test("each malformed part of a coordinate is named in the refusal"):
+    assertEquals(SeekOffset.parse("/1/2"), Left("'/1/2' has an empty topic"))
+    assertEquals(SeekOffset.parse("t/x/2"), Left("'x' is not a partition number in 't/x/2'"))
+    assertEquals(SeekOffset.parse("t/1/y"), Left("'y' is not an offset in 't/1/y'"))
+
+  test("offsets sent with a target that ignores them are refused, and blank ones are not offsets"):
+    // An operator who pasted coordinates and chose the wrong target must not get a success that seeks elsewhere.
+    assertEquals(
+      RestartRequest.of(SeekTarget.Latest, "t/0/1", Fixtures.Topic),
+      Left("offsets were supplied but target is 'latest'; use target=explicit or drop them")
+    )
+    assertEquals(RestartRequest.of(SeekTarget.Latest, "   ", Fixtures.Topic).map(_.explicit), Right(Vector.empty))
+
   test("an empty list is a refusal, not an empty seek"):
     // Silently seeking nothing would report success for a restart that moved no offsets, which is the one outcome an
     // operator issuing an explicit seek must not be told.
