@@ -25,6 +25,7 @@ import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Source
 import com.worxbend.observability.Telemetry
+import com.worxbend.observability.TelemetryConfig
 import com.worxbend.persistence.Database
 import com.worxbend.persistence.DatabaseConfig
 import com.worxbend.persistence.Migrations
@@ -205,7 +206,10 @@ object CobaltApp extends StrictLogging:
         checkpoint = Some(
           BatchProcessor.Checkpointed(
             repository,
-            BatchProcessor.Checkpointing(config.consumer.groupId, sys.env.get("HOSTNAME").filter(_.nonEmpty))
+            BatchProcessor.Checkpointing(
+              config.consumer.groupId,
+              sys.env.get(TelemetryConfig.InstanceEnv).filter(_.nonEmpty)
+            )
           )
         )
       )

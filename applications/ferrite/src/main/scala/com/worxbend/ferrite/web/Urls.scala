@@ -22,6 +22,7 @@
 package com.worxbend.ferrite.web
 
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.observability.TelemetryConfig
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -121,5 +122,5 @@ object BuildVersion:
   val value: String =
     Option(getClass.getPackage)
       .flatMap(pkg => Option(pkg.getImplementationVersion))
-      .orElse(sys.env.get("SERVICE_VERSION"))
+      .orElse(sys.env.get(TelemetryConfig.VersionEnv))
       .getOrElse(Development)

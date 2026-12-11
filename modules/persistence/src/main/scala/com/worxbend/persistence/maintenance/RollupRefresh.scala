@@ -94,7 +94,7 @@ final class RollupRefresh(dataSource: DataSource) extends StrictLogging:
     execute(connection, if populated then RollupRefresh.RefreshConcurrently else RollupRefresh.RefreshBlocking)
     val rows = count(connection)
     logger.debug(s"refreshed ${RollupRefresh.View}: $rows row(s)")
-    RefreshReport(rows, populated)
+    RefreshReport(rows = rows, concurrent = populated)
 
   private def isPopulated(connection: Connection): Boolean =
     Using.resource(connection.createStatement()): statement =>

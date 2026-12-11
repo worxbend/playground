@@ -109,7 +109,9 @@ final class Telemetry private (
     catch
       case error: Exception =>
         // Teardown still carries on, but an interrupt belongs to whoever owns this thread, so the flag is restored.
-        if error.isInstanceOf[InterruptedException] then Thread.currentThread().interrupt()
+        error match
+          case _: InterruptedException => Thread.currentThread().interrupt()
+          case _                       => ()
         logger.warn(s"closing ${resource.getClass.getSimpleName} failed; continuing teardown", error)
 
 object Telemetry:
