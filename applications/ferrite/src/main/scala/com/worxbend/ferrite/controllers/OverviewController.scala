@@ -38,9 +38,8 @@ import scala.concurrent.ExecutionContext
 
 /** The overview: what the system is doing right now, in one screen.
   *
-  * **`/` is a page, not a redirect.** It used to be a `302` to `/events`, which answered "find me these events" for
-  * someone who had asked "what is happening". Monitoring is a first-class activity in this product and it needs a
-  * screen of its own.
+  * **`/` is a page, not a redirect.** A `302` to `/events` would answer "find me these events" for someone who had
+  * asked "what is happening". Monitoring is a first-class activity in this product and it needs a screen of its own.
   *
   * **It reads the rollup, and that is the entire reason it can exist.** `events.event_rollup_hourly` is one row per
   * `(hour, type, source, severity)`; a thirty-day chart is therefore a few thousand rows rather than a scan of the fact

@@ -199,13 +199,9 @@ object JwtVerifier:
     * onto every call site, and every one of them would take the same branch. A named anonymous principal says the same
     * thing and cannot be forgotten.
     *
-    * **`AUTH_ENABLED=false` means open, and the scope check does not save you.** An earlier version of this comment
-    * claimed the opposite — that a deployment which disabled authentication while still requiring a scope would refuse
-    * every request, because this principal holds none. That was false: [[JwtVerifier.verify]] returns
-    * `Right(Anonymous)` for `Keying.Disabled` *before* the scope check runs, so a disabled verifier admits everything.
-    * The behaviour is the right one — "off" should mean off, not a confusing 403 — but the comment described a safety
-    * property the code does not have, which is the kind of claim a reviewer trusts instead of reading the flow. It was
-    * found when the same sentence was copied into cobalt's verifier and cobalt's test suite failed on it.
+    * **`AUTH_ENABLED=false` means open, and the scope check does not save you.** [[JwtVerifier.verify]] returns
+    * `Right(Anonymous)` for `Keying.Disabled` *before* the scope check runs, so a disabled verifier admits every
+    * request whatever `requiredScope` says. "Off" means off, not a confusing 403.
     *
     * The empty scope set is still worth having: nothing downstream can mistake this principal for an authorised one if
     * the short-circuit above is ever removed.

@@ -51,7 +51,9 @@ import sttp.tapir.server.ServerEndpoint
   *     resource id, because `:` is reserved from the identifier segment.
   *   - **AIP-185 — the `/v1` prefix** is on the path and not in a header, so a proxy can route on it and a browser can
   *     be pointed at it.
-  *   - **AIP-193 — errors** are one `{"error": {code, message, status, details}}` envelope for every failure.
+  *   - **AIP-193 — errors** are one `{"error": {code, message, status, details}}` envelope for every failure the API's
+  *     own logic produces. Tapir's defaults answer unexpected exceptions and unrouted methods (see
+  *     `docs/services/wolfram.md`).
   *
   * **Both CloudEvents HTTP content modes arrive on one endpoint, and that is the spec's shape, not a shortcut.** The
   * CloudEvents HTTP binding defines binary and structured mode as two encodings of a request to the *same* resource; a

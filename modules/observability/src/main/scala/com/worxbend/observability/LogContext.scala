@@ -38,6 +38,8 @@ import scala.jdk.CollectionConverters.*
   * all move work to another thread, and the MDC does not follow. Every method here is therefore scoped — it restores
   * what it found — and the scope must be re-established inside the stage that does the work, never assumed to have
   * survived a `Future` boundary. A stale MDC is worse than an empty one: it attributes a log line to the wrong request.
+  *
+  * [[currentTraceId]], [[kv]] and [[entries]] have no production caller today; only their suites exercise them.
   */
 object LogContext:
 
@@ -87,8 +89,8 @@ object LogContext:
         case (key, Some(value)) => MDC.put(key, value)
         case (key, None)        => MDC.remove(key)
 
-  /** The current trace id, if a valid one is in scope. Useful for echoing a correlation id back to a caller in an error
-    * response so a user-reported failure can be found in the trace store.
+  /** The trace id of the current span, or `None` when no valid span context is in scope. Quoting it in an error
+    * response lets a user-reported failure be found in the trace store.
     */
   def currentTraceId: Option[String] =
     Some(Span.current().getSpanContext).filter(_.isValid).map(_.getTraceId)

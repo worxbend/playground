@@ -161,10 +161,10 @@ final case class AuthConfig(
   * algorithm, the same refusal messages. **It is a second implementation only because the shared module it belongs in
   * does not exist yet.** wolfram's verifier is built on jwt-scala, which is on wolfram's classpath and not on cobalt's;
   * putting the type where both services can reach it means either a new `modules/security` project or a line in
-  * `build.sbt` adding `Dependencies.jwt` to cobalt — and neither was in this change's remit. The honest options were
-  * therefore "leave the admin API open" or "verify with the JDK". `docs/services/cobalt.md` records the promotion this
-  * file is waiting for; when it happens, this file is deleted rather than merged, and `CobaltAuthSuite` is the
-  * conformance suite the survivor has to pass.
+  * `build.sbt` adding `Dependencies.jwt` to cobalt, and cobalt has neither. Short of that, the options are "leave the
+  * admin API open" or "verify with the JDK". `docs/services/cobalt.md` records the promotion this file is waiting for;
+  * when it happens, this file is deleted rather than merged, and `CobaltAuthSuite` is the conformance suite the
+  * survivor has to pass.
   *
   * ## What "verify with the JDK" means here
   *

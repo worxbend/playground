@@ -129,7 +129,7 @@ final class DatabaseReadiness @Inject() (databases: Databases)(using ec: SearchE
 
   /** `None` is any failed checkout — a timeout, or a database that refused the connection — which is "not ready". It is
     * logged at warn because the probe's `false` alone cannot say which. A later `isValid` failure still fails the
-    * future, as it did when the connection was already in hand.
+    * future.
     */
   private def borrow(): Option[Connection] =
     try Some(databases.database.read.borrow(1.second))

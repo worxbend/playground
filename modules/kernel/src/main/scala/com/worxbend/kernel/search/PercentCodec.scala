@@ -32,11 +32,11 @@ import scala.annotation.tailrec
   * way out and always decoded as a space on the way in, which is what a human pasting a form-encoded URL expects and
   * still round-trips exactly.
   *
-  * **Public, and in the kernel, because there is exactly one permalink escaping rule and two modules need it.** This
-  * used to be private to `FilterQuery`, and the web tier re-implemented it from the Scaladoc — which is how the two
-  * copies came to disagree about astral characters while each claimed to match the other. A safe set and an escape
-  * grammar are a single design decision; whoever owns the format owns the codec. It is pure `java.lang`, so it costs
-  * the kernel none of its framework-freedom.
+  * **Public, and in the kernel, because there is exactly one permalink escaping rule and two modules need it.** A
+  * private copy per module drifts: two implementations of one rule end up disagreeing about edge cases such as astral
+  * characters while each claims to match the other. A safe set and an escape grammar are a single design decision;
+  * whoever owns the format owns the codec. It is pure `java.lang`, so it costs the kernel none of its
+  * framework-freedom.
   *
   * Two readings of a broken escape, because the two callers genuinely need different ones and inventing a second codec
   * to get the other is what caused the drift:

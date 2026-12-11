@@ -193,7 +193,7 @@ object Tracing:
   def noop: Tracing =
     apply(OpenTelemetry.propagating(ContextPropagators.create(W3CTraceContextPropagator.getInstance())))
 
-  /** Properties that callers and the environment may override. Ordinary defaults.
+  /** Defaults that system properties and `OTEL_*` environment variables may override.
     *
     * `otel.exporter.otlp.protocol` is pinned to gRPC per ADR §7; the SDK's own default is `http/protobuf`, so leaving
     * it unset would point the three services at a port the collector is not listening on.

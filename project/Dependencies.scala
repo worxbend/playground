@@ -65,8 +65,8 @@ object Dependencies:
   /** Applied to every module, main scope.
     *
     * Deliberately short. Anything here lands in all three images whether or not a line of code references it, so a
-    * library earns its place by being used by more than one module. quicklens used to be here and was referenced by
-    * nothing at all — an artifact in every image, in every SBOM and in every vulnerability scan, for no call site.
+    * library earns its place only when more than one module uses it. An unused entry is still an artifact in every
+    * image, in every SBOM and in every vulnerability scan, for no call site.
     */
   def commonDependencies: Seq[Setting[?]] =
     Seq(
