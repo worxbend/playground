@@ -28,9 +28,9 @@ import io.circe.HCursor
 /** Lifts the kernel's `String => Either[String, A]` smart constructors into circe decoding, shared by every decoder
   * that reads a JSON string and then refines it (the envelope, the observation ADT, eventing's dead letter).
   *
-  * The failure carries the history of the cursor the caller passes — the enclosing object, not the field — so a
-  * refusal reads the same as the decoder's other hand-built failures. circe's `emap` would record the field cursor's
-  * history instead and change the failure messages callers and tests pin.
+  * The failure carries the history of the cursor the caller passes — the enclosing object, not the field — so a refusal
+  * reads the same as the decoder's other hand-built failures. circe's `emap` would record the field cursor's history
+  * instead and change the failure messages callers and tests pin.
   */
 object Decoding:
 
