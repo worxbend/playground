@@ -69,9 +69,9 @@ final class MaintenanceMetrics(registry: MeterRegistry):
     * `outcome` is a [[Meters.Outcome]], so an exception's class name cannot become the tag — it has to stay a closed
     * set, and the diagnostic belongs on the log line where cardinality is free.
     */
-  def observe(job: String, outcome: Meters.Outcome, elapsedNanos: Long): Unit =
+  def observe(job: Meters.Job, outcome: Meters.Outcome, elapsedNanos: Long): Unit =
     registry
-      .timer(Meters.MaintenanceDuration, Tags.of(Meters.TagKeys.Job, job, Meters.TagKeys.Outcome, outcome.tag))
+      .timer(Meters.MaintenanceDuration, Tags.of(Meters.TagKeys.Job, job.tag, Meters.TagKeys.Outcome, outcome.tag))
       .record(elapsedNanos, TimeUnit.NANOSECONDS)
 
   /** Publishes what a partition pass found. Counters advance, gauges are replaced. */

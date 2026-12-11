@@ -244,11 +244,18 @@ object Meters:
 
   /** Closed value set for [[TagKeys.Job]]. */
   object Jobs:
+    val Partitions: String = Job.Partitions.tag
+    val Rollup: String = Job.Rollup.tag
+
+  /** [[Jobs]] as a type, for the same reason as [[Outcome]]: the maintenance timer's entry points take this, so only
+    * one of the two jobs can reach the label. [[Jobs]] keeps the `String` spellings for code that reads a meter back.
+    */
+  enum Job(val tag: String):
     /** Rolling monthly partition creation and retention. */
-    val Partitions: String = "partition-maintenance"
+    case Partitions extends Job("partition-maintenance")
 
     /** `REFRESH MATERIALIZED VIEW CONCURRENTLY` on the hourly rollup. */
-    val Rollup: String = "rollup-refresh"
+    case Rollup extends Job("rollup-refresh")
 
   /** Closed value set for [[TagKeys.Reason]].
     *

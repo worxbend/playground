@@ -100,7 +100,7 @@ object MaintenanceJobs extends StrictLogging:
     metrics: MaintenanceMetrics,
     clock: () => Instant
   ): Unit =
-    runQuietly(Meters.Jobs.Partitions, metrics):
+    runQuietly(Meters.Job.Partitions, metrics):
       partitions.run(clock()) match
         case None =>
           Meters.Outcome.Skipped
@@ -116,7 +116,7 @@ object MaintenanceJobs extends StrictLogging:
           Meters.Outcome.Success
 
   private def runRollup(rollup: RollupRefresh, metrics: MaintenanceMetrics): Unit =
-    runQuietly(Meters.Jobs.Rollup, metrics):
+    runQuietly(Meters.Job.Rollup, metrics):
       rollup.run() match
         case None    => Meters.Outcome.Skipped
         case Some(_) => Meters.Outcome.Success
@@ -131,13 +131,13 @@ object MaintenanceJobs extends StrictLogging:
     * timing tagged `failure` — without a database. That mapping is the entire mechanism by which a broken maintenance
     * job reaches an operator, and it would otherwise only be exercised on the slow tier.
     */
-  private[cobalt] def runQuietly(job: String, metrics: MaintenanceMetrics)(body: => Meters.Outcome): Unit =
+  private[cobalt] def runQuietly(job: Meters.Job, metrics: MaintenanceMetrics)(body: => Meters.Outcome): Unit =
     val started = System.nanoTime()
     val outcome =
       try body
       catch
         case NonFatal(error) =>
-          logger.error(s"the $job job failed; it will be retried on the next tick", error)
+          logger.error(s"the ${job.tag} job failed; it will be retried on the next tick", error)
           Meters.Outcome.Failure
     metrics.observe(job, outcome, System.nanoTime() - started)
 

@@ -64,7 +64,7 @@ final class MaintenanceMetricsSuite extends munit.FunSuite, TelemetryFixture:
   withTelemetry.test("a run is timed and tagged with its job and its outcome"): telemetry =>
     val meters = telemetry.registry
     val metrics = MaintenanceMetrics(meters)
-    metrics.observe(Meters.Jobs.Partitions, Meters.Outcome.Success, 1_000_000L)
+    metrics.observe(Meters.Job.Partitions, Meters.Outcome.Success, 1_000_000L)
     val timer = meters
       .find(Meters.MaintenanceDuration)
       .tags(Tags.of(Meters.TagKeys.Job, Meters.Jobs.Partitions, Meters.TagKeys.Outcome, Meters.Outcomes.Success))
@@ -78,9 +78,9 @@ final class MaintenanceMetricsSuite extends munit.FunSuite, TelemetryFixture:
       // partition job's failures would be a rounding error on the refresh's volume.
       val meters = telemetry.registry
       val metrics = MaintenanceMetrics(meters)
-      metrics.observe(Meters.Jobs.Partitions, Meters.Outcome.Failure, 1L)
-      metrics.observe(Meters.Jobs.Rollup, Meters.Outcome.Success, 1L)
-      metrics.observe(Meters.Jobs.Rollup, Meters.Outcome.Skipped, 1L)
+      metrics.observe(Meters.Job.Partitions, Meters.Outcome.Failure, 1L)
+      metrics.observe(Meters.Job.Rollup, Meters.Outcome.Success, 1L)
+      metrics.observe(Meters.Job.Rollup, Meters.Outcome.Skipped, 1L)
       assertEquals(meters.find(Meters.MaintenanceDuration).timers().size, 3)
 
   withTelemetry.test("a pass publishes what it created, what it detached, and the two leading indicators"): telemetry =>
@@ -125,7 +125,7 @@ final class MaintenanceMetricsSuite extends munit.FunSuite, TelemetryFixture:
       // connection error and nothing anywhere would say so.
       val meters = telemetry.registry
       val metrics = MaintenanceMetrics(meters)
-      MaintenanceJobs.runQuietly(Meters.Jobs.Partitions, metrics)(throw IllegalStateException("the database is gone"))
+      MaintenanceJobs.runQuietly(Meters.Job.Partitions, metrics)(throw IllegalStateException("the database is gone"))
       val failures = meters
         .find(Meters.MaintenanceDuration)
         .tags(Tags.of(Meters.TagKeys.Job, Meters.Jobs.Partitions, Meters.TagKeys.Outcome, Meters.Outcomes.Failure))
@@ -137,7 +137,7 @@ final class MaintenanceMetricsSuite extends munit.FunSuite, TelemetryFixture:
     telemetry =>
       val meters = telemetry.registry
       val metrics = MaintenanceMetrics(meters)
-      MaintenanceJobs.runQuietly(Meters.Jobs.Rollup, metrics)(Meters.Outcome.Skipped)
+      MaintenanceJobs.runQuietly(Meters.Job.Rollup, metrics)(Meters.Outcome.Skipped)
       val skipped = meters
         .find(Meters.MaintenanceDuration)
         .tags(Tags.of(Meters.TagKeys.Job, Meters.Jobs.Rollup, Meters.TagKeys.Outcome, Meters.Outcomes.Skipped))
