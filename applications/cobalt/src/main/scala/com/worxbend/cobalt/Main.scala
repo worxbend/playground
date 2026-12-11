@@ -151,11 +151,15 @@ object CobaltApp extends StrictLogging:
       given system: ActorSystem = ActorSystem("cobalt")
       openedSystem.set(Some(system))
       given ExecutionContext = system.dispatcher
+      // Kafka admin calls, drains, DLQ sends that wait on metadata and the bounded closes all park a thread. They run
+      // here, not on the default dispatcher that also runs the stream's own stages.
+      val blockingIo = system.dispatchers.lookup("pekko.actor.default-blocking-io-dispatcher")
       val shutdown = CoordinatedShutdown(system)
       shutdown.addTask(CoordinatedShutdown.PhaseBeforeActorSystemTerminate, "close-resources"): () =>
-        Future:
+        Future {
           closeOpened()
           Done
+        }(using blockingIo)
 
       val health = HealthChecks.create()
       val metrics = ConsumerMetrics(telemetry.registry)
@@ -179,7 +183,7 @@ object CobaltApp extends StrictLogging:
       )(using blocking)
       closeMaintenance.arm(maintenance.close())
 
-      val deadLetters = KafkaDeadLetterPublisher.start(config.consumer)
+      val deadLetters = KafkaDeadLetterPublisher.start(config.consumer, blockingIo)
       closeDeadLetters.arm(deadLetters.close())
       val decoder = RecordDecoder(DeadLetterSource, telemetry.tracing.tracer, Some(metrics))
       val processor = BatchProcessor(
@@ -199,8 +203,7 @@ object CobaltApp extends StrictLogging:
       // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is now a *factory* the
       // supervisor calls once per start or resume — a drained stream is not restartable, so every resume needs a fresh
       // one, and the supervisor is the thing that knows when. Its futures block on Kafka admin calls and drains, so they
-      // run on Pekko's blocking-IO dispatcher, not on the default one that also runs the stream's own stages.
-      val supervisorEc = system.dispatchers.lookup("pekko.actor.default-blocking-io-dispatcher")
+      // run on `blockingIo`.
       val adminOffsets = AdminOffsets(admin, config.lag.requestTimeout)
       val supervisor = ConsumerSupervisor(
         factory = () => EventConsumer.start(config.consumer, config.restart, decoder, processor),
@@ -208,7 +211,7 @@ object CobaltApp extends StrictLogging:
         checkpoints = PostgresCheckpointStore(pools.read.transactor, pools.write.transactor)(using blocking),
         groupId = config.consumer.groupId,
         topic = config.consumer.topic
-      )(using supervisorEc)
+      )(using blockingIo)
       val started = Await.result(supervisor.start(), ConsumerSupervisor.DrainTimeout)
       logger.info(s"consumer supervisor: ${started.status.state.name}")
 

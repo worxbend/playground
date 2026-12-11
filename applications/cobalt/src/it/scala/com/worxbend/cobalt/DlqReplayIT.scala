@@ -148,7 +148,7 @@ final class DlqReplayIT extends CobaltIT:
 
     val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
     given system: ActorSystem = ActorSystem("cobalt-replay-it")
-    val publisher = KafkaDeadLetterPublisher.start(config)
+    val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)
     val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic, dlq)
     try
@@ -226,7 +226,7 @@ final class DlqReplayIT extends CobaltIT:
 
     val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
     given system: ActorSystem = ActorSystem("cobalt-poison-it")
-    val publisher = KafkaDeadLetterPublisher.start(config)
+    val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)
     val admin = DeadLetterAdmin(store, ReplayMetrics(telemetry.registry), replayConfig, topic, dlq)
     try

@@ -110,7 +110,7 @@ final class CobaltIngestIT extends CobaltIT:
 
     val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
     given system: ActorSystem = ActorSystem("cobalt-ingest-it")
-    val deadLetters = KafkaDeadLetterPublisher.start(config)
+    val deadLetters = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     try
       val repository = PostgresEventRepository(database.read.transactor, database.write.transactor)
       val processor = BatchProcessor(

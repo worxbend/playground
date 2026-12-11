@@ -28,6 +28,7 @@ import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringSerializer
+import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.Promise
 import scala.util.control.NonFatal
@@ -57,11 +58,17 @@ trait DeadLetterPublisher:
   * **`acks=all` and idempotence come from [[KafkaCodecs.producerConfig]]** and cannot be turned off by configuration. A
   * DLQ producer that acknowledges before the record is replicated makes the dead letter *less* durable than the record
   * it replaces, which defeats the entire mechanism.
+  *
+  * **`send` runs on `blocking`, never on the caller's thread.** `KafkaProducer.send` is only asynchronous once it has
+  * topic metadata and accumulator room; until then it blocks for up to `max.block.ms` (60 s by default). The caller is
+  * a `flatMap` on Pekko's default dispatcher, which also runs the stream's own stages, so a broker outage would park
+  * those threads instead of failing the batch.
   */
 final class KafkaDeadLetterPublisher(
   producer: Producer[String, Array[Byte]],
   topic: String,
-  closeTimeout: java.time.Duration
+  closeTimeout: java.time.Duration,
+  blocking: ExecutionContext
 ) extends DeadLetterPublisher
     with StrictLogging:
 
@@ -75,20 +82,22 @@ final class KafkaDeadLetterPublisher(
         Future.failed(IllegalStateException(s"dead letter could not be encoded: $reason"))
       case Right(record) =>
         val promise = Promise[Unit]()
-        try
-          val _ = producer.send(
-            record,
-            (_, error) =>
-              if error == null then
-                val _ = promise.success(())
-              else
-                val _ = promise.failure(error)
-          )
-          promise.future
-        catch
-          // send() throws synchronously on metadata timeout, a full accumulator, or serialization failure. All three
-          // mean "not durable", so they answer exactly like a broker refusal.
-          case NonFatal(error) => Future.failed(error)
+        blocking.execute: () =>
+          try
+            val _ = producer.send(
+              record,
+              (_, error) =>
+                if error == null then
+                  val _ = promise.success(())
+                else
+                  val _ = promise.failure(error)
+            )
+          catch
+            // send() throws synchronously on metadata timeout, a full accumulator, or serialization failure. All three
+            // mean "not durable", so they answer exactly like a broker refusal.
+            case NonFatal(error) =>
+              val _ = promise.tryFailure(error)
+        promise.future
 
   // No explicit flush: `close(timeout)` already drains in-flight sends, and an unbounded flush could spend the whole
   // close-resources phase budget before the bounded close even started.
@@ -101,8 +110,11 @@ object KafkaDeadLetterPublisher:
     * The serializers are `String`/`Array[Byte]` and never `io.cloudevents.kafka.CloudEventSerializer`: the record is
     * already fully formed by `KafkaCodecs.deadLetterRecord`, which writes structured mode itself. Letting the SDK
     * re-encode would reintroduce the RFC 3339 rendering defect `modules/eventing` exists to avoid.
+    *
+    * `blocking` is explicit rather than a `using` parameter so the caller's given dispatcher is never picked up by
+    * accident; it must tolerate threads parked in `send`.
     */
-  def start(config: ConsumerConfig): KafkaDeadLetterPublisher =
+  def start(config: ConsumerConfig, blocking: ExecutionContext): KafkaDeadLetterPublisher =
     val settings = config.properties ++ Map("bootstrap.servers" -> config.bootstrapServers)
     val producer =
       KafkaProducer[String, Array[Byte]](
@@ -110,4 +122,9 @@ object KafkaDeadLetterPublisher:
         StringSerializer(),
         ByteArraySerializer()
       )
-    KafkaDeadLetterPublisher(producer, config.dlqTopic, java.time.Duration.ofMillis(config.drainTimeout.toMillis))
+    KafkaDeadLetterPublisher(
+      producer,
+      config.dlqTopic,
+      java.time.Duration.ofMillis(config.drainTimeout.toMillis),
+      blocking
+    )
