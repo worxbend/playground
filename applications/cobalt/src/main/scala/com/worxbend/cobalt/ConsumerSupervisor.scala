@@ -157,9 +157,10 @@ final class ConsumerSupervisor(
     * they work on the database.
     */
   def pause(): Future[LifecycleResult] = command(LifecycleCommand.Pause):
-    if current.get().state == RunState.Paused then false
+    val state = current.get().state
+    if state == RunState.Paused then false
     else
-      if current.get().state.consuming then drain(RunState.Paused) else transitionTo(RunState.Paused)
+      if state.consuming then drain(RunState.Paused) else transitionTo(RunState.Paused)
       true
 
   /** Materialises a fresh stream that rejoins the group from its committed offsets; a no-op if already consuming. */
@@ -185,21 +186,28 @@ final class ConsumerSupervisor(
         val from = current.get().state
         resolve(request) match
           case Left(problem) => Left(problem)
-          case Right(seek)   =>
-            if from.consuming then drain(RunState.Stopped)
-            moveOffsets(seek).flatMap: _ =>
-              try
-                materialise()
-                logger.info(s"restarted at ${request.target.name}: ${seek.size} partition(s) moved")
-                Right(RestartOutcome(
-                  request.target,
-                  seek.toList.map((p, o) => SeekOffset(p.topic, p.partition, o)).sortBy(s => (s.topic, s.partition)),
-                  from
-                ))
-              catch
-                // `materialise` has already recorded the failed start; this only names it for the operator, apart
-                // from a failed seek, because any seek asked for has already taken effect.
-                case NonFatal(error) => Left(s"the consumer did not start: ${Throwables.describe(error)}")
+          case Right(seek)   => restartAt(request, seek, from)
+
+  /** Drains if consuming, moves the offsets, and starts again. Must be called under the transition lock. */
+  private def restartAt(
+    request: RestartRequest,
+    seek: Map[TopicPartition, Long],
+    from: RunState
+  ): Either[String, RestartOutcome] =
+    if from.consuming then drain(RunState.Stopped)
+    moveOffsets(seek).flatMap: _ =>
+      try
+        materialise()
+        logger.info(s"restarted at ${request.target.name}: ${seek.size} partition(s) moved")
+        Right(RestartOutcome(
+          request.target,
+          seek.toList.map((p, o) => SeekOffset(p.topic, p.partition, o)).sortBy(s => (s.topic, s.partition)),
+          from
+        ))
+      catch
+        // `materialise` has already recorded the failed start; this only names it for the operator, apart
+        // from a failed seek, because any seek asked for has already taken effect.
+        case NonFatal(error) => Left(s"the consumer did not start: ${Throwables.describe(error)}")
 
   /** Alters the group's offsets, or records why it could not. Called under the transition lock, after the drain.
     *

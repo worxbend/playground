@@ -157,16 +157,16 @@ final class BatchProcessor(
     accounted: BatchProcessor.Accounted,
     error: Throwable
   ): Future[Unit] =
-    if pending.sizeIs > 1 then
-      val (left, right) = pending.splitAt(pending.size / 2)
-      logger.warn(s"isolating a failed write: splitting a batch of ${pending.size}")
-      val spent = left.map(_.record)
-      write(left, BatchProcessor.Accounted.of(spent)).flatMap(_ => write(right, accounted.less(spent)))
-    else if pending.sizeIs == 1 && BatchProcessor.isDataError(error) then
-      unpersistable(pending.head, accounted, error)
-    // Nothing left to attribute the failure to — a rowless write whose checkpoint would not commit, or a single
-    // record the database refused for a reason it will not repeat. Either way the batch is not accounted for.
-    else Future.failed(error)
+    pending match
+      case _ if pending.sizeIs > 1 =>
+        val (left, right) = pending.splitAt(pending.size / 2)
+        logger.warn(s"isolating a failed write: splitting a batch of ${pending.size}")
+        val spent = left.map(_.record)
+        write(left, BatchProcessor.Accounted.of(spent)).flatMap(_ => write(right, accounted.less(spent)))
+      case Vector(single) if BatchProcessor.isDataError(error) => unpersistable(single, accounted, error)
+      // Nothing left to attribute the failure to — a rowless write whose checkpoint would not commit, or a single
+      // record the database refused for a reason it will not repeat. Either way the batch is not accounted for.
+      case _ => Future.failed(error)
 
   /** One record the database will never accept. Dead-lettered, counted, and its offset allowed to move past it.
     *
