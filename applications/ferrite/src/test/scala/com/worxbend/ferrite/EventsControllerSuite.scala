@@ -183,7 +183,11 @@ final class EventsControllerSuite extends FunSuite:
     val request = repository.lastSearch.get().getOrElse(fail("the repository was never asked for a page"))
     assertEquals(request.limit, 7)
     assertEquals(request.sort, com.worxbend.persistence.search.SortDirection.Oldest)
-    assert(request.filter.isDefined, "the device filter must reach the repository")
+    assertEquals(
+      request.filter,
+      search.SearchQuery.parse("v=1&device=kitchen-1").getOrElse(fail("filter")).filter,
+      "the device filter must reach the repository"
+    )
     // The bounded count and the facet pass see the same filter — a page whose total described a different search
     // would be worse than no total at all.
     assertEquals(repository.lastCount.get().map(_._1), Some(request.filter))
@@ -238,9 +242,11 @@ final class EventsControllerSuite extends FunSuite:
     assertEquals(header(Hx.Vary, result), Some(Hx.RequestHeader))
 
   test("a detail URL without 'at' is a bad request, not a full-partition scan"):
-    val controller = Fixtures.controller(Fixtures.StubRepository())
+    val repository = Fixtures.StubRepository()
+    val controller = Fixtures.controller(repository)
     val result = Helpers.call(controller.detail(Fixtures.FirstUid.toString), get(s"/events/${Fixtures.FirstUid}"))
     assertEquals(status(result), Status.BAD_REQUEST)
+    assertEquals(repository.lastRef.get(), None, "a lookup without 'at' must never reach the repository")
 
   test("an unknown event is a 404 with a way back"):
     val controller = Fixtures.controller(Fixtures.StubRepository(detail = None))

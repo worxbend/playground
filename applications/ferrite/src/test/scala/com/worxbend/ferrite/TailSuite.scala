@@ -152,7 +152,10 @@ final class TailSuite extends FunSuite:
         .head
         .formatted
     assert(formatted.contains(s"event: ${TailController.RowEvent}"), formatted)
-    assert(formatted.contains("data: "), formatted)
+    val fields = formatted.linesIterator.filter(_.nonEmpty).toVector
+    assert(fields.exists(_.startsWith("data: ")), formatted)
+    // Any other line would be read by the browser as an unknown field and dropped, losing that part of the row.
+    assert(fields.forall(line => Vector("event: ", "id: ", "data: ").exists(line.startsWith)), formatted)
     // A frame that does not end in a blank line is a frame the browser never delivers.
     assert(formatted.endsWith("\n\n"), formatted.takeRight(10))
 

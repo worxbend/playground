@@ -25,6 +25,8 @@ import com.worxbend.ferrite.overview.OverviewRange
 import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.ferrite.web.view.OverviewPresenter
+import com.worxbend.kernel.Rfc3339
+import com.worxbend.kernel.search.Filter
 import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.repository.RollupStep
 import com.worxbend.persistence.repository.RollupTotals
@@ -61,8 +63,12 @@ final class OverviewSuite extends FunSuite:
 
   private def get(url: String): FakeRequest[AnyContentAsEmpty.type] = FakeRequest("GET", url)
 
-  private def render(telemetry: Telemetry, url: String = Urls.Root): Document =
-    val controller = Fixtures.overviewController(telemetry)
+  private def render(
+    telemetry: Telemetry,
+    url: String = Urls.Root,
+    rollup: Fixtures.StubOverviewRepository = Fixtures.StubOverviewRepository()
+  ): Document =
+    val controller = Fixtures.overviewController(telemetry, rollup)
     val result = Helpers.call(controller.index, get(url))
     assertEquals(status(result), Status.OK)
     Jsoup.parse(contentAsString(result))
@@ -90,7 +96,12 @@ final class OverviewSuite extends FunSuite:
       val search = events.lastSearch.get().getOrElse(fail("the alert feed never queried the fact table"))
       assertEquals(search.sort, com.worxbend.persistence.search.SortDirection.Newest)
       assertEquals(search.limit, com.worxbend.ferrite.overview.OverviewService.AlertCount)
-      assert(search.filter.isDefined, "the alert feed must be filtered, not a bare 'newest events'")
+      assert(
+        search.filter.toVector
+          .flatMap(Filter.leaves)
+          .contains(Filter.SeverityAtLeast(com.worxbend.ferrite.overview.OverviewService.AlertLevel)),
+        s"the alert feed must narrow to the alert severity, not be a bare 'newest events': ${search.filter}"
+      )
       // The facet and histogram passes belong to search and have no business running for a dashboard.
       assertEquals(events.lastFacets.get(), None)
       assertEquals(events.lastHistogram.get(), None)
@@ -129,8 +140,19 @@ final class OverviewSuite extends FunSuite:
 
   // ------------------------------------------------------------------------------------------------------ links
 
+  /** The search a headline tile links to, found by its label so a reordered row cannot point a test at another tile. */
+  private def tileQuery(document: Document, label: String): SearchQuery =
+    val tile = document
+      .select(".tiles .tile a.tile-link")
+      .asScala
+      .find(_.select(".tile-label").text() == label)
+      .getOrElse(fail(s"no '$label' tile"))
+    val href = tile.attr("href")
+    SearchQuery.parse(href.drop(Urls.Events.length + 1)).getOrElse(fail(s"unparseable link: $href"))
+
   withTelemetry.test("every tile links to a search over the page's own window"): telemetry =>
-    val document = render(telemetry)
+    val rollup = Fixtures.StubOverviewRepository()
+    val document = render(telemetry, rollup = rollup)
     val tiles = document.select(".tiles .tile a.tile-link")
     assert(tiles.size() >= 3, "expected the headline tiles")
     tiles.asScala.foreach { tile =>
@@ -140,11 +162,18 @@ final class OverviewSuite extends FunSuite:
       assert(query.raw.exists((key, _) => key == SearchQuery.FromKey), href)
       assert(query.raw.exists((key, _) => key == SearchQuery.UntilKey), href)
     }
+    // The busiest-bucket tile narrows to its own bucket; the two totals must be over exactly the window they count.
+    val request = rollup.lastRequest.get().getOrElse(fail("no overview request was built"))
+    val window =
+      Vector(SearchQuery.FromKey -> Rfc3339.render(request.from), SearchQuery.UntilKey -> Rfc3339.render(request.until))
+    Vector("Events", "Errors").foreach { label =>
+      val bounds =
+        tileQuery(document, label).raw.filter((key, _) => key == SearchQuery.FromKey || key == SearchQuery.UntilKey)
+      assertEquals(bounds, window, label)
+    }
 
   withTelemetry.test("the errors tile narrows to the same severity the alert feed uses"): telemetry =>
-    val document = render(telemetry)
-    val href = document.select(".tiles .tile a.tile-link").asScala.toVector(1).attr("href")
-    val query = SearchQuery.parse(href.drop(Urls.Events.length + 1)).getOrElse(fail(href))
+    val query = tileQuery(render(telemetry), "Errors")
     assertEquals(
       query.raw.collectFirst { case (SearchQuery.SeverityKey, value) => value },
       Some(s">=${com.worxbend.ferrite.overview.OverviewService.AlertLevel.label}")

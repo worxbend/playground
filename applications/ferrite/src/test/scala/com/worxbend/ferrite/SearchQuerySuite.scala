@@ -100,7 +100,11 @@ final class SearchQuerySuite extends FunSuite:
       )
       .encode
     val changed = SearchQuery.parse(s"v=1&type=b&cursor=$cursor").getOrElse(fail("query"))
-    assert(changed.toRequest.isLeft, "a cursor from another filter must not resume this search")
+    assertEquals(
+      changed.toRequest.map(_ => ()),
+      Left(com.worxbend.persistence.search.CursorError.FilterChanged.message),
+      "a cursor from another filter must not resume this search"
+    )
 
   test("every failure is reported, not just the first"):
     val errors = SearchQuery.parse("v=1&limit=nope&sort=sideways&from=yesterday").swap.getOrElse(Vector.empty)
