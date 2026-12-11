@@ -100,7 +100,9 @@ final class EventsControllerSuite extends FunSuite:
     // Bare <tr> elements are dropped by an HTML parser outside a table, so the fragment is parsed in the context
     // it is actually swapped into.
     val document = Jsoup.parseBodyFragment(s"<table><tbody>$html</tbody></table>")
-    assert(document.select("tr.event-row").size() > 0, "expected rows")
+    // The stub serves exactly one row; a fragment that rendered more would duplicate rows already on the page.
+    assertEquals(document.select("tr.event-row").size(), 1)
+    assert(document.select(".results-status").isEmpty, "a paging fragment must not re-render the count")
     assert(document.select(".histogram").isEmpty, "a paging fragment must not re-render the histogram")
     assert(document.select(".facets").isEmpty, "a paging fragment must not re-render the facets")
     assert(document.select("#load-more").size() == 1, "expected exactly one fresh sentinel")

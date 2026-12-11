@@ -187,6 +187,7 @@ final class EndpointsSuite extends FunSuite:
     assertEquals(reason(response), Some("too-large"))
     // The numbers live in `details[0].metadata` so a client need not parse the sentence to find them.
     assertEquals(metadata(response, "limit"), Some(Fixtures.ingest.maxEventBytes.toString))
+    assertEquals(metadata(response, "actual"), Some((Fixtures.ingest.maxEventBytes + 1).toString))
     assertEquals(metadata(response, "unit"), Some("bytes"))
 
   test("503 when the broker will not take the record"):
@@ -245,6 +246,8 @@ final class EndpointsSuite extends FunSuite:
     val body = Fixtures.batchBody(Seq.fill(Fixtures.ingest.maxBatchEvents + 1)(Fixtures.structuredBody())*)
     val response = post(batch, Fixtures.batchHeaders, body)
     assertEquals(response.code, StatusCode.PayloadTooLarge)
+    assertEquals(metadata(response, "limit"), Some(Fixtures.ingest.maxBatchEvents.toString))
+    assertEquals(metadata(response, "actual"), Some((Fixtures.ingest.maxBatchEvents + 1).toString))
     assertEquals(metadata(response, "unit"), Some("events"))
 
   // --- the description and the implementation agree ----------------------------------------------------------------
