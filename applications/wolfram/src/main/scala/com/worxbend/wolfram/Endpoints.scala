@@ -329,22 +329,26 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
   /** Server endpoints, ready for any Tapir interpreter. */
   val routes: List[ServerEndpoint[Any, Future]] =
     List(
-      secured(Endpoints.createEvent).serverLogic(_ => create),
-      secured(Endpoints.batchCreateEvents).serverLogic(_ => batchCreate),
-      secured(Endpoints.validateEvent).serverLogic(_ => validate)
+      secured(Endpoints.createEvent).serverLogic(_ => withHeaders(create)),
+      secured(Endpoints.batchCreateEvents).serverLogic(_ => withHeaders(batchCreate)),
+      secured(Endpoints.validateEvent).serverLogic(_ => withHeaders(validate))
     )
 
-  private def create(input: (List[Header], Array[Byte])): Future[Either[ApiError, Event]] =
-    val (requestHeaders, body) = input
+  /** Normalises Tapir's header list once, at binding, so no handler can read the raw case-sensitive list. */
+  private def withHeaders[A](
+    handler: (Map[String, String], Array[Byte]) => A
+  ): ((List[Header], Array[Byte])) => A =
+    (requestHeaders, body) => handler(IngestApi.headerMap(requestHeaders), body)
+
+  private def create(headers: Map[String, String], body: Array[Byte]): Future[Either[ApiError, Event]] =
     service
-      .ingest(IngestApi.headerMap(requestHeaders), body)
+      .ingest(headers, body)
       .map(result => result.left.map(ApiModel.failure).map(ApiModel.event))
 
   private def batchCreate(
-    input: (List[Header], Array[Byte])
+    headers: Map[String, String],
+    body: Array[Byte]
   ): Future[Either[ApiError, (StatusCode, BatchCreateResponse)]] =
-    val (requestHeaders, body) = input
-    val headers = IngestApi.headerMap(requestHeaders)
     if !HttpBinding.isBatch(headers) then
       Future.successful(
         Left(
@@ -364,9 +368,8 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
     * nothing to return a verdict about. The ceiling is checked on the fully buffered body, not enforced by the
     * transport — `docs/operations.md` §8.
     */
-  private def validate(input: (List[Header], Array[Byte])): Future[Either[ApiError, ValidateResponse]] =
-    val (requestHeaders, body) = input
-    val verdict = service.validate(IngestApi.headerMap(requestHeaders), body) match
+  private def validate(headers: Map[String, String], body: Array[Byte]): Future[Either[ApiError, ValidateResponse]] =
+    val verdict = service.validate(headers, body) match
       case Right(accepted) => Right(ValidateResponse(valid = true, Some(ApiModel.unpublished(accepted)), None))
       case Left(rejection: Rejection.TooLarge) => Left(ApiModel.failure(rejection))
       case Left(rejection)                     =>

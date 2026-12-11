@@ -54,8 +54,8 @@ enum Rejection(val reason: String, val detail: String):
   case ImplausibleTime(cause: String) extends Rejection(Meters.Reasons.InvalidAttributes, cause)
 
   /** The body exceeded `wolfram.ingest.max-event-bytes`, or the batch exceeded `max-batch-events`. */
-  case TooLarge(limit: Long, actual: Long, unit: String)
-      extends Rejection(Meters.Reasons.TooLarge, s"$actual $unit exceeds the limit of $limit")
+  case TooLarge(limit: Long, actual: Long, unit: SizeUnit)
+      extends Rejection(Meters.Reasons.TooLarge, s"$actual ${unit.wire} exceeds the limit of $limit")
 
   /** The broker did not acknowledge the record, or ingestion shed load to avoid queueing in front of it. */
   case BrokerUnavailable(cause: String) extends Rejection(Meters.Reasons.Unpersistable, cause)
@@ -65,3 +65,10 @@ enum Rejection(val reason: String, val detail: String):
     * surface does not use it: [[ApiModel]] puts `reason` and `detail` in separate fields of the AIP-193 envelope.
     */
   def message: String = s"$reason: $detail"
+
+/** What a [[Rejection.TooLarge]] limit counts. Closed, because clients read `wire` from the error's `unit` metadata: a
+  * free string would let a typo ship as a new value of a field clients match on.
+  */
+enum SizeUnit(val wire: String):
+  case Bytes extends SizeUnit("bytes")
+  case Events extends SizeUnit("events")

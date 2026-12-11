@@ -200,7 +200,7 @@ object ApiModel:
           rejection.detail,
           "INVALID_ARGUMENT",
           rejection.reason,
-          Map("limit" -> limit.toString, "actual" -> actual.toString, "unit" -> unit)
+          Map("limit" -> limit.toString, "actual" -> actual.toString, "unit" -> unit.wire)
         )
       )
     case Rejection.BrokerUnavailable(cause) =>

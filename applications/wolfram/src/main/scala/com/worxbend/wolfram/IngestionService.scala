@@ -93,7 +93,7 @@ final class IngestionService(
       case Right(elements) =>
         if elements.sizeIs > limits.maxBatchEvents then
           Future.successful(
-            Left(record(Rejection.TooLarge(limits.maxBatchEvents.toLong, elements.size.toLong, "events")))
+            Left(record(Rejection.TooLarge(limits.maxBatchEvents.toLong, elements.size.toLong, SizeUnit.Events)))
           )
         else
           val instant = now()
@@ -121,7 +121,7 @@ final class IngestionService(
     Either.cond(
       body.length <= limits.maxEventBytes,
       (),
-      Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, "bytes")
+      Rejection.TooLarge(limits.maxEventBytes, body.length.toLong, SizeUnit.Bytes)
     )
 
   private def check(envelope: Envelope, mode: ContentMode, instant: Instant): Either[Rejection, Accepted] =
