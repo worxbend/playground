@@ -273,21 +273,13 @@ final class FilterAccessPathIT extends PostgresSuite:
 
   /** The plan for a whole statement the repository builds, rather than for a predicate spliced into a probe query.
     *
-    * `enable_seqscan = off` for the same reason as [[explain]]: on a few hundred rows a sequential scan is genuinely
+    * `enable_seqscan = off` for the same reason as [[explainSql]]: on a few hundred rows a sequential scan is genuinely
     * cheaper than any index, so a plan taken at this scale answers "what is cheap here" and not "what is possible at
     * all". Pricing the scan out of reach turns it back into the second question, which is the only one whose answer is
     * still true on ten million rows.
     */
   private def planOfStatement(frag: Frag, analyse: Boolean): String =
-    withConnection: connection =>
-      set(connection, "SET enable_seqscan = off")
-      try
-        val options = if analyse then "(ANALYZE, TIMING OFF, SUMMARY OFF, COSTS OFF)" else "(COSTS OFF)"
-        Using.resource(connection.prepareStatement(s"EXPLAIN $options ${frag.sqlString}")): statement =>
-          val _ = frag.writer.write(statement, 1)
-          Using.resource(statement.executeQuery()): rs =>
-            Iterator.continually(rs).takeWhile(_.next()).map(_.getString(1)).mkString("\n")
-      finally set(connection, "RESET enable_seqscan")
+    explainSql(frag.sqlString, binderFor(frag), analyse)
 
   private def occurrences(plan: String, node: String): Int = plan.linesIterator.count(_.contains(node))
 
@@ -327,19 +319,21 @@ final class FilterAccessPathIT extends PostgresSuite:
 
   private val ActualRows = """actual (time=[0-9.]+\.\.[0-9.]+ )?rows=([0-9.]+)""".r
 
+  /** The plan for a predicate spliced into a probe query that selects only the key. */
+  private def explain(predicate: String, bind: PreparedStatement => Unit, analyse: Boolean): String =
+    explainSql(s"SELECT event_uid FROM events.cloud_event WHERE $predicate", bind, analyse)
+
   /** `EXPLAIN` with `enable_seqscan = off`, reset on the way out.
     *
     * The reset matters: these run on a pooled connection, and a leaked `enable_seqscan = off` would silently change the
     * plans every later suite gets.
     */
-  private def explain(predicate: String, bind: PreparedStatement => Unit, analyse: Boolean): String =
+  private def explainSql(sql: String, bind: PreparedStatement => Unit, analyse: Boolean): String =
     withConnection: connection =>
       set(connection, "SET enable_seqscan = off")
       try
         val options = if analyse then "(ANALYZE, TIMING OFF, SUMMARY OFF, COSTS OFF)" else "(COSTS OFF)"
-        Using.resource(
-          connection.prepareStatement(s"EXPLAIN $options SELECT event_uid FROM events.cloud_event WHERE $predicate")
-        ): statement =>
+        Using.resource(connection.prepareStatement(s"EXPLAIN $options $sql")): statement =>
           bind(statement)
           Using.resource(statement.executeQuery()): rs =>
             Iterator.continually(rs).takeWhile(_.next()).map(_.getString(1)).mkString("\n")

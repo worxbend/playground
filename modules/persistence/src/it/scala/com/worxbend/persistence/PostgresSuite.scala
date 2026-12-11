@@ -165,10 +165,19 @@ abstract class PostgresSuite extends munit.FunSuite:
     * `TRUNCATE`, not `DELETE`: the table is partitioned and append-only, so a `DELETE` leaves dead tuples that the
     * insert-driven autovacuum settings of `V1__events.sql` are explicitly tuned not to collect.
     */
-  protected def truncateEvents(): Unit =
-    withConnection: connection =>
-      Using.resource(connection.createStatement()): statement =>
-        val _ = statement.execute("TRUNCATE TABLE events.cloud_event")
+  protected def truncateEvents(): Unit = execute("TRUNCATE TABLE events.cloud_event")
 
   protected def withConnection[A](use: Connection => A): A =
     Using.resource(database.write.get().getConnection)(use)
+
+  /** The first column of every row, as text. */
+  protected def query(sql: String): Vector[String] =
+    withConnection: connection =>
+      Using.resource(connection.createStatement()): statement =>
+        Using.resource(statement.executeQuery(sql)): results =>
+          Iterator.continually(results).takeWhile(_.next()).map(_.getString(1)).toVector
+
+  protected def execute(sql: String): Unit =
+    withConnection: connection =>
+      Using.resource(connection.createStatement()): statement =>
+        val _ = statement.execute(sql)

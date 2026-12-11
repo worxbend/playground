@@ -21,8 +21,6 @@
 
 package com.worxbend.persistence
 
-import scala.util.Using
-
 /** `V1__events.sql` against a real PostgreSQL 18.
   *
   * This is the exit criterion of ADR Phase 3, and the reason it cannot be a unit test: the riskiest line in the DDL is
@@ -151,14 +149,3 @@ final class MigrationIT extends PostgresSuite:
   test("the extraction helpers return NULL rather than aborting an insert on a malformed payload"):
     assertEquals(query("SELECT coalesce(events.jsonb_num('{\"a\":\"nope\"}'::jsonb, '{a}'), -1)").head, "-1")
     assertEquals(query("SELECT coalesce(events.jsonb_text_array('{\"a\":5}'::jsonb, '{a}'), '{}')").head, "{}")
-
-  private def query(sql: String): Vector[String] =
-    withConnection: connection =>
-      Using.resource(connection.createStatement()): statement =>
-        Using.resource(statement.executeQuery(sql)): rs =>
-          Iterator.continually(rs).takeWhile(_.next()).map(_.getString(1)).toVector
-
-  private def execute(sql: String): Unit =
-    withConnection: connection =>
-      Using.resource(connection.createStatement()): statement =>
-        val _ = statement.execute(sql)

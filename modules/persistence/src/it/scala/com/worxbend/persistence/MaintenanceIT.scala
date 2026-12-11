@@ -269,14 +269,3 @@ final class MaintenanceIT extends PostgresSuite:
       Using.resource(connection.createStatement()): statement =>
         statements.foreach: sql =>
           val _ = statement.execute(sql)
-
-  private def query(sql: String): Vector[String] =
-    withConnection: connection =>
-      Using.resource(connection.createStatement()): statement =>
-        Using.resource(statement.executeQuery(sql)): results =>
-          Iterator.continually(results).takeWhile(_.next()).map(_.getString(1)).toVector
-
-  private def execute(sql: String): Unit =
-    withConnection: connection =>
-      Using.resource(connection.createStatement()): statement =>
-        val _ = statement.execute(sql)
