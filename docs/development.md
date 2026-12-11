@@ -249,49 +249,21 @@ different audience, a different failure mode, and they must stay out of the `htt
 
 Endpoints are **values**, so the same description drives the Vert.x routes, the OpenAPI document and the tests.
 
-1. **Models** — add request/response case classes to `ApiModel.scala`. Circe codecs plus Tapir's
-   `generic.auto` schema derivation cover them.
-2. **Description** — add a `val` to `object Endpoints` in `Endpoints.scala`:
+Follow [Add an endpoint to wolfram](architecture/maintainers.md#add-an-endpoint-to-wolfram). Derive the value from
+`base` and bind it through `secured(...)`: `base` carries the bearer security input, so deriving from it is what
+makes the route authenticated. A bare `endpoint` would add an unauthenticated route.
 
-   ```scala
-   val describeEvent: PublicEndpoint[String, IngestFailure, EventSummary, Any] =
-     endpoint.get
-       .in("events" / path[String]("id"))
-       .out(jsonBody[EventSummary])
-       .errorOut(failures)          // the shared oneOf — variants match on class, so status cannot drift
-       .name("describeEvent")
-       .summary("…")
-       .description("…")
-   ```
-
-3. **Register it** — add it to `Endpoints.all` (that is what `OpenApi` documents), and to
-   `Endpoints.requestMediaTypes` if it takes a body.
-4. **Logic** — write it as a pure function on `IngestionService` (or a new service class), then bind it in
-   `IngestApi.routes` with `Endpoints.describeEvent.serverLogic(…)`. Descriptions and logic stay separate so the
-   same endpoints could drive a client or a spec.
-5. **Tests** — `EndpointsSuite` asserts on the description, `OpenApiSuite` on the generated document, and the
-   logic is tested directly without a server.
-6. **Operational routes are not Tapir.** They are plain Vert.x routes in `AdminRoutes.mount`, mounted outside the
-   interpreter so `HttpMetrics` structurally cannot see them and no exclusion list can fall out of date.
+**Operational routes are not Tapir.** They are plain Vert.x routes in `AdminRoutes.mount`, mounted outside the
+interpreter so `HttpMetrics` structurally cannot see them and no exclusion list can fall out of date.
 
 ### 5.2 cobalt — Cask annotations, one line each
 
 **cobalt has no business endpoints and never will.** Events arrive over Kafka; an HTTP write path would be a
 second, unordered, uncommitted way into the same database. New routes here are operational only.
 
-1. Add a pure method returning `AdminReply` to `AdminHandlers` in `AdminRoutes.scala` — every decision lives
-   here, because Cask has no test kit and the alternative is binding a port in a unit test.
-2. Add a one-line delegation to `CobaltRoutes`:
-
-   ```scala
-   @cask.get("/health/startup")
-   def startup(): cask.Response[String] = CobaltRoutes.respond(handlers.startup())
-   ```
-
-   The path must be a string literal (Cask's annotations are macros and want a constant).
-3. Assert the literal against the corresponding constant in `modules/observability`'s `Meters` in
-   `AdminRoutesSuite` — that is what stops this file drifting from the shared vocabulary and quietly handing
-   Prometheus a 404.
+Follow [Add an endpoint to cobalt's admin API](architecture/maintainers.md#add-an-endpoint-to-cobalts-admin-api):
+the handler, the `AdminRoutes.Access` entry, the Cask route and the `CobaltApiDocs` description. Skip one and
+`AdminAccessSuite` or `CobaltApiDocsSuite` fails.
 
 ### 5.3 ferrite — SIRD routers, no `conf/routes`
 

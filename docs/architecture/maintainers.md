@@ -51,9 +51,9 @@ them, so there is one place to edit.
 1. `Endpoints.scala` — add the endpoint value. Derive it from `base`, which already carries the bearer security
    input, the AIP-193 error envelope and the `/v1` prefix. **Deriving from `base` is what makes "every endpoint is
    authenticated" a property of the type rather than of your memory.**
-2. `ApiModel.scala` — add the request/response types and their `Schema` givens. Schemas are derived **by name**,
-   not by `sttp.tapir.generic.auto`: auto-derivation fails deep inside its own search and names neither the field
-   nor the type at fault.
+2. `ApiModel.scala` — the request/response types and their circe codecs. `Endpoints.scala` — a name-derived
+   `given Schema` beside the others in `object Endpoints`, not `sttp.tapir.generic.auto`: auto-derivation fails
+   deep inside its own search and names neither the field nor the type at fault.
 3. `Endpoints.scala`, in `IngestApi` — bind the server logic through `secured(...)`.
 4. `Endpoints.all` — add it, or it will not appear in the OpenAPI document.
 
@@ -65,11 +65,16 @@ indistinguishable from acting on a resource whose id is `validate`, and collides
 
 cobalt routes with Cask annotations but *documents* with Tapir values, and nothing in the compiler connects them.
 
-1. `AdminServer.scala` — the `@cask.get`/`@cask.post` route.
-2. `AdminRoutes.scala` — the path constant, **and an entry in `AdminRoutes.Access`** declaring which scope it
-   needs. A route with no entry fails `AdminAccessSuite`.
-3. `CobaltApiDocs.scala` — the endpoint description, or `CobaltApiDocsSuite` fails: it compares the document's
-   paths against Cask's own dispatch table in **both** directions.
+1. `AdminRoutes.scala` — a pure method returning `AdminReply` on `AdminHandlers`; every decision lives there,
+   because Cask has no test kit and the alternative is binding a port in a unit test. Add the path constant too,
+   **and an entry in `AdminRoutes.Access`** declaring which scope it needs. A route with no entry fails
+   `AdminAccessSuite`.
+2. `AdminServer.scala` — the `@cask.get`/`@cask.post` route in `CobaltRoutes`, a one-line delegation. An `/admin`
+   route answers through `guard(request, scope)`; only an open route uses `CobaltRoutes.respond`. The path must be
+   a string literal (Cask's annotations are macros and want a constant), so assert that literal against its
+   constant in `AdminRoutesSuite`.
+3. `CobaltApiDocs.scala` — the endpoint description, added to `CobaltApiDocs.all`, or `CobaltApiDocsSuite` fails:
+   it compares the document's paths against Cask's own dispatch table in **both** directions.
 
 That drift test is the only thing making a hand-written description safe. It has already caught a route served at
 `/admin/dlq/replay` while documented as `:replay`.
