@@ -121,29 +121,23 @@ final class MetersSuite extends munit.FunSuite:
     // describing itself (ADR §7.1).
     assertEquals(Meters.UninstrumentedPaths, Set("/metrics", "/health"))
 
-  test("closed tag-value sets stay closed"):
-    assertEquals(Set(Meters.Modes.Binary, Meters.Modes.Structured).size, 2)
-    assertEquals(
-      Set(Meters.Outcomes.Success, Meters.Outcomes.Failure, Meters.Outcomes.Duplicate, Meters.Outcomes.Skipped).size,
-      4
-    )
-    assertEquals(Set(Meters.Jobs.Partitions, Meters.Jobs.Rollup).size, 2)
-
-  test("job names are stable kebab-case identifiers a dashboard can group by"):
-    // Same rule as the reason values below, and for the same reason: these end up in a Prometheus label that a
-    // recording rule and an alert both spell out by hand.
-    List(Meters.Jobs.Partitions, Meters.Jobs.Rollup).foreach: job =>
-      assert(job.matches("[a-z][a-z-]*[a-z]"), s"$job is not a stable kebab-case job name")
-
-  test("reason values are operator-facing categories, not free text"):
-    val reasons = List(
-      Meters.Reasons.Malformed,
-      Meters.Reasons.InvalidAttributes,
-      Meters.Reasons.InvalidPayload,
-      Meters.Reasons.UnknownType,
-      Meters.Reasons.TooLarge,
-      Meters.Reasons.Unpersistable
-    )
-    assertEquals(reasons.distinct.size, reasons.size)
-    reasons.foreach: reason =>
-      assert(reason.matches("[a-z][a-z-]*[a-z]"), s"$reason is not a stable kebab-case category")
+  test("closed tag-value sets are distinct, stable kebab-case categories, not free text"):
+    // Discovered for the reason `meterNames` is: a hand-written list of values misses the one added later. These end
+    // up in Prometheus labels that recording rules and alerts spell out by hand, so a value must not collide with its
+    // neighbour or drift in spelling. HttpOutcomes is left out: it is upper case on purpose, to match Micrometer.
+    List(
+      Meters.Reasons,
+      Meters.AuthReasons,
+      Meters.Jobs,
+      Meters.Commands,
+      Meters.Skews,
+      Meters.Pages,
+      Meters.Modes,
+      Meters.Outcomes
+    ).foreach: owner =>
+      val values = stringConstants(owner).map(_._2)
+      val ownerName = owner.getClass.getSimpleName
+      assert(values.nonEmpty, s"no values discovered on $ownerName — has it been restructured?")
+      assertEquals(values.distinct.size, values.size, s"two values of $ownerName collide: $values")
+      values.foreach: value =>
+        assert(value.matches("[a-z][a-z-]*[a-z]"), s"$value in $ownerName is not a stable kebab-case category")

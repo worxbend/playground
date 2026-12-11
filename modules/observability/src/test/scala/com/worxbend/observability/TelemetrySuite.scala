@@ -173,10 +173,20 @@ final class TelemetrySuite extends munit.FunSuite:
       }
     }
 
-  test("close releases the binders without throwing"):
-    val telemetry = Telemetry.start(config, Tracing.noop)
-    assert(telemetry.scrape().nonEmpty)
+  test("close releases every binder and the tracer in order, past a failing one"):
+    val closed = ListBuffer.empty[String]
+    val tracing = Tracing(OpenTelemetry.noop(), onClose = () => closed += "tracing": Unit)
+    val healthy = new MeterBinder with AutoCloseable:
+      override def bindTo(registry: MeterRegistry): Unit = ()
+      override def close(): Unit = closed += "healthy": Unit
+    val failing = new MeterBinder with AutoCloseable:
+      override def bindTo(registry: MeterRegistry): Unit = ()
+      override def close(): Unit =
+        closed += "failing"
+        throw IllegalStateException("close failed")
+    val telemetry = Telemetry.start(config, tracing, Telemetry.commonTags(config), List(healthy, failing))
     telemetry.close()
+    assertEquals(closed.toList, List("healthy", "failing", "tracing"))
 
   test("a binder that fails to bind closes the binders, the registry and the tracer before rethrowing"):
     val closed = ListBuffer.empty[String]
