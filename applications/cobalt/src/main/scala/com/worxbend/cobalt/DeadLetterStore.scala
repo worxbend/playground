@@ -88,8 +88,9 @@ trait DeadLetterStore:
   * request to a different worker thread, so the consumer lock is mandatory. The producer lock serialises individual
   * produces. Neither stops two replays from interleaving record by record: each lock is held for one call, not one
   * replay, so a concurrent replay can republish the same refs, which is safe only because the insert is idempotent.
-  * Separate locks keep [[depth]] from waiting behind a send that is stuck on a sick broker, so `lookupTimeout` bounds
-  * the `cobalt-probe` thread.
+  * Separate locks keep [[depth]] off the send path only: it still shares the consumer lock with [[recent]] (the Cask
+  * listing and replay planning), so one probe reading can wait behind an in-flight listing (its drain's `pollTimeout`
+  * plus its own metadata read and lookups) before spending `pollSlice` plus two `lookupTimeout`s itself.
   *
   * **`assign`, never `subscribe`.** This consumer joins no group: it seeks to explicit offsets and reads a bounded
   * range. Subscribing would give it group membership, a rebalance it can trigger by being slow, and — worst — committed
@@ -99,7 +100,8 @@ trait DeadLetterStore:
   * one TCP connection, and the failure mode of getting that wrong (a replay against a producer the shutdown sequence
   * has already closed) is silent. Each owner closes what it opened.
   *
-  * `brokerTimeout` bounds each acknowledged replay produce as well as both closes.
+  * `brokerTimeout` bounds both closes and the acknowledgement wait of each replay produce. It does not bound the
+  * produce as a whole: see [[publish]].
   */
 final class KafkaDeadLetterStore(
   consumer: Consumer[String, Array[Byte]],
@@ -121,7 +123,8 @@ final class KafkaDeadLetterStore(
 
   /** How long one offset lookup may block. Without it the client falls back to `default.api.timeout.ms` (60 s), and
     * [[depth]] runs on the single `cobalt-probe` thread via [[SupervisorProbe]], so a dead broker would stall every
-    * other probe for a minute per call. A timeout surfaces as the same Kafka exception any other failure does.
+    * other probe for a minute per call. It caps each lookup, not the probe: the consumer lock can add a listing's wait
+    * first (see the class Scaladoc). A timeout surfaces as the same Kafka exception any other failure does.
     */
   private val lookupTimeout: JavaDuration = JavaDuration.ofMillis(pollTimeout.toMillis)
 
@@ -180,6 +183,11 @@ final class KafkaDeadLetterStore(
     * is what makes "published 37 of 50, stopped at ref X" a statement rather than a guess. The boundary is exact when
     * the broker refuses the record; after a timeout the stopping ref may still land later, which is harmless because
     * the `(source, id)` insert is idempotent.
+    *
+    * **Two waits, both under the producer lock.** `send` itself blocks for metadata and accumulator room for up to the
+    * producer's `max.block.ms` (client default 60 s; `KafkaCodecs.producerDefaults` does not set it, so only a consumer
+    * property override changes it); `brokerTimeout` then bounds the acknowledgement. Lowering that cap would change
+    * replay timing, so the bound is stated here rather than tightened.
     */
   def publish(record: ProducerRecord[String, Array[Byte]]): Unit = producerLock.synchronized:
     val _ = producer.send(record).get(brokerTimeout.toMillis, TimeUnit.MILLISECONDS)
