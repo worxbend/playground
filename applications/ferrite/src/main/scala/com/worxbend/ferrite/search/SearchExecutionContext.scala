@@ -45,7 +45,7 @@ import play.api.libs.concurrent.CustomExecutionContext
   * (where waiting shows up as a `connectionTimeout` exception, i.e. an error rather than backpressure). Fewer threads
   * than connections means connections that can never be used. `database.search-dispatcher.thread-pool-executor
   * .fixed-pool-size` in `application.conf` is therefore pinned to `database.read.maximum-pool-size`, and both are 8;
-  * `DatabaseConfigSuite` in the persistence module owns the pool half of that pair.
+  * `SearchExecutionContextSuite` fails the build if the two drift apart.
   *
   * ferrite reads only (ADR §1) and never runs a migration, so there is exactly one of these — a write dispatcher would
   * be a pool of threads for work this service does not do.
