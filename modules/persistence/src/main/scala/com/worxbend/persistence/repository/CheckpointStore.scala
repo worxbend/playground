@@ -62,6 +62,25 @@ object Checkpoint:
 /** A position to write, without the bookkeeping the store fills in. */
 final case class CheckpointWrite(topic: String, partition: Int, nextOffset: Long, records: Long)
 
+/** The admin side of the offset store: read the stored positions, or forget them.
+  *
+  * Split from [[CheckpointStore]] because the admin path never writes inside a transaction, and `record`'s `DbTx` is
+  * Magnum's type. A consumer of this trait — and every test double of it — stays Magnum-free, which is what ADR §5
+  * means by keeping Magnum behind the repository.
+  */
+trait CheckpointReader:
+
+  /** Every checkpoint for a group, most recently active first. Admin-path only. */
+  def load(groupId: String): Future[Vector[Checkpoint]]
+
+  /** Forgets a group's checkpoints.
+    *
+    * The operator escape hatch for "this stored position is wrong and I want the broker's answer instead". Returns the
+    * number of rows removed so a caller can tell "cleared three partitions" from "there was nothing there", which are
+    * different things to report back from an admin endpoint.
+    */
+  def clear(groupId: String): Future[Int]
+
 /** Externalised consumer offsets.
   *
   * **This does not replace Kafka's `__consumer_offsets`,** which stays authoritative for fetching. It answers the two
@@ -81,7 +100,7 @@ final case class CheckpointWrite(topic: String, partition: Int, nextOffset: Long
   * only reason worth doing this at all. Cassandra adds an operational surface larger than the rest of the stack for a
   * table holding one row per partition. If Postgres is down, cobalt is not consuming; no new failure mode.
   */
-trait CheckpointStore:
+trait CheckpointStore extends CheckpointReader:
 
   /** Records positions **inside an existing transaction**.
     *
@@ -94,17 +113,6 @@ trait CheckpointStore:
   /** [[CheckpointCommit]] form of the three-argument `record`, so a caller holding the commit does not unpack it. */
   final def record(commit: CheckpointCommit)(using DbTx): Unit =
     record(commit.groupId, commit.owner, commit.positions)
-
-  /** Every checkpoint for a group, most recently active first. Admin-path only. */
-  def load(groupId: String): Future[Vector[Checkpoint]]
-
-  /** Forgets a group's checkpoints.
-    *
-    * The operator escape hatch for "this stored position is wrong and I want the broker's answer instead". Returns the
-    * number of rows removed so a caller can tell "cleared three partitions" from "there was nothing there", which are
-    * different things to report back from an admin endpoint.
-    */
-  def clear(groupId: String): Future[Int]
 
 object CheckpointStore:
 

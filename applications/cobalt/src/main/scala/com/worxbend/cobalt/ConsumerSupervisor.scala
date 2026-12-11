@@ -25,7 +25,7 @@ import com.typesafe.scalalogging.Logger
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
 import com.worxbend.persistence.repository.Checkpoint
-import com.worxbend.persistence.repository.CheckpointStore
+import com.worxbend.persistence.repository.CheckpointReader
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
@@ -89,7 +89,7 @@ import scala.util.control.NonFatal
 final class ConsumerSupervisor(
   factory: ConsumerFactory,
   offsets: AdminOffsets,
-  checkpoints: CheckpointStore,
+  checkpoints: CheckpointReader,
   groupId: String,
   val topic: String,
   clock: Clock = Clock.systemUTC()

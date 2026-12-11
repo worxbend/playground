@@ -130,7 +130,7 @@ classDiagram
         <<trait>>
         +publish(DeadLetter) Future~Unit~
     }
-    class CheckpointStore {
+    class CheckpointReader {
         <<trait>>
         +load(groupId) Future
         +clear(groupId) Future~Int~
@@ -143,7 +143,7 @@ classDiagram
     ConsumerSupervisor --> ConsumerFactory : one call per start or resume
     ConsumerSupervisor o-- ConsumerHandle : the current one, or none
     ConsumerSupervisor --> AdminOffsets
-    ConsumerSupervisor --> CheckpointStore
+    ConsumerSupervisor --> CheckpointReader
     ConsumerFactory ..> EventConsumer : creates
     ConsumerFactory ..> RecordDecoder : captured once
     ConsumerFactory ..> BatchProcessor : captured once

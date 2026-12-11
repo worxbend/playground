@@ -251,11 +251,14 @@ classDiagram
     <<trait>>
     +insertAllCheckpointed(events, CheckpointCommit) Future~Long~
   }
+  class CheckpointReader {
+    <<trait>>
+    +load(groupId) Future~Vector~Checkpoint~~
+    +clear(groupId) Future~Int~
+  }
   class CheckpointStore {
     <<trait>>
     +record(groupId, owner, positions) Unit, using DbTx
-    +load(groupId) Future~Vector~Checkpoint~~
-    +clear(groupId) Future~Int~
   }
   class OverviewRepository {
     <<trait>>
@@ -275,6 +278,7 @@ classDiagram
   }
   EventRepository <|.. PostgresEventRepository
   CheckpointingWriter <|.. PostgresEventRepository
+  CheckpointReader <|-- CheckpointStore
   CheckpointStore <|.. PostgresCheckpointStore
   OverviewRepository <|.. PostgresOverviewRepository
   PostgresEventRepository *-- PostgresCheckpointStore : private, constructed with its own transactors

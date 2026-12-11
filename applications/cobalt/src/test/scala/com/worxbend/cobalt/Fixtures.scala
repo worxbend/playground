@@ -21,7 +21,6 @@
 
 package com.worxbend.cobalt
 
-import com.augustnagro.magnum.DbTx
 import com.worxbend.eventing.ContentMode
 import com.worxbend.eventing.DeadLetter
 import com.worxbend.eventing.DecodeFailure
@@ -39,7 +38,6 @@ import com.worxbend.observability.Telemetry
 import com.worxbend.observability.TelemetryConfig
 import com.worxbend.observability.Tracing
 import com.worxbend.persistence.repository.CheckpointCommit
-import com.worxbend.persistence.repository.CheckpointWrite
 import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.EventRef
 import com.worxbend.persistence.repository.EventRepository
@@ -384,8 +382,7 @@ object Fixtures:
     factory: ConsumerFactory,
     adminTimeout: FiniteDuration = 1.millisecond
   )(using ExecutionContext): SupervisorLease =
-    val checkpoints = new com.worxbend.persistence.repository.CheckpointStore:
-      def record(groupId: String, owner: Option[String], positions: Vector[CheckpointWrite])(using DbTx): Unit = ()
+    val checkpoints = new com.worxbend.persistence.repository.CheckpointReader:
       def load(groupId: String): Future[Vector[com.worxbend.persistence.repository.Checkpoint]] =
         Future.successful(Vector.empty)
       def clear(groupId: String): Future[Int] = Future.successful(0)
