@@ -178,10 +178,7 @@ object CobaltApp extends StrictLogging:
       // Sized to the probe interval: three missed ticks is a poller that has stopped, one is a slow broker.
       val supervisorMetrics = SupervisorMetrics(telemetry.registry, config.lag.refreshInterval * 3)
 
-      // Before the consumer exists, not after. A fresh deployment of this build has whatever partitions
-      // `V1__events.sql` created and nothing else, so the first batch through the stream would either fail with
-      // "no partition of relation found for row" or land in the default partition — where it is invisible to partition
-      // pruning and where its presence then blocks the partition this job is about to try to create.
+      // Before the consumer exists: see MaintenanceJobs for why the first pass is synchronous.
       val maintenance = MaintenanceJobs.start(
         partitions = PartitionMaintenance(pools.write.get(), config.maintenance.policy),
         rollup = RollupRefresh(pools.write.get()),

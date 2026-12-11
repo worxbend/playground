@@ -56,9 +56,9 @@ final class CobaltConfigSuite extends munit.FunSuite:
     assert(config.lag.refreshInterval >= 15.seconds)
     assert(config.lag.requestTimeout < config.lag.refreshInterval)
 
-  test("maintenance is on by default, because forgetting it costs an outage at a month boundary"):
+  test("maintenance is on by default, because forgetting it fails silently at a month boundary"):
     // A partition job nobody enabled produces no error, no failed probe and no Kafka symptom — right up to the first
-    // of the month, when every insert starts failing with "no partition of relation found for row".
+    // of the month, when every insert starts landing in the default partition and blocks that month's partition.
     assert(config.maintenance.enabled, "database maintenance must be on unless a deployment turns it off")
     assertEquals(config.maintenance.monthsAhead, 3, "ADR §5 says N+3")
 

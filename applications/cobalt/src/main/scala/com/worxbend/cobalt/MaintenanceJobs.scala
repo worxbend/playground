@@ -44,11 +44,11 @@ import scala.util.control.NonFatal
   *
   * **Why the first partition pass is synchronous.** A scheduled first run, even at zero delay, is a race with
   * `EventConsumer.start`, and the loser is ingest: a fresh deployment of this build months after `V1__events.sql` was
-  * written has partitions for July and August 2026 and nothing else, so the first batch through the consumer fails with
-  * `no partition of relation "cloud_event" found for row` — or, worse, succeeds into `cloud_event_default`, where it is
-  * invisible to partition pruning and where its presence then *blocks* the partition the job is about to try to create.
-  * Running it to completion before the consumer exists removes the race entirely, and it costs one pass over a handful
-  * of `CREATE TABLE`s. This mirrors `Probes.start`, which probes once synchronously for the same class of reason.
+  * written has partitions for July and August 2026 and nothing else, so the first batch through the consumer lands in
+  * `cloud_event_default`, where it is invisible to partition pruning and where its presence then *blocks* the partition
+  * the job is about to try to create. Running it to completion before the consumer exists removes the race entirely,
+  * and it costs one pass over a handful of `CREATE TABLE`s. This mirrors `Probes.start`, which probes once
+  * synchronously for the same class of reason.
   *
   * **A failure never stops the boot and never stops the schedule.** `runQuietly` catches, meters and logs, because the
   * two alternatives are both worse: an exception escaping a scheduled task cancels every subsequent run of it — the job
@@ -80,7 +80,7 @@ object MaintenanceJobs extends StrictLogging:
     if !config.enabled then
       // The escape hatch for a deployment that maintains its partitions elsewhere (a DBA's cron, a platform-managed
       // pg_partman). Logged at warn, because the far likelier cause of this being off is that somebody turned it off
-      // to debug something in 2026 and nobody turned it back on.
+      // to debug something and nobody turned it back on.
       logger.warn("database maintenance is disabled; nothing will create partitions or refresh the hourly rollup")
       () => ()
     else

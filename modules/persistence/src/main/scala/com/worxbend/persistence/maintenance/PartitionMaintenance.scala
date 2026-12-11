@@ -109,14 +109,15 @@ final case class PartitionReport(
   * expensive to get back out of. ADR §5 makes the same call in one line; this class is that line.
   *
   * **Create and detach are deliberately asymmetric, and the asymmetry is the design.** Creation is automatic,
-  * unattended and scheduled, because the failure it prevents — `no partition of relation "cloud_event" found for row` —
-  * is a total ingest outage that arrives on a calendar boundary at whatever hour that boundary falls. Retirement only
-  * ever *detaches*: the table keeps existing, keeps its rows and keeps its indexes, and it simply stops being part of
-  * the parent. `DROP TABLE` is never issued by anything in this codebase. The reasoning is not symmetry but
-  * reversibility — a detach taken in error is undone with one `ATTACH PARTITION`, a drop taken in error is undone from
-  * a backup if there is one — and the question "may this event data be destroyed" usually has a legal answer that a
-  * scheduled job is not entitled to give. What the operator then does with the detached table (archive it, export it,
-  * drop it) is a decision made by a person, with the data still there while they make it.
+  * unattended and scheduled, because the failure it prevents arrives on a calendar boundary at whatever hour that
+  * boundary falls: rows pile into `cloud_event_default`, where pruning cannot see them and where they block that
+  * month's partition (see [[PartitionDdl.adoptDefaultRows]]). Retirement only ever *detaches*: the table keeps
+  * existing, keeps its rows and keeps its indexes, and it simply stops being part of the parent. `DROP TABLE` is never
+  * issued by anything in this codebase. The reasoning is not symmetry but reversibility — a detach taken in error is
+  * undone with one `ATTACH PARTITION`, a drop taken in error is undone from a backup if there is one — and the question
+  * "may this event data be destroyed" usually has a legal answer that a scheduled job is not entitled to give. What the
+  * operator then does with the detached table (archive it, export it, drop it) is a decision made by a person, with the
+  * data still there while they make it.
   *
   * **The `DEFAULT` partition is the trap this class is mostly about.** See [[PartitionDdl.adoptDefaultRows]]: once a
   * row for month M sits in `cloud_event_default`, PostgreSQL refuses to create a partition covering M, and refuses it

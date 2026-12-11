@@ -32,8 +32,8 @@ import java.util.concurrent.atomic.AtomicLong
 /** The maintenance jobs' telemetry, in the shared vocabulary of `modules/observability`.
   *
   * **Why this exists at all.** Both jobs fail silently by construction. The partition job stops creating months and
-  * absolutely nothing happens — until a month boundary, at which point every insert fails with `no partition of
-  * relation "cloud_event" found for row` and ingest stops completely. The rollup refresh stops running and the
+  * absolutely nothing happens — until a month boundary, after which every insert silently lands in
+  * `cloud_event_default`, unpruned, and blocks that month's partition. The rollup refresh stops running and the
   * dashboards keep answering, correctly formatted and increasingly wrong. Neither produces a request error, a failed
   * health probe, or a Kafka symptom. A log line exists in both cases and is read by nobody, because nothing prompts
   * anyone to look. Metrics are the only channel through which either failure reaches an operator before its consequence

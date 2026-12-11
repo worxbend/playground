@@ -273,8 +273,7 @@ loss, which is strictly worse than stalling.
 
 - SQLSTATE class **22** — data exception (bad datetime, numeric overflow, invalid text representation);
 - SQLSTATE class **23** — integrity constraint violation, which on this schema is how
-  `cloud_event_specversion_ck`, `cloud_event_required_ck` and "no partition of relation found for row" all
-  surface.
+  `cloud_event_specversion_ck` and `cloud_event_required_ck` surface.
 
 Both are deterministic properties of the row: retrying or restarting can only reproduce them. **Everything else is
 treated as transient — including class 42** (syntax and privilege errors), which is a *build* defect rather than a

@@ -825,11 +825,11 @@ Symptom: `sum(consume_group_lag)` rising.
    locks, autovacuum on the current month's partition, and the four GIN indexes, which materially slow inserts.
    The write pool is 6 connections by design; raising it adds lock contention on the same partitions rather than
    throughput.
-4. **Missing partition.** `no partition of relation "cloud_event" found for row` in cobalt's logs is the single
-   most damaging failure mode of a partitioned design: Postgres reports it as SQLSTATE 23514, which cobalt
-   classifies as a *data* error — so the pipeline does not stall, it **dead-letters every affected event** at full
-   throughput. cobalt's partition-maintenance job creates months ahead every six hours, so reaching this state
-   means the job stopped or was blocked; `maintenance_partitions_headroom` and
+4. **Missing partition.** No error and no log line: the `DEFAULT` partition accepts every row that has no monthly
+   partition, so a missing month shows up as `partition_default_rows` > 0 and as blocked months in the
+   maintenance report (`maintenance_partitions_blocked`). Those rows are invisible to partition pruning and block
+   that month's partition until moved. cobalt's partition-maintenance job creates months ahead every six hours, so
+   reaching this state means the job stopped or was blocked; `maintenance_partitions_headroom` and
    `maintenance_job_duration_seconds_count{job="partition-maintenance"}` say which. See §7.3.
 5. **Scale.** The topic has 12 partitions, so up to 12 cobalt replicas can share the work. `docker compose up -d
    --scale cobalt=3` requires removing cobalt's fixed `8082:8080` host mapping first — a fixed published port
