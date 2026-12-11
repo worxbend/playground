@@ -190,10 +190,8 @@ object ApiModel:
     * error here rather than a 500 in production.
     */
   def failure(rejection: Rejection): ApiError = rejection match
-    case Rejection.Malformed(cause) =>
-      InvalidArgument(body(StatusCode.BadRequest, cause, "INVALID_ARGUMENT", rejection.reason))
-    case Rejection.InvalidAttributes(cause) =>
-      InvalidArgument(body(StatusCode.BadRequest, cause, "INVALID_ARGUMENT", rejection.reason))
+    case Rejection.Malformed(_) | Rejection.InvalidAttributes(_) =>
+      InvalidArgument(body(StatusCode.BadRequest, rejection.detail, "INVALID_ARGUMENT", rejection.reason))
     case Rejection.ImplausibleTime(cause) =>
       // OUT_OF_RANGE and not INVALID_ARGUMENT: the value is the right type and the wrong magnitude, and AIP-193 draws
       // that line so a client can tell "your clock is wrong" from "your JSON is wrong" without reading the sentence.

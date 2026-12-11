@@ -21,8 +21,6 @@
 
 package com.worxbend.wolfram
 
-import com.worxbend.observability.Meters
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import munit.FunSuite
 
 /** `http.server.requests`, the one meter family that must be identical in all three services.
@@ -39,14 +37,3 @@ final class HttpMetricsSuite extends FunSuite:
     assertEquals(HttpMetrics.route(Endpoints.batchCreateEvents), "/v1/events:batchCreate")
     assertEquals(HttpMetrics.route(Endpoints.validateEvent), "/v1/events:validate")
 
-  test("a recorded request lands on the shared meter name with the shared tag keys"):
-    val registry = SimpleMeterRegistry()
-    HttpMetrics.record(registry, "POST", "/events", 202, 1_000_000L)
-    val timer = registry
-      .find(Meters.HttpServerRequests)
-      .tag(Meters.TagKeys.Uri, "/events")
-      .tag(Meters.TagKeys.Outcome, "SUCCESS")
-      .tag("status", "202")
-      .timer()
-    assert(timer != null, registry.getMeters.toString)
-    assertEquals(timer.count(), 1L)

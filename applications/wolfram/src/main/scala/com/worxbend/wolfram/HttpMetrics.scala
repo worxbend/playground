@@ -56,10 +56,6 @@ object HttpMetrics:
     */
   private[wolfram] def route(endpoint: AnyEndpoint): String = endpoint.showPathTemplate(showQueryParam = None)
 
-  /** Records one completed request. Split out so it is testable without an interpreter. */
-  private[wolfram] def record(registry: MeterRegistry, method: String, uri: String, status: Int, nanos: Long): Unit =
-    HttpServerMetrics.record(registry, method, uri, status, nanos)
-
   /** The interceptor to hand to a Tapir server's options.
     *
     * The timer is started in `onRequest` and stopped in `onResponseBody` rather than `onResponseHeaders`, so a slow
@@ -76,19 +72,9 @@ object HttpMetrics:
         monad.eval:
           val started = System.nanoTime()
           val method = request.method.method
+          def done(endpoint: AnyEndpoint, status: Int): Unit =
+            HttpServerMetrics.record(meters, method, route(endpoint), status, System.nanoTime() - started)
           EndpointMetric[Future]()
-            .onResponseBody((endpoint, response) =>
-              monad.eval(record(meters, method, route(endpoint), response.code.code, System.nanoTime() - started))
-            )
-            .onException((endpoint, _) =>
-              monad.eval(
-                record(
-                  meters,
-                  method,
-                  route(endpoint),
-                  StatusCode.InternalServerError.code,
-                  System.nanoTime() - started
-                )
-              )
-            )
+            .onResponseBody((endpoint, response) => monad.eval(done(endpoint, response.code.code)))
+            .onException((endpoint, _) => monad.eval(done(endpoint, StatusCode.InternalServerError.code)))
     )
