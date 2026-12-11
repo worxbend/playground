@@ -68,10 +68,11 @@ import scala.util.control.NonFatal
   */
 object KafkaTrace:
 
-  /** The W3C header names, exposed because tests and tooling assert on them by name. */
+  /** The W3C `traceparent` header name, exposed because tests and tooling assert on it by name. */
   val TraceParent: String = "traceparent"
 
-  val TraceState: String = "tracestate"
+  /** The W3C `tracestate` header name. Nothing outside this module reads it. */
+  private[eventing] val TraceState: String = "tracestate"
 
   /** The propagator used when a caller does not supply one. See the object Scaladoc for why this is not a no-op. */
   private[eventing] val defaultPropagator: TextMapPropagator = W3CTraceContextPropagator.getInstance()
@@ -98,7 +99,7 @@ object KafkaTrace:
     * rather than failing when it has been lost, so an orphaned span is silent. Use the explicit-context overload
     * whenever a thread hop is involved.
     */
-  def inject(headers: Headers): Headers = inject(Context.current(), headers, defaultPropagator)
+  private[eventing] def inject(headers: Headers): Headers = inject(Context.current(), headers, defaultPropagator)
 
   /** Writes `context` into `headers`. */
   def inject(context: Context, headers: Headers, propagator: TextMapPropagator = defaultPropagator): Headers =

@@ -57,7 +57,7 @@ trait TextCarrier[C]:
 object TextCarrier:
 
   /** Summons the instance for `C`. */
-  def apply[C](using carrier: TextCarrier[C]): TextCarrier[C] = carrier
+  private[observability] def apply[C](using carrier: TextCarrier[C]): TextCarrier[C] = carrier
 
   /** The reference binding, and the one every other binding is tested against.
     *

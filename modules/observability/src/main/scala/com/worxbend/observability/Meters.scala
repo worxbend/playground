@@ -80,8 +80,10 @@ object Meters:
       */
     val Shape: String = "shape"
 
-    /** Matched route template, e.g. `/events/:id`. Never the raw path (ADR §7.1). */
-    val Route: String = "http.route"
+    /** OTel's semantic-convention name for a matched route template. No meter carries it: [[HttpServerMetrics]] puts
+      * the template on [[Uri]], the tag Micrometer's own `http.server.requests` uses, so dashboards join on one label.
+      */
+    private[observability] val Route: String = "http.route"
 
     /** Micrometer's own tag on `http.server.requests`. Named by the framework, repeated here so the cardinality cap in
       * [[Telemetry]] and the services' interceptors agree on the spelling.

@@ -702,7 +702,7 @@ Binders bound at startup: `JvmMemoryMetrics`, `JvmGcMetrics`, `JvmThreadMetrics`
 
 **Consumer lag comes from an `AdminClient`, not `records-lag-max`.** The client metric only covers partitions currently being fetched: it reads zero during a rebalance and vanishes entirely when the consumer is down — precisely when lag matters. A Micrometer `MultiGauge` polls `listConsumerGroupOffsets` vs `listOffsets(LATEST)` every 15–30 s from a **single reused** `AdminClient`. Keep `records-lag-max` as a cheap secondary signal.
 
-**`/metrics` and `/health` must be excluded from `http.server.requests`** in all three services, or the scrape endpoint gets its own timeseries and inflates request rate. Tag by **matched route template** (`http.route`), never by raw path, and cap the `uri` tag with `MeterFilter.maximumAllowableTags` — with server-rendered search over millions of events this is the single most likely way to take down Prometheus.
+**`/metrics` and `/health` must be excluded from `http.server.requests`** in all three services, or the scrape endpoint gets its own timeseries and inflates request rate. Tag by **matched route template** on the `uri` tag, never by raw path, and cap that tag with `MeterFilter.maximumAllowableTags` — with server-rendered search over millions of events this is the single most likely way to take down Prometheus.
 
 ### 7.2 Traces — manual, at exactly four boundaries
 

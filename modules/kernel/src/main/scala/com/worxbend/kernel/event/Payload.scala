@@ -46,5 +46,5 @@ enum Payload:
 
 object Payload:
 
-  /** Convenience for the overwhelmingly common case. */
-  def json(value: Json): Payload = Structured(value)
+  /** `Structured(value)` typed as `Payload` rather than as the case, for a call site that needs the wider type. */
+  private[kernel] def json(value: Json): Payload = Structured(value)

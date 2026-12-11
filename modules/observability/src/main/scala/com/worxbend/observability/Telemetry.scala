@@ -196,8 +196,8 @@ object Telemetry:
     * `instance` label from the scrape target, and a same-named tag in the exposition is renamed to `exported_instance`
     * by default, producing two labels that mean the same thing and a dashboard that has to know which. The replica
     * identity is not lost — it is carried where it is authoritative, as the `service.instance.id` resource attribute on
-    * traces (see [[TelemetryConfig.resourceAttributes]]) — and [[commonTagsWithInstance]] exists for a deployment that
-    * genuinely scrapes through a proxy and has no per-replica target.
+    * traces (see [[TelemetryConfig.resourceAttributes]]). `commonTagsWithInstance` is module-internal: no service
+    * scrapes through a proxy without a per-replica target, which is the only deployment that would need it.
     */
   def commonTags(config: TelemetryConfig): Tags =
     Tags.of(
@@ -206,7 +206,7 @@ object Telemetry:
     )
 
   /** [[commonTags]] plus `instance`. See there for why this is opt-in. */
-  def commonTagsWithInstance(config: TelemetryConfig): Tags =
+  private[observability] def commonTagsWithInstance(config: TelemetryConfig): Tags =
     commonTags(config).and(Tag.of(Meters.TagKeys.Instance, config.instanceId))
 
   /** Every binder bound at startup, per ADR §7.1.
@@ -243,7 +243,7 @@ object Telemetry:
     start(config, tracing, commonTags(config))
 
   /** Full form, with the common tags chosen explicitly. */
-  def start(config: TelemetryConfig, tracing: Tracing, tags: Tags): Telemetry =
+  private[observability] def start(config: TelemetryConfig, tracing: Tracing, tags: Tags): Telemetry =
     start(config, tracing, tags, newBinders())
 
   /** [[start]] with the binders supplied, so a test can make one fail.

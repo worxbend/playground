@@ -240,8 +240,8 @@ object JwtVerifier:
   private val asymmetric: Map[String, JwtAsymmetricAlgorithm] =
     Map("RS256" -> JwtAlgorithm.RS256, "RS384" -> JwtAlgorithm.RS384, "RS512" -> JwtAlgorithm.RS512)
 
-  /** The algorithm names this service accepts, for the error message and for a test to assert against. */
-  def supportedAlgorithms: Set[String] = hmac.keySet ++ asymmetric.keySet
+  /** The algorithm names this service accepts, for the error message. */
+  private def supportedAlgorithms: Set[String] = hmac.keySet ++ asymmetric.keySet
 
   /** A character-count floor for every HS* algorithm: 32 is HS256's key size (RFC 7518 §3.2). It is a length check, not
     * an entropy measurement.
