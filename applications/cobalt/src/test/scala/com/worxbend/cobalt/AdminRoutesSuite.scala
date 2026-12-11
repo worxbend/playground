@@ -35,6 +35,8 @@ final class AdminRoutesSuite extends munit.FunSuite:
 
   private given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
 
+  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
+
   private def handlers(health: HealthChecks, telemetry: Telemetry): AdminHandlers =
     AdminHandlers(
       telemetry,
@@ -78,53 +80,38 @@ final class AdminRoutesSuite extends munit.FunSuite:
       AdminRoutes.ConsumerClearCheckpointsPath
     ).foreach(path => assert(path.startsWith(AdminRoutes.ConsumerPath + ":"), path))
 
-  test("metrics are served verbatim with the registry's own content type"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val reply = handlers(HealthChecks.create(), telemetry).metrics()
-      assertEquals(reply.status, 200)
-      assertEquals(reply.contentType, Telemetry.ContentType)
-      assert(reply.body.contains("jvm_"), "the JVM binders must be in the same exposition")
-    finally telemetry.close()
+  withTelemetry.test("metrics are served verbatim with the registry's own content type"): telemetry =>
+    val reply = handlers(HealthChecks.create(), telemetry).metrics()
+    assertEquals(reply.status, 200)
+    assertEquals(reply.contentType, Telemetry.ContentType)
+    assert(reply.body.contains("jvm_"), "the JVM binders must be in the same exposition")
 
-  test("liveness consults nothing, so a broker outage cannot crash-loop every replica"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val health = HealthChecks.create()
-      health.broker.down("gone")
-      health.database.down("gone")
-      assertEquals(handlers(health, telemetry).live().status, 200)
-    finally telemetry.close()
+  withTelemetry.test("liveness consults nothing, so a broker outage cannot crash-loop every replica"): telemetry =>
+    val health = HealthChecks.create()
+    health.broker.down("gone")
+    health.database.down("gone")
+    assertEquals(handlers(health, telemetry).live().status, 200)
 
-  test("readiness starts out false, before anything has been probed"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val reply = handlers(HealthChecks.create(), telemetry).ready()
-      assertEquals(reply.status, 503)
-      assert(reply.body.contains("not probed yet"))
-    finally telemetry.close()
+  withTelemetry.test("readiness starts out false, before anything has been probed"): telemetry =>
+    val reply = handlers(HealthChecks.create(), telemetry).ready()
+    assertEquals(reply.status, 503)
+    assert(reply.body.contains("not probed yet"))
 
-  test("readiness is true only when both dependencies are reachable"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val health = HealthChecks.create()
-      health.broker.up()
-      assertEquals(handlers(health, telemetry).ready().status, 503, "a consumer with no database is not ready")
-      health.database.up()
-      assertEquals(handlers(health, telemetry).ready().status, 200)
-    finally telemetry.close()
+  withTelemetry.test("readiness is true only when both dependencies are reachable"): telemetry =>
+    val health = HealthChecks.create()
+    health.broker.up()
+    assertEquals(handlers(health, telemetry).ready().status, 503, "a consumer with no database is not ready")
+    health.database.up()
+    assertEquals(handlers(health, telemetry).ready().status, 200)
 
-  test("the readiness body names the failing dependency and its reason"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val health = HealthChecks.create()
-      health.broker.up()
-      health.database.down("connection refused")
-      val json = parser.parse(handlers(health, telemetry).ready().body).toOption.get.hcursor
-      assertEquals(json.get[String]("status").toOption, Some("OUT_OF_SERVICE"))
-      assertEquals(json.downField("dependencies").downField("kafka").get[String]("status").toOption, Some("UP"))
-      assertEquals(
-        json.downField("dependencies").downField("postgresql").get[String]("detail").toOption,
-        Some("connection refused")
-      )
-    finally telemetry.close()
+  withTelemetry.test("the readiness body names the failing dependency and its reason"): telemetry =>
+    val health = HealthChecks.create()
+    health.broker.up()
+    health.database.down("connection refused")
+    val json = parser.parse(handlers(health, telemetry).ready().body).toOption.get.hcursor
+    assertEquals(json.get[String]("status").toOption, Some("OUT_OF_SERVICE"))
+    assertEquals(json.downField("dependencies").downField("kafka").get[String]("status").toOption, Some("UP"))
+    assertEquals(
+      json.downField("dependencies").downField("postgresql").get[String]("detail").toOption,
+      Some("connection refused")
+    )

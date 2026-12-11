@@ -39,8 +39,21 @@ final class CobaltAuthSuite extends FunSuite:
 
   private val verifier = Tokens.verifier()
 
-  private def refuse(token: String): AuthProblem =
-    verifier.verify(Some(token), Set(JwtVerifier.WriteScope)).swap.getOrElse(fail("expected a refusal"))
+  private def refuse(token: String): AuthProblem = refusalOf(verifier.verify(Some(token), Set(JwtVerifier.WriteScope)))
+
+  private def refusalOf(result: Either[AuthProblem, Principal]): AuthProblem =
+    result.swap.getOrElse(fail(s"expected a refusal, got $result"))
+
+  /** Matched, not type-tested, so a failure prints the problem it actually got. */
+  private def assertUnauthenticated(problem: AuthProblem): Unit =
+    problem match
+      case AuthProblem.Unauthenticated(_) => ()
+      case other                          => fail(s"expected Unauthenticated, got $other")
+
+  private def assertForbidden(problem: AuthProblem): Unit =
+    problem match
+      case AuthProblem.Forbidden(_) => ()
+      case other                    => fail(s"expected Forbidden, got $other")
 
   private def accept(token: String): Principal =
     verifier.verify(Some(token), Set(JwtVerifier.WriteScope)).getOrElse(fail("expected a principal"))
@@ -67,14 +80,16 @@ final class CobaltAuthSuite extends FunSuite:
       Json.obj("scope" -> Json.arr(Json.fromString("admin:read"), Json.fromString("admin:write"))),
       Json.obj("scp" -> Json.arr(Json.fromString("admin:write")))
     )
-    shapes.foreach: claims =>
-      assert(JwtVerifier.scopesOf(claims).contains(JwtVerifier.WriteScope), claims.noSpaces)
+    val both = Set(JwtVerifier.ReadScope, JwtVerifier.WriteScope)
+    val expected = List(both, both, Set(JwtVerifier.WriteScope))
+    shapes.zip(expected).foreach: (claims, scopes) =>
+      assertEquals(JwtVerifier.scopesOf(claims), scopes, claims.noSpaces)
 
   // --- refusals ------------------------------------------------------------------------------------------------
 
   test("no credential is UNAUTHENTICATED, and says so rather than reporting a decode error"):
-    assert(verifier.verify(None, Set.empty).swap.exists(_.isInstanceOf[AuthProblem.Unauthenticated]))
-    assert(verifier.verify(Some("   "), Set.empty).swap.exists(_.isInstanceOf[AuthProblem.Unauthenticated]))
+    assertUnauthenticated(refusalOf(verifier.verify(None, Set.empty)))
+    assertUnauthenticated(refusalOf(verifier.verify(Some("   "), Set.empty)))
 
   test("a token signed with the wrong secret is refused"):
     val forged = Tokens.signed(secret = "a-completely-different-secret-of-sufficient-length")
@@ -126,16 +141,13 @@ final class CobaltAuthSuite extends FunSuite:
   test("a verified token without the required scope is FORBIDDEN, not UNAUTHENTICATED"):
     // 401 would send this client into a token-refresh loop that can never succeed.
     val readOnly = Tokens.signed(scopes = Set(JwtVerifier.ReadScope))
-    assert(refuse(readOnly).isInstanceOf[AuthProblem.Forbidden])
+    assertForbidden(refuse(readOnly))
 
   test("wolfram's ingestion scope does not open cobalt's admin surface"):
     // The two services can be given the same signing key by an operator with one issuer. A producer token must still
     // not be an admin token, which is why the default scopes are `admin:` and not `events:`.
     val producer = Tokens.signed(scopes = Set("events:write"))
-    assert(verifier.verify(
-      Some(producer),
-      Set(JwtVerifier.ReadScope)
-    ).swap.exists(_.isInstanceOf[AuthProblem.Forbidden]))
+    assertForbidden(refusalOf(verifier.verify(Some(producer), Set(JwtVerifier.ReadScope))))
 
   // --- issuer and audience -------------------------------------------------------------------------------------
 
@@ -150,6 +162,19 @@ final class CobaltAuthSuite extends FunSuite:
     )
     // The same token sails through the default configuration, which checks neither.
     assert(verifier.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test"))), Set.empty).isRight)
+
+  test("a configured audience refuses a token for another audience and a token with none"):
+    // Checked with the issuer both matched and unconfigured, so the refusal cannot be the issuer check's.
+    List(Some(Tokens.Issuer), None).foreach: issuer =>
+      val strict = Tokens.verifier(Tokens.config.copy(issuer = issuer, audience = Some(Tokens.Audience)))
+      val tokens = List(
+        Tokens.signed(issuer = Some(Tokens.Issuer), audience = Some(Set("https://elsewhere.test"))),
+        Tokens.signed(issuer = Some(Tokens.Issuer))
+      )
+      tokens.foreach: token =>
+        val problem = refusalOf(strict.verify(Some(token), Set.empty))
+        assertUnauthenticated(problem)
+        assert(problem.detail.contains("audience"), problem.detail)
 
   test("a single-string aud satisfies an audience check, as RFC 7519 §4.1.3 allows"):
     val strict = Tokens.verifier(Tokens.config.copy(audience = Some(Tokens.Audience)))

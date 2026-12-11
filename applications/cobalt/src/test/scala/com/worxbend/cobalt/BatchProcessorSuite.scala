@@ -307,3 +307,58 @@ final class BatchProcessorSuite extends munit.FunSuite:
     val looping = SQLException("no state at all")
     looping.setNextException(looping)
     assert(!BatchProcessor.isDataError(looping))
+
+  // --- what a batch checkpoints -------------------------------------------------------------------------------
+
+  private def accounted(coordinates: (Int, Long)*): BatchProcessor.Accounted =
+    BatchProcessor.Accounted.of(coordinates.toVector.map { case (partition, offset) =>
+      Fixtures.pendingWrite("e", partition, offset).record
+    })
+
+  test("a batch checkpoints the highest offset per partition, plus one"):
+    // Plus one is Kafka's commit convention — the offset of the *next* record. Storing the last processed offset
+    // reads identically and is off by one at every seek.
+    val commit = BatchProcessor.Checkpointing("g", Some("replica-1")).commit(accounted(0 -> 4L, 0 -> 9L, 3 -> 2L))
+    assertEquals(commit.groupId, "g")
+    assertEquals(commit.owner, Some("replica-1"))
+    val byPartition = commit.positions.map(p => p.partition -> p.nextOffset).toMap
+    assertEquals(byPartition, Map(0 -> 10L, 3 -> 3L))
+
+  test("the highest offset wins, not the last one in the batch"):
+    // `groupedWithin` assembles a batch across partitions and does not order it by offset within one, so taking the
+    // final element would checkpoint whichever record happened to arrive last — and rewind the position if that
+    // record was an earlier offset.
+    val commit = BatchProcessor.Checkpointing("g", None).commit(accounted(0 -> 9L, 0 -> 4L))
+    assertEquals(commit.positions.map(_.nextOffset), Vector(10L))
+
+  test("records counts the batch's own contribution, which the store then accumulates"):
+    val commit = BatchProcessor.Checkpointing("g", None).commit(accounted(0 -> 1L, 0 -> 2L))
+    assertEquals(commit.positions.map(_.records), Vector(2L))
+
+  test("bisecting a batch keeps its offset and counts each record once"):
+    // Both halves of a bisection write the same partition, and the store ADDS `records` on conflict, so the second
+    // write cannot carry the whole batch's count — it would add the first half's records a second time, compounding
+    // at every level of the recursion. It also cannot carry only its own half's offsets: the right half need not
+    // hold the highest one, and the store's `WHERE EXCLUDED.next_offset > …` guard would then leave the stored
+    // position short of what was committed to Kafka, which is the shortfall `isolate` exists to close.
+    val whole = accounted(0 -> 1L, 0 -> 2L, 0 -> 3L, 0 -> 4L)
+    val leftRecords = Vector(1L, 2L).map(offset => Fixtures.pendingWrite("e", 0, offset).record)
+
+    val left = BatchProcessor.Accounted.of(leftRecords)
+    val right = whole.less(leftRecords)
+
+    // The batch's own position survives on the write that lands last...
+    assertEquals(right.positions.map(_.nextOffset), Vector(5L))
+    // ...and the two writes sum to the batch, not to the batch plus its left half.
+    assertEquals(left.positions.map(_.records).sum + right.positions.map(_.records).sum, 4L)
+
+  test("subtracting more than a partition contributed floors at zero rather than failing the write"):
+    // `records` is `CHECK (records >= 0)`. A drifted diagnostic must not roll back the transaction that carries the
+    // offset — that would trade a wrong number for a stalled consumer.
+    val whole = accounted(0 -> 1L)
+    val overspent = whole.less(Vector(1L, 2L, 3L).map(offset => Fixtures.pendingWrite("e", 0, offset).record))
+    assertEquals(overspent.positions.map(_.records), Vector(0L))
+    // A partition the earlier write never touched is untouched here too.
+    val twoPartitions = accounted(0 -> 1L, 1 -> 1L)
+    val onlyZeroSpent = twoPartitions.less(Vector(Fixtures.pendingWrite("e", 0, 1L).record))
+    assertEquals(onlyZeroSpent.positions.map(p => p.partition -> p.records).toMap, Map(0 -> 0L, 1 -> 1L))

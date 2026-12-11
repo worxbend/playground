@@ -62,7 +62,7 @@ final class EndpointsSuite extends FunSuite:
   private def backend(
     publisher: EventPublisher,
     registry: MeterRegistry = SimpleMeterRegistry(),
-    verifier: JwtVerifier = Tokens.verifier
+    verifier: JwtVerifier = Tokens.verifier()
   ): SttpBackend[Future, WebSockets] =
     val service = IngestionService(
       publisher,
@@ -358,7 +358,7 @@ final class EndpointsSuite extends FunSuite:
   test("a disabled verifier admits the request and counts it as disabled, never as accepted"):
     // Non-zero `disabled` in production is the alert for AUTH_ENABLED=false reaching the wrong environment.
     val registry = SimpleMeterRegistry()
-    val disabled = Tokens.verifier(using Tokens.config.copy(enabled = false))
+    val disabled = Tokens.verifier(Tokens.config.copy(enabled = false))
     val request = withHeaders(single, Fixtures.structuredHeaders, Fixtures.structuredBody())
     val response = Await.result(request.send(backend(Fixtures.StubPublisher(), registry, disabled)), 5.seconds)
     assertEquals(response.code, StatusCode.Ok)

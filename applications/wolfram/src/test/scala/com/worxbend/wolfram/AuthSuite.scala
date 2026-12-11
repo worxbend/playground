@@ -35,10 +35,23 @@ import scala.concurrent.duration.DurationInt
   */
 final class AuthSuite extends FunSuite:
 
-  private val verifier = Tokens.verifier
+  private val verifier = Tokens.verifier()
 
-  private def refuse(token: String): AuthProblem =
-    verifier.verify(Some(token)).swap.getOrElse(fail(s"expected a refusal, got a principal"))
+  private def refuse(token: String): AuthProblem = refusalOf(verifier.verify(Some(token)))
+
+  private def refusalOf(result: Either[AuthProblem, Principal]): AuthProblem =
+    result.swap.getOrElse(fail(s"expected a refusal, got $result"))
+
+  /** Matched, not type-tested, so a failure prints the problem it actually got. */
+  private def assertUnauthenticated(problem: AuthProblem): Unit =
+    problem match
+      case AuthProblem.Unauthenticated(_) => ()
+      case other                          => fail(s"expected Unauthenticated, got $other")
+
+  private def assertForbidden(problem: AuthProblem): Unit =
+    problem match
+      case AuthProblem.Forbidden(_) => ()
+      case other                    => fail(s"expected Forbidden, got $other")
 
   // --- the happy path ------------------------------------------------------------------------------------------
 
@@ -52,25 +65,26 @@ final class AuthSuite extends FunSuite:
     // set comes back empty is a 403 nobody can explain.
     def claimWith(content: String): pdi.jwt.JwtClaim =
       pdi.jwt.JwtClaim(content = content, subject = Some("s"))
+    val both = Set(JwtVerifier.PublishScope, "events:read")
     val shapes = List(
-      """{"scope":"events:write events:read"}""",
-      """{"scope":["events:write","events:read"]}""",
-      """{"scp":["events:write"]}"""
+      """{"scope":"events:write events:read"}""" -> both,
+      """{"scope":["events:write","events:read"]}""" -> both,
+      """{"scp":["events:write"]}""" -> Set(JwtVerifier.PublishScope)
     )
-    shapes.foreach: content =>
-      assert(JwtVerifier.scopesOf(claimWith(content)).contains(JwtVerifier.PublishScope), content)
+    shapes.foreach: (content, expected) =>
+      assertEquals(JwtVerifier.scopesOf(claimWith(content)), expected, content)
 
   // --- refusals ------------------------------------------------------------------------------------------------
 
   test("no credential is UNAUTHENTICATED, and says so rather than reporting a decode error"):
     // The distinction matters to whoever is integrating: "you sent nothing" and "what you sent is corrupt" lead to
     // different fixes, and Tapir's own `auth.bearer[String]` would have answered a bodyless 400 for the first.
-    assert(verifier.verify(None).swap.exists(_.isInstanceOf[AuthProblem.Unauthenticated]))
-    assert(verifier.verify(Some("   ")).swap.exists(_.isInstanceOf[AuthProblem.Unauthenticated]))
+    assertUnauthenticated(refusalOf(verifier.verify(None)))
+    assertUnauthenticated(refusalOf(verifier.verify(Some("   "))))
 
   test("a token signed with the wrong secret is refused"):
     val forged = Tokens.signed(secret = "a-completely-different-secret-of-sufficient-length")
-    assert(refuse(forged).isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(forged))
 
   test("a tampered payload is refused — the signature covers it"):
     val token = Tokens.signed()
@@ -78,17 +92,17 @@ final class AuthSuite extends FunSuite:
     val swapped = java.util.Base64.getUrlEncoder
       .withoutPadding()
       .encodeToString("""{"sub":"attacker","scope":"events:write"}""".getBytes("UTF-8"))
-    assert(refuse(s"$header.$swapped.$signature").isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(s"$header.$swapped.$signature"))
     // And the original still verifies, so the assertion above is about the tampering and not about the fixture.
     assert(verifier.verify(Some(token)).isRight)
 
   test("an expired token is refused"):
     val expired = Tokens.signed(expiresAt = Some(Fixtures.now.minusSeconds(1)))
-    assert(refuse(expired).isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(expired))
 
   test("a not-yet-valid token is refused"):
     val early = Tokens.signed(notBefore = Some(Fixtures.now.plusSeconds(60)))
-    assert(refuse(early).isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(early))
 
   test("leeway widens the expiry window and nothing else"):
     val justExpired = Tokens.signed(expiresAt = Some(Fixtures.now.minusSeconds(10)))
@@ -108,13 +122,13 @@ final class AuthSuite extends FunSuite:
       Tokens.Secret,
       pdi.jwt.JwtAlgorithm.HS256
     )
-    assert(refuse(anonymous).isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(anonymous))
 
   test("a verified token without the required scope is FORBIDDEN, not UNAUTHENTICATED"):
     // 401 would send this client into a token-refresh loop that can never succeed. The distinction is the whole
     // reason AuthProblem has two cases.
     val readOnly = Tokens.signed(scopes = Set("events:read"))
-    assert(refuse(readOnly).isInstanceOf[AuthProblem.Forbidden])
+    assertForbidden(refuse(readOnly))
 
   // --- issuer and audience -------------------------------------------------------------------------------------
 
@@ -132,6 +146,22 @@ final class AuthSuite extends FunSuite:
     // The same token sails through the default configuration, which checks neither.
     assert(verifier.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test")))).isRight)
 
+  test("a configured audience refuses a token for another audience and a token with none"):
+    // Checked with the issuer both matched and unconfigured, so the refusal cannot be the issuer check's.
+    val issuers = List(Some(Tokens.Issuer), None)
+    issuers.foreach: issuer =>
+      val strict = JwtVerifier
+        .from(Tokens.config.copy(issuer = issuer, audience = Some(Tokens.Audience)), Tokens.clock)
+        .fold(fail(_), identity)
+      val tokens = List(
+        Tokens.signed(issuer = Some(Tokens.Issuer), audience = Some(Set("https://elsewhere.test"))),
+        Tokens.signed(issuer = Some(Tokens.Issuer))
+      )
+      tokens.foreach: token =>
+        val problem = refusalOf(strict.verify(Some(token)))
+        assertUnauthenticated(problem)
+        assert(problem.detail.contains("audience"), problem.detail)
+
   // --- the algorithm is pinned ---------------------------------------------------------------------------------
 
   test("the token's own alg header cannot choose the algorithm"):
@@ -146,7 +176,7 @@ final class AuthSuite extends FunSuite:
         s"""{"sub":"attacker","scope":"events:write","exp":${Fixtures.now.plusSeconds(600).getEpochSecond}}"""
           .getBytes("UTF-8")
       )
-    assert(refuse(s"$header.$payload.").isInstanceOf[AuthProblem.Unauthenticated])
+    assertUnauthenticated(refuse(s"$header.$payload."))
 
   test("a bearer that does not split into two or three parts is a 401 that does not echo it"):
     val pasted = "pasted-credential-that-must-not-leave-the-verifier"

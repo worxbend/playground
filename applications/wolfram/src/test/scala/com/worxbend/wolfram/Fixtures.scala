@@ -154,7 +154,7 @@ object Tokens:
     */
   val clock: java.time.Clock = java.time.Clock.fixed(Fixtures.now, java.time.ZoneOffset.UTC)
 
-  def verifier(using c: AuthConfig = config): JwtVerifier =
+  def verifier(c: AuthConfig = config): JwtVerifier =
     JwtVerifier.from(c, clock).fold(problem => sys.error(problem), identity)
 
   /** Signs a claim set. Every parameter has a default that produces a *valid* token, so each test names only the one
