@@ -129,7 +129,7 @@ final class HttpBindingSuite extends FunSuite:
   test("a batch that is not a JSON array fails as a whole"):
     val notAnArray = HttpBinding.decodeBatch(bytes(Fixtures.structuredBody()))
     assert(notAnArray.left.exists(_.detail.contains("must be a JSON array")), notAnArray.toString)
-    assert(HttpBinding.decodeBatch(bytes("not json")).isLeft)
+    assertEquals(HttpBinding.decodeBatch(bytes("not json")).left.map(_.reason), Left("malformed"))
 
   test("the same event in either content mode decodes to the same envelope"):
     val structured = HttpBinding
