@@ -55,10 +55,10 @@ import scala.concurrent.duration.FiniteDuration
 final case class TimeClamp(maxFutureSkew: FiniteDuration, maxPastSkew: FiniteDuration):
 
   /** The earliest `time` accepted at instant `now`. */
-  def earliest(now: Instant): Instant = now.minusMillis(maxPastSkew.toMillis)
+  private def earliest(now: Instant): Instant = now.minusMillis(maxPastSkew.toMillis)
 
   /** The latest `time` accepted at instant `now`. */
-  def latest(now: Instant): Instant = now.plusMillis(maxFutureSkew.toMillis)
+  private def latest(now: Instant): Instant = now.plusMillis(maxFutureSkew.toMillis)
 
   /** Checks one envelope's `time`, returning the accepted value.
     *

@@ -152,19 +152,14 @@ object HttpBinding:
         data.toVector
       envelopeOf(Json.fromFields(fields))
 
-  /** Decodes an `application/cloudevents-batch+json` document into one result per element.
+  /** The outer check of an `application/cloudevents-batch+json` document, its elements left undecoded.
     *
     * The outer failure (not JSON, not an array) is a whole-request rejection; per-element failures are *not*, because a
     * batch is a convenience for the producer and not a transaction. Losing 255 good events because the 256th has a typo
     * would make the batch endpoint strictly worse than 256 single POSTs, which is the opposite of why it exists.
-    */
-  def decodeBatch(body: Array[Byte]): Either[Rejection, Vector[Either[Rejection, Envelope]]] =
-    batchElements(body).map(_.map(decodeElement))
-
-  /** The batch document's outer check alone, its elements left undecoded.
     *
-    * Split from [[decodeBatch]] so a caller can bound the element count first: an over-long batch is refused as a whole
-    * anyway, and decoding every element of it would be work thrown away.
+    * Elements are left to [[decodeElement]] so a caller can bound the element count first: an over-long batch is
+    * refused as a whole anyway, and decoding every element of it would be work thrown away.
     */
   def batchElements(body: Array[Byte]): Either[Rejection, Vector[Json]] =
     if body.isEmpty then Left(Rejection.Malformed("batch request has an empty body"))

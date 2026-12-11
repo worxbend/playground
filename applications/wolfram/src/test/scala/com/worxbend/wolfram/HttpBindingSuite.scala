@@ -22,6 +22,7 @@
 package com.worxbend.wolfram
 
 import com.worxbend.eventing.ContentMode
+import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Payload
 import io.circe.Json
 import java.nio.charset.StandardCharsets.UTF_8
@@ -37,6 +38,10 @@ import munit.FunSuite
 final class HttpBindingSuite extends FunSuite:
 
   private def bytes(text: String): Array[Byte] = text.getBytes(UTF_8)
+
+  // The composition IngestionService performs, minus the element-count bound it applies in between.
+  private def decodeBatch(body: Array[Byte]): Either[Rejection, Vector[Either[Rejection, Envelope]]] =
+    HttpBinding.batchElements(body).map(_.map(HttpBinding.decodeElement))
 
   private def json(text: String): Json =
     io.circe.parser.parse(text).fold(failure => fail(failure.message), identity)
@@ -115,21 +120,21 @@ final class HttpBindingSuite extends FunSuite:
 
   test("a batch document yields one result per element, good and bad alike"):
     val body = Fixtures.batchBody(Fixtures.structuredBody(id = "a"), """{"specversion":"1.0"}""")
-    val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
+    val results = decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
     assertEquals(results.size, 2)
     assertEquals(results(0).map(event => event.id: String), Right("a"))
     assertEquals(results(1).left.map(_.reason), Left("invalid-attributes"))
 
   test("a batch element that is not a JSON object is malformed, not invalid-attributes"):
     val body = Fixtures.batchBody(Fixtures.structuredBody(id = "a"), "42")
-    val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
+    val results = decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
     assertEquals(results(0).map(event => event.id: String), Right("a"))
     assertEquals(results(1).left.map(_.reason), Left("malformed"))
 
   test("a batch that is not a JSON array fails as a whole"):
-    val notAnArray = HttpBinding.decodeBatch(bytes(Fixtures.structuredBody()))
+    val notAnArray = decodeBatch(bytes(Fixtures.structuredBody()))
     assert(notAnArray.left.exists(_.detail.contains("must be a JSON array")), notAnArray.toString)
-    assertEquals(HttpBinding.decodeBatch(bytes("not json")).left.map(_.reason), Left("malformed"))
+    assertEquals(decodeBatch(bytes("not json")).left.map(_.reason), Left("malformed"))
 
   test("the same event in either content mode decodes to the same envelope"):
     val structured = HttpBinding

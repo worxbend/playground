@@ -209,10 +209,13 @@ object ApiModel:
     case Rejection.BrokerUnavailable(cause) =>
       Unavailable(body(StatusCode.ServiceUnavailable, cause, "UNAVAILABLE", rejection.reason))
 
+  // The 401 reason is a wire value clients match on; unlike the other reasons it has no metric counterpart.
+  private val CredentialInvalid: String = "credential-invalid"
+
   /** The one place an authentication decision becomes an HTTP error. */
   def authFailure(problem: AuthProblem): ApiError = problem match
     case AuthProblem.Unauthenticated(cause) =>
-      Unauthorized(body(StatusCode.Unauthorized, cause, "UNAUTHENTICATED", "credential-invalid"))
+      Unauthorized(body(StatusCode.Unauthorized, cause, "UNAUTHENTICATED", CredentialInvalid))
     case AuthProblem.Forbidden(cause) =>
       Forbidden(body(StatusCode.Forbidden, cause, "PERMISSION_DENIED", Meters.AuthReasons.ScopeMissing))
 
@@ -226,7 +229,7 @@ object ApiModel:
     ErrorBody(code.code, message, status, List(ErrorInfo(reason, Domain, metadata)))
 
   /** Renders one batch element's outcome. */
-  def entry(index: Int, result: Either[Rejection, Receipt]): BatchEntry = result match
+  private def entry(index: Int, result: Either[Rejection, Receipt]): BatchEntry = result match
     case Right(receipt)  => BatchEntry(index, Some(event(receipt)), None)
     case Left(rejection) => BatchEntry(index, None, Some(failure(rejection).error))
 

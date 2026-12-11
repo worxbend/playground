@@ -35,8 +35,6 @@ import pdi.jwt.algorithms.JwtAsymmetricAlgorithm
 import pdi.jwt.algorithms.JwtHmacAlgorithm
 import pdi.jwt.exceptions.JwtLengthException
 import scala.concurrent.duration.FiniteDuration
-import scala.util.Failure
-import scala.util.Success
 import scala.util.Try
 import scala.util.control.NonFatal
 
@@ -163,15 +161,13 @@ final class JwtVerifier private (
         decode(decodeWithKey(bearer)).flatMap(claim => check(claim).flatMap(authorise(_, requiredScope)))
 
   private def decode(attempt: Try[JwtClaim]): Either[AuthProblem, JwtClaim] =
-    attempt match
-      case Success(claim) => Right(claim)
-      case Failure(error) =>
-        // jwt-scala names the check that failed ("The token is expired") and not the key, so those messages stay the
-        // client's clue. JwtLengthException is the one that interpolates the raw bearer; that string is the 401 body.
-        val detail = error match
-          case _: JwtLengthException => JwtVerifier.MalformedCredential
-          case other                 => Option(other.getMessage).getOrElse(other.getClass.getSimpleName)
-        Left(AuthProblem.Unauthenticated(detail))
+    attempt.toEither.left.map(error => AuthProblem.Unauthenticated(detailOf(error)))
+
+  // jwt-scala names the check that failed ("The token is expired") and not the key, so those messages stay the client's
+  // clue. JwtLengthException is the one that interpolates the raw bearer; that string is the 401 body.
+  private def detailOf(error: Throwable): String = error match
+    case _: JwtLengthException => JwtVerifier.MalformedCredential
+    case other                 => Option(other.getMessage).getOrElse(other.getClass.getSimpleName)
 
   /** The claims a signature does not cover: who issued it, who it was for, and who it is about. */
   private def check(claim: JwtClaim): Either[AuthProblem, Principal] =

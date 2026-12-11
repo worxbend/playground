@@ -81,7 +81,7 @@ final class IngestionService(
   /** Ingests an `application/cloudevents-batch+json` document.
     *
     * The outer `Either` is the *document's* validity (not JSON, not an array, too many elements); the inner ones are
-    * per-event. A batch never fails as a whole because one element is bad — see [[HttpBinding.decodeBatch]].
+    * per-event. A batch never fails as a whole because one element is bad — see [[HttpBinding.batchElements]].
     *
     * Elements are published sequentially rather than with `Future.traverse`. Order is not the reason: `publish` hands
     * each record to the publisher's single FIFO sender thread synchronously and in call order, ahead of an idempotent
