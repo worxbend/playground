@@ -21,12 +21,11 @@
 
 package com.worxbend.persistence.search
 
+import com.worxbend.kernel.event.Generators.genTime
 import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.Filters
 import com.worxbend.persistence.Filters.force
-import java.time.Instant
 import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 import org.scalacheck.Gen
 import org.scalacheck.Prop.forAll
@@ -38,14 +37,6 @@ import org.scalacheck.Prop.forAll
   * are a page of the wrong result set.
   */
 final class CursorSuite extends munit.ScalaCheckSuite:
-
-  private val genTime: Gen[OffsetDateTime] =
-    for
-      epochSecond <- Gen.choose(0L, 4102444800L)
-      nanos <- Gen.choose(0, 999999999)
-      quarters <- Gen.choose(-56, 56)
-    yield OffsetDateTime
-      .ofInstant(Instant.ofEpochSecond(epochSecond, nanos.toLong), ZoneOffset.ofTotalSeconds(quarters * 900))
 
   private val genUuid: Gen[UUID] =
     for

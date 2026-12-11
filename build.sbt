@@ -196,7 +196,7 @@ lazy val kernel = domainLibrary("kernel")
 
 /** CloudEvents wire adapters: envelope to SDK, Kafka content modes, trace-context propagation. */
 lazy val eventing = library("eventing")
-  .dependsOn(kernel)
+  .dependsOn(kernel % "compile->compile;test->test")
   .settings(
     libraryDependencies ++= cloudEvents ++ Seq(kafkaClients),
     libraryDependencies += "io.opentelemetry" % "opentelemetry-api" % Versions.OpenTelemetry,
@@ -208,7 +208,7 @@ lazy val eventing = library("eventing")
 
 /** Postgres access: connection pooling, jsonb codecs, the filter-to-SQL compiler, and the Flyway migrations. */
 lazy val persistence = library("persistence")
-  .dependsOn(kernel)
+  .dependsOn(kernel % "compile->compile;test->test")
   .settings(
     libraryDependencies ++= persistenceDeps,
     // IT-scoped: a real Postgres via Testcontainers. Absent from Test so the

@@ -21,6 +21,7 @@
 
 package com.worxbend.persistence
 
+import com.worxbend.kernel.event.Generators
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.NumOp
 import com.worxbend.kernel.search.Severity
@@ -43,8 +44,7 @@ import org.scalacheck.Gen
   */
 object Filters:
 
-  def force[A](result: Either[String, A]): A =
-    result.fold(message => throw IllegalArgumentException(message), identity)
+  export Generators.force
 
   /** Built rather than written as an escape sequence: a literal NUL is the character most easily lost in a copy or a
     * reformat, and it is exactly the byte a naive escaper silently drops.
