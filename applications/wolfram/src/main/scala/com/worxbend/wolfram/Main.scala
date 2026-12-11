@@ -102,7 +102,7 @@ object WolframApp:
     val verifier = releasingOnFailure(closeTelemetry)(verifierFor(config.auth))
     val vertx = releasingOnFailure(closeTelemetry)(Vertx.vertx())
     val closeVertx = Release("closing Vert.x", () => await(vertx.close()))
-    val metrics = IngestMetrics(telemetry.registry)
+    val metrics = releasingOnFailure(closeTelemetry, closeVertx)(IngestMetrics(telemetry.registry))
     val publisher =
       releasingOnFailure(closeTelemetry, closeVertx)(
         KafkaEventPublisher.start(config.publisher, metrics, telemetry.tracing)

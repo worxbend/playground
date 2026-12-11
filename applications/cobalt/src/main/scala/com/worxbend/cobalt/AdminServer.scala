@@ -210,9 +210,13 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
 
   /** Binds and starts. Idempotent only in the sense that a second call is a bug — it would leak the first listener, so
     * it throws rather than quietly rebinding.
+    *
+    * The early check fails a sequential second call before it binds anything. Two concurrent calls can both pass it, so
+    * the listener is adopted with a compare-and-set: the loser stops the server it just started and throws, rather than
+    * overwriting the winner's and leaking it.
     */
   def start(): Unit =
-    if listener.get().isDefined then throw IllegalStateException("the admin server is already started")
+    if listener.get().isDefined then throw alreadyStarted()
     cask.main.Main.silenceJboss()
     val server = Undertow.builder.addHttpListener(bindPort, bindHost).setHandler(defaultHandler).build
     try server.start()
@@ -220,8 +224,12 @@ final class AdminServer(routes: CobaltRoutes, bindHost: String, bindPort: Int)
       case NonFatal(error) =>
         server.stop()
         throw error
-    listener.set(Some(server))
+    if !listener.compareAndSet(None, Some(server)) then
+      server.stop()
+      throw alreadyStarted()
     logger.info(s"cobalt admin endpoints listening on $bindHost:$boundPort")
+
+  private def alreadyStarted(): IllegalStateException = IllegalStateException("the admin server is already started")
 
   /** The port actually bound, which differs from the configured one whenever the configuration asks for `0` — the way a
     * test takes an ephemeral port instead of racing for a fixed one.

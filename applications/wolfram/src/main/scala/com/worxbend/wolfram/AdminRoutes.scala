@@ -108,5 +108,8 @@ object AdminRoutes:
     * Kept on this operational router rather than left to the Swagger UI bundle's own `/docs/openapi.yaml`, because
     * `/openapi.json` at the root is the conventional place a code generator looks and it should not move just because
     * the UI is mounted somewhere. Both render the same model.
+    *
+    * Lazy and kept: the document is a constant of the build, so rendering it per request only spent event-loop time.
+    * Lazy rather than eager so a process that never serves it never builds it.
     */
-  def openApi: Reply = reply(200, ApiDocs.json())
+  lazy val openApi: Reply = reply(200, ApiDocs.json())

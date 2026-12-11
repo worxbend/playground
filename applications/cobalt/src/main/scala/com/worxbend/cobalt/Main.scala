@@ -270,17 +270,7 @@ object CobaltApp extends StrictLogging:
         auth
       )
       val adminServer = AdminServer(routes, config.server.host, config.server.port)
-      try adminServer.start()
-      catch
-        case NonFatal(error) =>
-          // `start` throws before the listener is stored, so the unbind task must not be registered: it would stop
-          // an executor this catch already released.
-          quietly("stopping the admin server")(adminServer.stop())
-          throw error
-      shutdown.addTask(CoordinatedShutdown.PhaseServiceUnbind, "stop-admin-server"): () =>
-        Future:
-          quietly("stopping the admin server")(adminServer.stop())
-          Done
+      bindAdmin(adminServer, shutdown, blockingIo)
       logger.info(
         if config.auth.enabled then
           s"admin authentication: ${config.auth.algorithm}, scopes " +
@@ -291,11 +281,34 @@ object CobaltApp extends StrictLogging:
       CobaltApp(adminServer, supervisor, system)
     catch case NonFatal(error) => abortStart(openedSystem.get(), () => closeOpened(), error)
 
-  /** Runs the closes armed so far and stops the actor system, then rethrows the boot failure.
+  /** Binds the admin listener and registers its stop on `shutdown`.
+    *
+    * The task is registered only after a successful bind: `start` throws before the listener is stored, so a task
+    * registered first would stop an executor the catch below already released. The stop runs on `blockingIo` because
+    * Undertow's `stop` blocks until its workers exit, and on Pekko's default dispatcher that would hold a thread the
+    * consumer drain in the same shutdown needs.
+    */
+  private def bindAdmin(server: AdminServer, shutdown: CoordinatedShutdown, blockingIo: ExecutionContext): Unit =
+    try server.start()
+    catch
+      case NonFatal(error) =>
+        quietly("stopping the admin server")(server.stop())
+        throw error
+    shutdown.addTask(CoordinatedShutdown.PhaseServiceUnbind, "stop-admin-server"): () =>
+      Future {
+        quietly("stopping the admin server")(server.stop())
+        Done
+      }(using blockingIo)
+
+  /** Stops the actor system, runs the closes armed so far, then rethrows the boot failure.
     *
     * `pekko.daemonic` defaults to off. A system created before the auth or bind failure would otherwise keep the
     * process alive with the pools and Kafka clients still open. The timeout covers the consumer drain that
     * [[EventConsumer]] registers on the same shutdown.
+    *
+    * The armed closes run whether or not the shutdown finished: a failure before the close-resources task was
+    * registered leaves a shutdown that succeeds having closed nothing. The slots are run-once, so when that task did
+    * run, this second pass is a no-op.
     */
   private[cobalt] def abortStart(system: Option[ActorSystem], close: () => Unit, error: Throwable): Nothing =
     system match
@@ -310,8 +323,8 @@ object CobaltApp extends StrictLogging:
             logger.warn(
               s"shutdown after a failed start did not finish: ${Throwables.describe(during)}"
             )
-            close()
             val _ = created.terminate()
+        finally close()
       case None =>
         close()
     throw error
