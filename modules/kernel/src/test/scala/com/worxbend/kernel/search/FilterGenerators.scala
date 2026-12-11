@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.search
 
+import com.worxbend.kernel.event.Generators.force
 import io.circe.Json
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -34,9 +35,6 @@ import org.scalacheck.Gen
   * exercise the encoder's rejection path, which has its own test.
   */
 object FilterGenerators:
-
-  def force[A](result: Either[String, A]): A =
-    result.fold(message => throw IllegalArgumentException(message), identity)
 
   private val genValue: Gen[String] =
     Gen.oneOf(
@@ -56,6 +54,9 @@ object FilterGenerators:
   private val genTags: Gen[Filter] =
     Gen.choose(1, 3).flatMap(n => Gen.listOfN(n, genTag)).map(ts => force(Filter.tagsAll(ts)))
 
+  /** Quarter-hour offsets for the reason `Generators.genTime` gives. Whole seconds because sub-second rendering is
+    * already that generator's job under the envelope codec; here it would only lengthen a shrunk permalink.
+    */
   private val genTime: Gen[OffsetDateTime] =
     for
       epochSecond <- Gen.choose(0L, 4102444800L)

@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.search
 
+import com.worxbend.kernel.event.Generators.force
 import io.circe.Json
 import java.time.OffsetDateTime
 import org.scalacheck.Prop.forAll
@@ -100,17 +101,17 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assertEquals(FilterQuery.decode("?v=1"), Right(None))
 
   test("the spelling is the readable one the ADR shows"):
-    val filter = FilterGenerators.force(
+    val filter = force(
       Filter.and(
         Vector(
-          FilterGenerators.force(Filter.occurred(Some(OffsetDateTime.parse("2026-07-01T00:00:00Z")), None)),
-          FilterGenerators.force(Filter.typeIn(Vector("com.worxbend.iot.alarm"))),
-          FilterGenerators.force(Filter.deviceIn(Vector("smoke-1"))),
-          FilterGenerators.force(Filter.tagsAll(Vector("indoor"))),
+          force(Filter.occurred(Some(OffsetDateTime.parse("2026-07-01T00:00:00Z")), None)),
+          force(Filter.typeIn(Vector("com.worxbend.iot.alarm"))),
+          force(Filter.deviceIn(Vector("smoke-1"))),
+          force(Filter.tagsAll(Vector("indoor"))),
           Filter.severityAtLeast(Severity.Warn),
-          FilterGenerators.force(Filter.payloadCmp("temperature", NumOp.Gt, BigDecimal(21))),
-          FilterGenerators.force(Filter.extensionEq("tenantid", "acme")),
-          FilterGenerators.force(Filter.fullText("smoke"))
+          force(Filter.payloadCmp("temperature", NumOp.Gt, BigDecimal(21))),
+          force(Filter.extensionEq("tenantid", "acme")),
+          force(Filter.fullText("smoke"))
         )
       )
     )
@@ -126,13 +127,13 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     val decoded = FilterQuery.decode("v=1&type=com.worxbend.iot.alarm&severity=>=warn&device=a&device=b&q=smoke")
     val expected = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.typeIn(Vector("com.worxbend.iot.alarm"))),
-        FilterGenerators.force(Filter.deviceIn(Vector("a", "b"))),
+        force(Filter.typeIn(Vector("com.worxbend.iot.alarm"))),
+        force(Filter.deviceIn(Vector("a", "b"))),
         Filter.severityAtLeast(Severity.Warn),
-        FilterGenerators.force(Filter.fullText("smoke"))
+        force(Filter.fullText("smoke"))
       )
     )
-    assertEquals(decoded, Right(Some(FilterGenerators.force(expected))))
+    assertEquals(decoded, Right(Some(force(expected))))
 
   test("a bare severity is accepted as well as the >= spelling"):
     assertEquals(FilterQuery.decode("v=1&severity=warn"), FilterQuery.decode("v=1&severity=>=warn"))
@@ -152,7 +153,7 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("repeated dimension parameters union into one leaf"):
     assertEquals(
       FilterQuery.decode("v=1&type=a&type=b&type=a"),
-      Right(Some(FilterGenerators.force(Filter.typeIn(Vector("a", "b")))))
+      Right(Some(force(Filter.typeIn(Vector("a", "b")))))
     )
 
   test("a missing or unknown version is reported rather than guessed"):
@@ -194,8 +195,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     // prevent. Reported the same way `Or` and `Not` are, which routes it to a saved search (ADR §6.3).
     val types = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.typeIn(Vector("a"))),
-        FilterGenerators.force(Filter.typeIn(Vector("b")))
+        force(Filter.typeIn(Vector("a"))),
+        force(Filter.typeIn(Vector("b")))
       )
     )
     assertEquals(FilterQuery.encode(types.toOption), Left(FilterError.NotPermalinkable(clash("type"))))
@@ -208,23 +209,23 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     // AST, so the round trip is not an identity and the codec says so instead of quietly canonicalising.
     val split = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.occurred(Some(OffsetDateTime.parse("2026-07-01T00:00:00Z")), None)),
-        FilterGenerators.force(Filter.occurred(None, Some(OffsetDateTime.parse("2026-08-01T00:00:00Z"))))
+        force(Filter.occurred(Some(OffsetDateTime.parse("2026-07-01T00:00:00Z")), None)),
+        force(Filter.occurred(None, Some(OffsetDateTime.parse("2026-08-01T00:00:00Z"))))
       )
     )
     assert(FilterQuery.encode(split.toOption).isLeft)
     // Two equalities on one extension name collide; two names are an ordinary conjunction and still encode.
     val sameName = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.extensionEq("tenantid", "acme")),
-        FilterGenerators.force(Filter.extensionEq("tenantid", "other"))
+        force(Filter.extensionEq("tenantid", "acme")),
+        force(Filter.extensionEq("tenantid", "other"))
       )
     )
     assertEquals(FilterQuery.encode(sameName.toOption), Left(FilterError.NotPermalinkable(clash("ext.tenantid"))))
     val twoNames = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.extensionEq("tenantid", "acme")),
-        FilterGenerators.force(Filter.extensionEq("sequence", "7"))
+        force(Filter.extensionEq("tenantid", "acme")),
+        force(Filter.extensionEq("sequence", "7"))
       )
     )
     assert(FilterQuery.encode(twoNames.toOption).isRight)
@@ -232,8 +233,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("a repeated payload comparison is not a clash, because a range is how the grammar spells it"):
     val range = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.payloadCmp("temperature", NumOp.Gte, BigDecimal(18))),
-        FilterGenerators.force(Filter.payloadCmp("temperature", NumOp.Lt, BigDecimal(24)))
+        force(Filter.payloadCmp("temperature", NumOp.Gte, BigDecimal(18))),
+        force(Filter.payloadCmp("temperature", NumOp.Lt, BigDecimal(24)))
       )
     )
     assertEquals(FilterQuery.encode(range.toOption).map(FilterQuery.decode), Right(Right(range.toOption)))
@@ -243,9 +244,9 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     // surrogate pair into two `?`, which searched for something the user did not type and reported no error.
     assertEquals(
       FilterQuery.decode("v=1&q=smoke 🔥"),
-      Right(Some(FilterGenerators.force(Filter.fullText("smoke 🔥"))))
+      Right(Some(force(Filter.fullText("smoke 🔥"))))
     )
-    val filter = FilterGenerators.force(Filter.fullText("🔥 kitchen 🧯"))
+    val filter = force(Filter.fullText("🔥 kitchen 🧯"))
     assertEquals(FilterQuery.encode(Some(filter)).map(FilterQuery.decode), Right(Right(Some(filter))))
 
   test("a time bound no timestamptz could hold is reported, not handed to the database"):
@@ -259,13 +260,13 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     )
 
   test("a filter with Or or Not has no permalink and says so"):
-    val a = FilterGenerators.force(Filter.typeIn(Vector("a")))
-    val b = FilterGenerators.force(Filter.deviceIn(Vector("b")))
+    val a = force(Filter.typeIn(Vector("a")))
+    val b = force(Filter.deviceIn(Vector("b")))
     assert(FilterQuery.encode(Filter.or(Vector(a, b)).toOption).isLeft)
     assert(FilterQuery.encode(Some(Filter.not(a))).isLeft)
 
   test("payload containment survives as compact JSON"):
-    val filter = FilterGenerators.force(
+    val filter = force(
       Filter.payloadContains(Json.obj("room" -> Json.fromString("kitchen"), "state" -> Json.fromString("open")))
     )
     val encoded = FilterQuery.encode(Some(filter))
@@ -273,17 +274,17 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assertEquals(encoded.map(FilterQuery.decode), Right(Right(Some(filter))))
 
   test("values containing reserved URL characters round-trip"):
-    val filter = FilterGenerators.force(Filter.sourceIn(Vector("https://home.example/a b?c=d&e", "x+y", "100%")))
+    val filter = force(Filter.sourceIn(Vector("https://home.example/a b?c=d&e", "x+y", "100%")))
     assertEquals(FilterQuery.encode(Some(filter)).map(FilterQuery.decode), Right(Right(Some(filter))))
 
   test("a URI keeps its colons and slashes so the link stays hand-editable"):
-    val filter = FilterGenerators.force(Filter.sourceIn(Vector("https://home.example/gateway/1")))
+    val filter = force(Filter.sourceIn(Vector("https://home.example/gateway/1")))
     assertEquals(FilterQuery.encode(Some(filter)), Right("v=1&source=https://home.example/gateway/1"))
 
   test("a plus sign in a hand-typed link decodes as a space, as form encoding implies"):
     assertEquals(
       FilterQuery.decode("v=1&q=smoke+detected"),
-      Right(Some(FilterGenerators.force(Filter.fullText("smoke detected"))))
+      Right(Some(force(Filter.fullText("smoke detected"))))
     )
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -294,13 +295,13 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   // ---------------------------------------------------------------------------------------------------------------
 
   test("a payload comparison is a prefixed key with the operator leading the value"):
-    val filter = FilterGenerators.force(Filter.payloadCmp("sensor.temperature", NumOp.Gte, BigDecimal("21.5")))
+    val filter = force(Filter.payloadCmp("sensor.temperature", NumOp.Gte, BigDecimal("21.5")))
     assertEquals(FilterQuery.encode(Some(filter)), Right("v=1&data.sensor.temperature=%3E%3D21.5"))
     assertEquals(FilterQuery.decode("v=1&data.sensor.temperature=>=21.5"), Right(Some(filter)))
 
   test("every comparison operator survives the round trip, including the two human spellings"):
     NumOp.values.foreach: op =>
-      val filter = FilterGenerators.force(Filter.payloadCmp("value", op, BigDecimal(3)))
+      val filter = force(Filter.payloadCmp("value", op, BigDecimal(3)))
       assertEquals(FilterQuery.encode(Some(filter)).map(FilterQuery.decode), Right(Right(Some(filter))), op.toString)
     // `=` and `<>` are what a person types; they mean the jsonpath `==` and `!=` the encoder writes back.
     assertEquals(FilterQuery.decode("v=1&data.value=%3D3"), FilterQuery.decode("v=1&data.value=%3D%3D3"))
@@ -309,13 +310,13 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("a bare number with no operator means equality, which is what a person typing a URL expects"):
     assertEquals(
       FilterQuery.decode("v=1&data.value=3"),
-      Right(Some(FilterGenerators.force(Filter.payloadCmp("value", NumOp.Eq, BigDecimal(3)))))
+      Right(Some(force(Filter.payloadCmp("value", NumOp.Eq, BigDecimal(3)))))
     )
 
   test("the permalink carries the plain decimal form, never scientific notation"):
     // `BigDecimal#toString` would write `1E+8` here. `+` percent-encodes to `%2B`, so the readable half of the
     // grammar would be three characters of noise for a number the user typed as 100000000.
-    val filter = FilterGenerators.force(Filter.payloadCmp("value", NumOp.Gt, BigDecimal("1E+8")))
+    val filter = force(Filter.payloadCmp("value", NumOp.Gt, BigDecimal("1E+8")))
     assertEquals(FilterQuery.encode(Some(filter)), Right("v=1&data.value=%3E100000000"))
     assertEquals(FilterQuery.decode("v=1&data.value=>100000000"), Right(Some(filter)))
 
@@ -323,11 +324,11 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     val decoded = FilterQuery.decode("v=1&data.temperature=>=18&data.temperature=<24")
     val expected = Filter.and(
       Vector(
-        FilterGenerators.force(Filter.payloadCmp("temperature", NumOp.Gte, BigDecimal(18))),
-        FilterGenerators.force(Filter.payloadCmp("temperature", NumOp.Lt, BigDecimal(24)))
+        force(Filter.payloadCmp("temperature", NumOp.Gte, BigDecimal(18))),
+        force(Filter.payloadCmp("temperature", NumOp.Lt, BigDecimal(24)))
       )
     )
-    assertEquals(decoded, Right(Some(FilterGenerators.force(expected))))
+    assertEquals(decoded, Right(Some(force(expected))))
     assertEquals(
       decoded.map(f => FilterQuery.encode(f)),
       Right(Right("v=1&data.temperature=%3E%3D18&data.temperature=%3C24"))
@@ -345,9 +346,9 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
 
   test("an extension value keeps every character a CloudEvents attribute may contain"):
     val traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    val filter = FilterGenerators.force(Filter.extensionEq("traceparent", traceparent))
+    val filter = force(Filter.extensionEq("traceparent", traceparent))
     assertEquals(FilterQuery.encode(Some(filter)).map(FilterQuery.decode), Right(Right(Some(filter))))
-    val awkward = FilterGenerators.force(Filter.extensionEq("tenantid", "a=b&c d%e+f"))
+    val awkward = force(Filter.extensionEq("tenantid", "a=b&c d%e+f"))
     assertEquals(FilterQuery.encode(Some(awkward)).map(FilterQuery.decode), Right(Right(Some(awkward))))
 
   test("a malformed prefixed key is reported against itself, never dropped"):

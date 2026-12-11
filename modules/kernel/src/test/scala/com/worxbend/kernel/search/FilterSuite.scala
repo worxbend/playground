@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.search
 
+import com.worxbend.kernel.event.Generators.force
 import io.circe.Json
 import io.circe.parser
 import java.time.OffsetDateTime
@@ -38,12 +39,15 @@ final class FilterSuite extends munit.ScalaCheckSuite:
   private val t0 = OffsetDateTime.parse("2026-07-01T00:00:00Z")
   private val t1 = OffsetDateTime.parse("2026-08-01T00:00:00Z")
 
+  private def refusedWith(result: Either[String, Filter], prefix: String): Unit =
+    assert(result.left.exists(_.startsWith(prefix)), clue(result))
+
   test("a time range with no bounds is rejected"):
-    assert(Filter.occurred(None, None).isLeft)
+    assertEquals(Filter.occurred(None, None), Left("a time range needs at least one bound"))
 
   test("an inverted or empty time range is rejected"):
-    assert(Filter.occurred(Some(t1), Some(t0)).isLeft)
-    assert(Filter.occurred(Some(t0), Some(t0)).isLeft)
+    refusedWith(Filter.occurred(Some(t1), Some(t0)), "time range is empty")
+    refusedWith(Filter.occurred(Some(t0), Some(t0)), "time range is empty")
 
   test("a half-open time range is accepted"):
     assert(Filter.occurred(Some(t0), None).isRight)
@@ -55,10 +59,10 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     // and by any future caller — so the bound is the constructor's, not the codec's. A year 999999999 bound compiles
     // to `occurred_at >= ?` and PostgreSQL answers `22008 datetime field overflow`.
     val far = OffsetDateTime.parse("+999999999-01-01T00:00:00Z")
-    assert(Filter.occurred(Some(far), None).isLeft)
-    assert(Filter.occurred(None, Some(far)).isLeft)
-    assert(Filter.occurred(Some(t0), Some(far)).isLeft)
-    assert(Filter.occurred(Some(OffsetDateTime.MIN), Some(t0)).isLeft)
+    refusedWith(Filter.occurred(Some(far), None), "time bound '")
+    refusedWith(Filter.occurred(None, Some(far)), "time bound '")
+    refusedWith(Filter.occurred(Some(t0), Some(far)), "time bound '")
+    refusedWith(Filter.occurred(Some(OffsetDateTime.MIN), Some(t0)), "time bound '")
 
   test("the last instant a four-digit year can name is still a legal bound"):
     assert(Filter.occurred(Some(t0), Some(OffsetDateTime.parse("9999-12-31T23:59:59Z"))).isRight)
@@ -118,7 +122,7 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assert(NumLit(BigDecimal("1" * NumLit.MaxPrecision)).isRight)
     assert(Filter.payloadCmp("t", NumOp.Gt, BigDecimal("1E+2000000000")).isLeft)
     // The widest accepted value still renders short enough to read.
-    val widest = FilterGenerators.force(NumLit(BigDecimal("1E-18")))
+    val widest = force(NumLit(BigDecimal("1E-18")))
     assertEquals(widest.bigDecimal.toPlainString, "0.000000000000000001")
 
   property("NumLit is idempotent and canonical"):
@@ -132,8 +136,8 @@ final class FilterSuite extends munit.ScalaCheckSuite:
       (fromPlain == once) :| s"the plain spelling of $number gave $fromPlain, not $once"
 
   test("a validated path renders a jsonpath expression with nothing to escape"):
-    val path = FilterGenerators.force(JsonPath.parse("sensor.temperature"))
-    val value = FilterGenerators.force(NumLit(BigDecimal("21.5")))
+    val path = force(JsonPath.parse("sensor.temperature"))
+    val value = force(NumLit(BigDecimal("21.5")))
     assertEquals(path.jsonPath, "$.sensor.temperature")
     assertEquals(path.jsonPathPredicate(NumOp.Gte, value), "$.sensor.temperature ? (@ >= 21.5)")
     assert(!path.jsonPathPredicate(NumOp.Gt, value).contains("'"))
@@ -189,10 +193,10 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assertEquals(Filter.and(Vector(leaf, leaf)), Right(leaf))
 
   test("nested conjunctions are flattened so one filter has one representation"):
-    val a = FilterGenerators.force(Filter.typeIn(Vector("a")))
-    val b = FilterGenerators.force(Filter.deviceIn(Vector("b")))
+    val a = force(Filter.typeIn(Vector("a")))
+    val b = force(Filter.deviceIn(Vector("b")))
     val c = Filter.severityAtLeast(Severity.Error)
-    val nested = Filter.and(Vector(FilterGenerators.force(Filter.and(Vector(a, b))), c))
+    val nested = Filter.and(Vector(force(Filter.and(Vector(a, b))), c))
     assertEquals(nested, Filter.and(Vector(c, b, a)))
 
   test("double negation is eliminated"):

@@ -81,22 +81,22 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
       |}""".stripMargin
 
   test("the specification's structured-mode example round-trips exactly"):
-    val json = parser.parse(specExample).toOption.get
+    val json = Generators.force(parser.parse(specExample).left.map(_.getMessage))
     assertEquals(Envelope.decoder.decodeJson(json).map(_.toJson), Right(json))
 
   test("extensions keep their CloudEvents type through the codec"):
-    val envelope = Envelope.parse(specExample).toOption.get
+    val envelope = Generators.force(Envelope.parse(specExample))
     assertEquals(envelope.extensions("comexampleextension1"), AttrValue.Text("value"))
     assertEquals(envelope.extensions("comexampleothervalue"), AttrValue.Num(5))
 
   test("context attributes are never mistaken for extensions"):
-    val envelope = Envelope.parse(specExample).toOption.get
+    val envelope = Generators.force(Envelope.parse(specExample))
     assertEquals(envelope.extensions.keySet, Set("comexampleextension1", "comexampleothervalue"))
     assertEquals(envelope.eventType: String, "com.example.someevent")
     assertEquals(envelope.dataContentType.map(ct => ct: String), Some("application/json"))
 
   test("a reserved attribute placed in extensions is dropped rather than allowed to collide"):
-    val envelope = Envelope.parse(specExample).toOption.get
+    val envelope = Generators.force(Envelope.parse(specExample))
     val tampered = envelope.copy(extensions = envelope.extensions + ("id" -> AttrValue.Text("hijacked")))
     assertEquals(tampered.toJson.hcursor.get[String]("id"), Right("C234-1234-1234"))
 
