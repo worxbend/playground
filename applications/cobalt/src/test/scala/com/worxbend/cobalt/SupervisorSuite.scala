@@ -269,6 +269,33 @@ final class SupervisorSuite extends FunSuite:
     assert(attempted.swap.exists(_.startsWith("could not move offsets")), attempted)
     assert(!supervisor.state.consuming, "the seek got as far as draining, which is what makes an alter take effect")
 
+  test("a consumer start that throws leaves the supervisor failed, and a later resume starts it"):
+    // `Starting` counts as consuming. Left behind by a throwing start, it made `start` and `resume` answer "already
+    // running" over a consumer with no stream, and `consume_running` agreed — until a restart cleared it.
+    val handle = Fixtures.ScriptedHandle()
+    val attempts = Iterator[() => ConsumerHandle](() => throw IllegalStateException("no broker yet"), () => handle)
+    val supervisor = Fixtures.supervisorOver(() => attempts.next()())
+
+    val _ = intercept[IllegalStateException](supervisor.start())
+
+    val failed = statusOf(supervisor)
+    assertEquals(failed.state, RunState.Failed)
+    assert(failed.lastError.exists(_.contains("no broker yet")), failed.lastError)
+    val resumed = Await.result(supervisor.resume(), 10.seconds)
+    assert(resumed.changed, resumed)
+    assertEquals(supervisor.state, RunState.Running)
+
+  test("a restart whose consumer does not start says so, not that the seek failed"):
+    // `committed` moves nothing, so the only step that can fail is the start — and blaming the offsets would send an
+    // operator to retry a seek that already succeeded.
+    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
+    val _ = supervisor.start()
+
+    val attempted = Await.result(supervisor.restart(SeekTarget.Committed, Vector.empty), 10.seconds)
+
+    assert(attempted.swap.exists(_.startsWith("the consumer did not start")), attempted)
+    assertEquals(supervisor.state, RunState.Failed)
+
   // --- what a batch checkpoints -------------------------------------------------------------------------------
 
   private def accounted(coordinates: (Int, Long)*): BatchProcessor.Accounted =

@@ -231,21 +231,31 @@ final class ConsumerSupervisor(
           case Left(problem) => Left(problem)
           case Right(seek)   =>
             if from.consuming then drain(RunState.Stopped)
-            try
-              offsets.alterOffsets(groupId, seek)
-              materialise()
-              logger.info(s"restarted at ${target.name}: ${seek.size} partition(s) moved")
-              Right(RestartOutcome(
-                target,
-                seek.toList.map((p, o) => SeekOffset(p.topic, p.partition, o)).sortBy(s => (s.topic, s.partition)),
-                from
-              ))
-            catch
-              case NonFatal(error) =>
-                // The consumer is stopped and the seek failed: say so, and leave it stopped rather than starting it
-                // against offsets nobody chose. An operator can retry; a silent start cannot be undone.
-                fail(error)
-                Left(s"could not move offsets: ${RecordDecoder.describe(error)}")
+            moveOffsets(seek).flatMap: _ =>
+              try
+                materialise()
+                logger.info(s"restarted at ${target.name}: ${seek.size} partition(s) moved")
+                Right(RestartOutcome(
+                  target,
+                  seek.toList.map((p, o) => SeekOffset(p.topic, p.partition, o)).sortBy(s => (s.topic, s.partition)),
+                  from
+                ))
+              catch
+                // `materialise` has already recorded the failed start; this only names it for the operator, apart
+                // from a failed seek, because any seek asked for has already taken effect.
+                case NonFatal(error) => Left(s"the consumer did not start: ${RecordDecoder.describe(error)}")
+
+  /** Alters the group's offsets, or records why it could not. Called under the transition lock, after the drain.
+    *
+    * A failure leaves the consumer `Failed`, not started against offsets nobody chose. An operator can retry; a silent
+    * start cannot be undone.
+    */
+  private def moveOffsets(seek: Map[TopicPartition, Long]): Either[String, Unit] =
+    try Right(offsets.alterOffsets(groupId, seek))
+    catch
+      case NonFatal(error) =>
+        recordFailure("could not move offsets", error)
+        Left(s"could not move offsets: ${RecordDecoder.describe(error)}")
 
   /** Resolves a [[SeekTarget]] into concrete offsets, or explains why it cannot.
     *
@@ -291,7 +301,14 @@ final class ConsumerSupervisor(
 
   private def materialise(): Unit =
     transitionTo(RunState.Starting)
-    val handle = factory.start()
+    // A start that throws must not leave `Starting` behind: that state counts as consuming, so `start` and `resume`
+    // would report "already running" over a consumer with no stream at all.
+    val handle =
+      try factory.start()
+      catch
+        case NonFatal(error) =>
+          recordFailure("the consumer did not start", error)
+          throw error
     val started = current.updateAndGet(s => s.copy(handle = Some(handle), generation = s.generation + 1))
     // The stream is watched, not awaited. `restarting` retries on failure with backoff, so this callback fires only
     // once that policy is exhausted — which is exactly the moment `failed` becomes the honest state.
@@ -300,7 +317,7 @@ final class ConsumerSupervisor(
         // Normal completion means a drain, and `drain` has already set the state it intended. Overwriting it here
         // would turn every deliberate pause into a `stopped` a moment later.
         ()
-      case Failure(error) => failed(handle, started.generation, error)
+      case Failure(error) => onStreamFailed(handle, started.generation, error)
     transitionTo(RunState.Running)
 
   private def drain(into: RunState): Unit =
@@ -325,10 +342,14 @@ final class ConsumerSupervisor(
     val updated = current.updateAndGet(s => s.copy(state = state, since = clock.instant()))
     logger.info(s"consumer is ${updated.state.name} (generation ${updated.generation})")
 
-  /** Records a failure of the stream the supervisor is running. Called under the transition lock. */
-  private def fail(error: Throwable): Unit =
+  /** Records a seek or start that failed before any stream ran, leaving the consumer `Failed` with the cause.
+    *
+    * Unconditional, unlike [[onStreamFailed]], because there is no handle to be stale: it runs under the transition
+    * lock, on the state that lock's holder just set. `what` names the step for the log line.
+    */
+  private def recordFailure(what: String, error: Throwable): Unit =
     val message = RecordDecoder.describe(error)
-    logger.error(s"the consumer stream failed: $message", error)
+    logger.error(s"$what: $message", error)
     val _ = current.updateAndGet(markFailed(message))
 
   /** Records a stream failure **only if that stream is still the one the supervisor is running.**
@@ -356,7 +377,7 @@ final class ConsumerSupervisor(
     * correct state is the smaller wrong answer. If someone later makes `drain` bump the generation, handle identity and
     * the generation number become equivalent and the paragraph above needs rewriting.
     */
-  private def failed(handle: ConsumerHandle, generation: Int, error: Throwable): Unit =
+  private def onStreamFailed(handle: ConsumerHandle, generation: Int, error: Throwable): Unit =
     val message = RecordDecoder.describe(error)
     val previous = current.getAndUpdate(s => if s.handle.exists(_ eq handle) then markFailed(message)(s) else s)
     if previous.handle.exists(_ eq handle) then logger.error(s"the consumer stream failed: $message", error)
