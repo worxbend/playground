@@ -29,11 +29,10 @@ import scala.concurrent.Future
 /** What the broker said when it accepted a record.
   *
   * Returned to the client because the triple `(topic, partition, offset)` is the only receipt that lets an operator
-  * find the event again with `kcat` when someone asks "did my event arrive". `key` is included because it is the
-  * partition key kernel computed, and a producer that expected its events on one partition can see immediately that
-  * they are not.
+  * find the event again with `kcat` when someone asks "did my event arrive". The partition key the response also
+  * carries is not echoed from the broker: it is `Accepted.partitionKey`, read off the envelope kernel built.
   */
-final case class PublishAck(topic: String, partition: Int, offset: Long, key: String)
+final case class PublishAck(topic: String, partition: Int, offset: Long)
 
 /** The seam between ingestion and Kafka.
   *

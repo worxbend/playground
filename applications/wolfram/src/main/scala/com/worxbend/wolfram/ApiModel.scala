@@ -152,7 +152,7 @@ object ApiModel:
     * The encoding is `URLEncoder`'s form encoding, not RFC 3986 percent-encoding: a space becomes `+`, so a client
     * splitting the name must decode each segment with a form decoder.
     */
-  def resourceName(source: Source, id: EventId): String =
+  private def resourceName(source: Source, id: EventId): String =
     def encode(value: String): String =
       java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)
     s"$Collection/${encode(source)}:${encode(id)}"

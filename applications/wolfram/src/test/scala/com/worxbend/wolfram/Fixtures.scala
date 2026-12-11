@@ -118,7 +118,7 @@ object Fixtures:
     def brokerReachable: Boolean = reachable
     def close(): Unit = ()
 
-  val ack: PublishAck = PublishAck("events.cloudevents.v1", 3, 42L, "/gateway/kitchen#kitchen-thermostat")
+  val ack: PublishAck = PublishAck("events.cloudevents.v1", 3, 42L)
 
   /** The publisher every "the broker is down" test uses. */
   def unavailable: StubPublisher =

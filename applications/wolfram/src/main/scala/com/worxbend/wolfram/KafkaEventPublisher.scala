@@ -195,7 +195,7 @@ final class KafkaEventPublisher(
         */
       def succeed(metadata: RecordMetadata): Unit =
         val elapsed = System.nanoTime() - started
-        val ack = Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
+        val ack = Right(PublishAck(metadata.topic, metadata.partition, metadata.offset))
         try
           span.end()
           metrics.published(topic, Meters.Outcome.Success, elapsed)
@@ -240,7 +240,7 @@ object KafkaEventPublisher:
   /** OTel semantic-convention attributes for a Kafka produce. Spelled out rather than taken from
     * `opentelemetry-semconv`'s incubating classes, which rename constants between minor versions.
     */
-  def attributesOf(topic: String, key: String): Attributes =
+  private def attributesOf(topic: String, key: String): Attributes =
     Attributes
       .builder()
       .put(MessagingSystem, "kafka")

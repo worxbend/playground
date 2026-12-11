@@ -157,7 +157,7 @@ object DeadLetter:
   /** The dead-letter body is plain JSON, not `application/cloudevents+json`: the *envelope* is the CloudEvent, and its
     * `data` is this record. Spelling the inner type as a CloudEvent too would invite a reader to unwrap twice.
     */
-  val PayloadContentType: ContentType =
+  private[eventing] val PayloadContentType: ContentType =
     ContentType("application/json").getOrElse(throw IllegalStateException("dead-letter content type is invalid"))
 
   /** Used only if the origin coordinates somehow produce a blank id, which `Topics.dlqKey` cannot. Present so

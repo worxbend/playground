@@ -74,7 +74,7 @@ object KafkaTrace:
   val TraceState: String = "tracestate"
 
   /** The propagator used when a caller does not supply one. See the object Scaladoc for why this is not a no-op. */
-  val defaultPropagator: TextMapPropagator = W3CTraceContextPropagator.getInstance()
+  private[eventing] val defaultPropagator: TextMapPropagator = W3CTraceContextPropagator.getInstance()
 
   /** Adapts Kafka's mutable `Headers` to OTel's write side. */
   private val setter: TextMapSetter[Headers] =
