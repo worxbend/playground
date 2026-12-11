@@ -58,12 +58,20 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
 
   property("encoding then decoding a flat filter is the identity"):
     forAll(FilterGenerators.genFlatFilter): filter =>
-      FilterQuery.encode(Some(filter)).map(FilterQuery.decode) == Right(Right(Some(filter)))
+      assertEquals(
+        FilterQuery.encode(Some(filter)).map(FilterQuery.decode),
+        Right(Right(Some(filter))),
+        filter.toString
+      )
 
   property("re-encoding a decoded permalink reproduces it, so a content hash over it is stable"):
     forAll(FilterGenerators.genFlatFilter): filter =>
       val link = FilterQuery.encode(Some(filter))
-      link.flatMap(FilterQuery.decode(_).left.map(_.head)).flatMap(FilterQuery.encode) == link
+      assertEquals(
+        link.flatMap(FilterQuery.decode(_).left.map(_.head)).flatMap(FilterQuery.encode),
+        link,
+        filter.toString
+      )
 
   property("branch order in the AST does not change the permalink"):
     forAll(FilterGenerators.genFlatFilter): filter =>
@@ -71,7 +79,11 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
       // sorted AST again.
       val leaves = Filter.leaves(filter)
       val unsorted = if leaves.sizeIs >= 2 then Branches.of(leaves.reverse).map(Filter.And(_)) else Right(filter)
-      unsorted.map(f => FilterQuery.encode(Some(f))) == Right(FilterQuery.encode(Some(filter)))
+      assertEquals(
+        unsorted.map(f => FilterQuery.encode(Some(f))),
+        Right(FilterQuery.encode(Some(filter))),
+        filter.toString
+      )
 
   property("decoding never throws, whatever the input"):
     forAll(org.scalacheck.Gen.asciiPrintableStr): raw =>
@@ -79,7 +91,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
 
   property("every encoded permalink carries its version"):
     forAll(FilterGenerators.genFlatFilter): filter =>
-      FilterQuery.encode(Some(filter)).exists(_.startsWith("v=1"))
+      val encoded = FilterQuery.encode(Some(filter))
+      assert(encoded.exists(_.startsWith("v=1")), encoded)
 
   test("the empty filter is a valid permalink, not an error"):
     assertEquals(FilterQuery.encode(None), Right("v=1"))

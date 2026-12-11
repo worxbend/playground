@@ -159,8 +159,19 @@ final class PartitionCalendarSuite extends munit.FunSuite:
     assertEquals(PartitionCalendar.headroom(now, many), PartitionCalendar.MaxHeadroom)
 
   test("a negative window and a retention that keeps nothing are rejected rather than silently reinterpreted"):
-    intercept[IllegalArgumentException](PartitionCalendar.window(at("2026-09-01T00:00:00Z"), monthsAhead = -1))
-    intercept[IllegalArgumentException](PartitionCalendar.expired(at("2026-09-01T00:00:00Z"), 0, Vector.empty))
-    intercept[IllegalArgumentException](PartitionPolicy(-1, None, 5.seconds))
-    intercept[IllegalArgumentException](PartitionPolicy(3, Some(0), 5.seconds))
-    intercept[IllegalArgumentException](PartitionPolicy(3, None, 0.seconds))
+    val negativeWindow = "requirement failed: monthsAhead must not be negative, was -1"
+    interceptMessage[IllegalArgumentException](negativeWindow)(
+      PartitionCalendar.window(at("2026-09-01T00:00:00Z"), monthsAhead = -1)
+    )
+    interceptMessage[IllegalArgumentException](
+      "requirement failed: retainMonths must keep at least the current month, was 0"
+    )(
+      PartitionCalendar.expired(at("2026-09-01T00:00:00Z"), 0, Vector.empty)
+    )
+    interceptMessage[IllegalArgumentException](negativeWindow)(PartitionPolicy(-1, None, 5.seconds))
+    interceptMessage[IllegalArgumentException](
+      "requirement failed: retainMonths must keep at least the current month, was Some(0)"
+    )(PartitionPolicy(3, Some(0), 5.seconds))
+    interceptMessage[IllegalArgumentException]("requirement failed: detachLockTimeout must be positive, was 0 seconds")(
+      PartitionPolicy(3, None, 0.seconds)
+    )

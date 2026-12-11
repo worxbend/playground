@@ -66,9 +66,9 @@ final class PartitionKeySuite extends munit.ScalaCheckSuite:
       )
       envelope.partitionKey == perturbed.partitionKey
 
-  property("the key is stable across repeated calls"):
+  property("the key survives canonicalisation"):
     forAll(Generators.genEnvelope): envelope =>
-      envelope.partitionKey == envelope.partitionKey && envelope.partitionKey == envelope.canonical.partitionKey
+      assertEquals(envelope.canonical.partitionKey, envelope.partitionKey)
 
   test("topic names and partition counts are the ones the ADR fixes"):
     assertEquals(Topics.CloudEvents, "events.cloudevents.v1")

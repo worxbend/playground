@@ -140,8 +140,12 @@ final class PartitionDdlSuite extends munit.FunSuite:
         assert(name.matches("cloud_event_\\d{4}_\\d{2}"), s"$name escapes the identifier shape")
 
   test("a year outside four digits is refused rather than rendered into DDL"):
-    intercept[IllegalArgumentException](MonthPartition(YearMonth.of(12345, 6)).name)
-    intercept[IllegalArgumentException](MonthPartition(YearMonth.of(-1, 6)).name)
+    interceptMessage[IllegalArgumentException](
+      "requirement failed: 'cloud_event_12345_06' is not a partition name this module will ever put into DDL"
+    )(MonthPartition(YearMonth.of(12345, 6)).name)
+    interceptMessage[IllegalArgumentException](
+      "requirement failed: 'cloud_event_-001_06' is not a partition name this module will ever put into DDL"
+    )(MonthPartition(YearMonth.of(-1, 6)).name)
 
   test("a month that already exists still gets its storage options"):
     val now = Instant.parse("2026-09-15T00:00:00Z")

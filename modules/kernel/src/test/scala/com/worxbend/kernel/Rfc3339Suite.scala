@@ -86,11 +86,14 @@ final class Rfc3339Suite extends munit.ScalaCheckSuite:
     assertEquals(Rfc3339.atOrBeforeMax(last), last)
 
   test("render refuses an expanded year and a non-zero offset second"):
-    intercept[IllegalArgumentException](Rfc3339.render(OffsetDateTime.parse("+10000-01-01T00:00:00Z")))
-    intercept[IllegalArgumentException](
+    interceptMessage[IllegalArgumentException](
+      "requirement failed: year 10000 is outside 0-9999 that RFC 3339 can spell"
+    )(Rfc3339.render(OffsetDateTime.parse("+10000-01-01T00:00:00Z")))
+    val noSecondsField = "requirement failed: an RFC 3339 offset is ±HH:MM and has no seconds field"
+    interceptMessage[IllegalArgumentException](noSecondsField)(
       Rfc3339.render(OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(3601)))
     )
-    intercept[IllegalArgumentException](
+    interceptMessage[IllegalArgumentException](noSecondsField)(
       Rfc3339.render(OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(-61)))
     )
 

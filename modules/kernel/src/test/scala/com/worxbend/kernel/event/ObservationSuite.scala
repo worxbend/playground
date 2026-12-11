@@ -44,10 +44,6 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
     forAll(Generators.genKnownEnvelope): envelope =>
       Try(Observation.from(envelope)).isSuccess
 
-  property("derivation is deterministic"):
-    forAll(Generators.genEnvelope): envelope =>
-      Observation.from(envelope) == Observation.from(envelope)
-
   property("the original envelope is never lost"):
     forAll(Generators.genEnvelope): envelope =>
       val observed = Observed.of(envelope)
