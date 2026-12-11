@@ -22,8 +22,6 @@
 package com.worxbend.cobalt
 
 import com.worxbend.observability.Telemetry
-import com.worxbend.observability.TelemetryConfig
-import com.worxbend.observability.Tracing
 import scala.concurrent.duration.DurationInt
 
 /** Cask over a real socket.
@@ -43,7 +41,7 @@ final class AdminServerIT extends munit.FunSuite:
 
   private val fixture = FunFixture[(AdminServer, HealthChecks, Telemetry, Fixtures.SupervisorLease)](
     setup = _ =>
-      val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
+      val telemetry = Fixtures.telemetry()
       val health = HealthChecks.create()
       val deadLetters = DeadLetterAdmin(
         Fixtures.StubDeadLetterStore(partitions = Vector(DlqPartitionDepth(0, 0L, 2L))),

@@ -30,6 +30,7 @@ import com.worxbend.persistence.Migrations
 import com.worxbend.persistence.PoolConfig
 import java.sql.Connection
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -199,7 +200,7 @@ abstract class CobaltIT extends munit.FunSuite:
   protected def newTopic(prefix: String, partitions: Int = 1): String =
     val name = s"$prefix-${java.util.UUID.randomUUID()}"
     Using.resource(Admin.create(Map[String, AnyRef]("bootstrap.servers" -> servers).asJava)): admin =>
-      val _ = admin.createTopics(List(NewTopic(name, partitions, 1.toShort)).asJava).all().get()
+      val _ = admin.createTopics(List(NewTopic(name, partitions, 1.toShort)).asJava).all().get(30, TimeUnit.SECONDS)
     name
 
   /** Publishes with the production producer settings, so `acks=all` and idempotence are the ones under test. */

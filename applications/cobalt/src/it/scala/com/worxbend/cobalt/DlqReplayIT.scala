@@ -32,8 +32,6 @@ import com.worxbend.kernel.event.EventType
 import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Subject
-import com.worxbend.observability.Telemetry
-import com.worxbend.observability.TelemetryConfig
 import com.worxbend.observability.Tracing
 import com.worxbend.persistence.repository.PostgresEventRepository
 import io.circe.HCursor
@@ -127,7 +125,7 @@ final class DlqReplayIT extends CobaltIT:
     val config = consumerConfig(topic, dlq, group)
     val replayConfig = ReplayConfig(enabled = true, maxRecords = 20, maxAttempts = 3, 5.seconds)
 
-    val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
+    val telemetry = Fixtures.telemetry()
     given system: ActorSystem = ActorSystem("cobalt-replay-it")
     val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)
@@ -205,7 +203,7 @@ final class DlqReplayIT extends CobaltIT:
     // maxAttempts = 1, so exactly one generation is allowed and the bound is reached inside one test.
     val replayConfig = ReplayConfig(enabled = true, maxRecords = 20, maxAttempts = 1, 5.seconds)
 
-    val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
+    val telemetry = Fixtures.telemetry()
     given system: ActorSystem = ActorSystem("cobalt-poison-it")
     val publisher = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     val store = KafkaDeadLetterStore.start(config, replayConfig)

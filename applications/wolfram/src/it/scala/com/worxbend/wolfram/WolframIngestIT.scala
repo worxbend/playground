@@ -40,6 +40,7 @@ import java.time.Duration as JavaDuration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import munit.FunSuite
 import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.admin.NewTopic
@@ -298,7 +299,7 @@ final class WolframIngestIT extends FunSuite:
       val _ = admin
         .createTopics(List(NewTopic(name, Topics.CloudEventsPartitions, 1.toShort)).asJava)
         .all()
-        .get()
+        .get(30, TimeUnit.SECONDS)
       name
     finally admin.close()
 

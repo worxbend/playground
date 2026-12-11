@@ -31,8 +31,6 @@ import com.worxbend.kernel.event.EventType
 import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Subject
-import com.worxbend.observability.Telemetry
-import com.worxbend.observability.TelemetryConfig
 import com.worxbend.observability.Tracing
 import com.worxbend.persistence.repository.EventRepository
 import com.worxbend.persistence.repository.NewEvent
@@ -92,7 +90,7 @@ final class CobaltIngestIT extends CobaltIT:
     val group = s"cobalt-it-${java.util.UUID.randomUUID()}"
     val config = consumerConfig(topic, dlq, group)
 
-    val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
+    val telemetry = Fixtures.telemetry()
     given system: ActorSystem = ActorSystem("cobalt-ingest-it")
     val deadLetters = KafkaDeadLetterPublisher.start(config, system.dispatcher)
     try
@@ -149,7 +147,7 @@ final class CobaltIngestIT extends CobaltIT:
     val group = s"cobalt-it-${java.util.UUID.randomUUID()}"
     val config = consumerConfig(topic, topic + "-dlq", group)
     val outage = Promise[Unit]()
-    val telemetry = Telemetry.start(TelemetryConfig("x", "0", "0"), Tracing.noop)
+    val telemetry = Fixtures.telemetry()
     try
       given system: ActorSystem = ActorSystem("cobalt-restart-it")
       try

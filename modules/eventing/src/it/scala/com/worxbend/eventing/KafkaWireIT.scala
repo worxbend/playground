@@ -38,6 +38,7 @@ import io.opentelemetry.api.trace.TraceState
 import io.opentelemetry.context.Context
 import java.time.Duration as JDuration
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import munit.FunSuite
 import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.admin.NewTopic
@@ -203,7 +204,7 @@ class KafkaWireIT extends FunSuite:
     val name = s"$prefix-${UUID.randomUUID()}"
     val admin = Admin.create(Map[String, AnyRef]("bootstrap.servers" -> servers).asJava)
     try
-      val _ = admin.createTopics(List(NewTopic(name, 3, 1.toShort)).asJava).all().get()
+      val _ = admin.createTopics(List(NewTopic(name, 3, 1.toShort)).asJava).all().get(30, TimeUnit.SECONDS)
       name
     finally admin.close()
 
@@ -214,7 +215,7 @@ class KafkaWireIT extends FunSuite:
       ByteArraySerializer()
     )
     try
-      val _ = producer.send(record).get()
+      val _ = producer.send(record).get(30, TimeUnit.SECONDS)
       producer.flush()
     finally producer.close()
 
