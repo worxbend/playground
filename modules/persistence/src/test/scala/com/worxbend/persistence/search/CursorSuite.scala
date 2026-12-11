@@ -109,13 +109,16 @@ final class CursorSuite extends munit.ScalaCheckSuite:
       Fingerprint.of(Some(b), SortDirection.Newest): String
     )
 
+  /** True only for a [[CursorError.Malformed]] rejection: a cursor rejected for its filter instead is a different
+    * failure, and accepting any `Left` would let one pass for the other.
+    */
+  private def malformed(encoded: String): Boolean =
+    Cursor.decode(encoded, Fingerprint.of(None, SortDirection.Newest)) match
+      case Left(CursorError.Malformed(_)) => true
+      case _                              => false
+
   test("malformed cursors are rejected with a reason, not an exception"):
     val fingerprint = Fingerprint.of(None, SortDirection.Newest)
-    def malformed(encoded: String): Boolean =
-      Cursor.decode(encoded, fingerprint) match
-        case Left(CursorError.Malformed(_)) => true
-        case _                              => false
-
     assert(malformed("not base64 at all !!!"))
     assert(malformed(encode("1|2026-07-01T00:00:00Z"))) // too few fields
     assert(malformed(encode("1|2026-07-01T00:00:00Z|" + UUID.randomUUID() + "|x|extra"))) // too many
@@ -125,9 +128,8 @@ final class CursorSuite extends munit.ScalaCheckSuite:
     assert(malformed(encode("1|2026-07-01T00:00:00Z|" + UUID.randomUUID() + "|ZZZZZZZZZZZZ")))
 
   test("a truncated cursor fails the field count rather than shrinking quietly"):
-    val fingerprint = Fingerprint.of(None, SortDirection.Newest)
     val encoded = encode("1|2026-07-01T00:00:00Z|" + UUID.randomUUID() + "|")
-    assert(Cursor.decode(encoded, fingerprint).isLeft)
+    assert(malformed(encoded))
 
   test("a fingerprint is stable across calls, so a cursor issued now still parses later"):
     val filter = force(Filter.typeIn(Vector("a")))

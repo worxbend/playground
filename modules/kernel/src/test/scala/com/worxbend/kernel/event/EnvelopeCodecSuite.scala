@@ -36,6 +36,11 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
 
   override def scalaCheckTestParameters = super.scalaCheckTestParameters.withMinSuccessfulTests(300)
 
+  /** Fails unless parsing is rejected for the stated reason: a rejection for another cause would hide a regression. */
+  private def assertRejected(text: String, reason: String)(using munit.Location): Unit =
+    val result = Envelope.parse(text)
+    assert(result.left.exists(_.contains(reason)), s"expected a rejection naming '$reason', got $result")
+
   property("decode after encode is the identity on envelopes"):
     forAll(Generators.genEnvelope): envelope =>
       Envelope.decoder.decodeJson(envelope.toJson) == Right(envelope)
@@ -123,21 +128,21 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
     assertEquals(Envelope.parse(text).map(_.render), Right(text))
 
   test("a missing required attribute is rejected"):
-    assert(Envelope.parse("""{"specversion":"1.0","source":"/s","type":"t"}""").isLeft)
+    assertRejected("""{"specversion":"1.0","source":"/s","type":"t"}""", "required attribute 'id' is missing")
 
   test("a foreign specversion is rejected rather than silently reinterpreted"):
-    assert(Envelope.parse("""{"specversion":"0.3","id":"x","source":"/s","type":"t"}""").isLeft)
+    assertRejected("""{"specversion":"0.3","id":"x","source":"/s","type":"t"}""", "unsupported specversion '0.3'")
 
   test("data and data_base64 together is rejected"):
     val text = """{"specversion":"1.0","id":"x","source":"/s","type":"t","data":{},"data_base64":"AAEC"}"""
-    assert(Envelope.parse(text).isLeft)
+    assertRejected(text, "data and data_base64 must not both be present")
 
   test("a non-object is rejected"):
-    assert(Envelope.parse("[]").isLeft)
-    assert(Envelope.parse("not json at all").isLeft)
+    assertRejected("[]", "a CloudEvent must be a JSON object")
+    assertRejected("not json at all", "(line 1, column 1)") // the parser's position, so not the decoder's message
 
   test("an attribute of the wrong JSON type is rejected"):
-    assert(Envelope.parse("""{"specversion":"1.0","id":7,"source":"/s","type":"t"}""").isLeft)
+    assertRejected("""{"specversion":"1.0","id":7,"source":"/s","type":"t"}""", "attribute 'id' must be a JSON string")
 
   test("a timestamp extension keeps a zero seconds field"):
     val when = OffsetDateTime.parse("2018-04-05T17:31:00Z")

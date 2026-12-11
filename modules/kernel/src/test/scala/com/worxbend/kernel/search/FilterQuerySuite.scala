@@ -42,18 +42,36 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   private def clash(key: String): String =
     s"a query string holds one filter per parameter, and $key is asked for twice"
 
+  /** The parameters a rejected link reports as invalid, or `None` if it decoded. Every error is collected, so a stray
+    * error of another kind shows up as a mismatch rather than passing as "some failure".
+    */
+  private def invalidKeys(query: String): Option[Vector[String]] =
+    FilterQuery.decode(query).swap.toOption.map(_.map:
+      case FilterError.Invalid(key, _) => key
+      case other                       => other.toString)
+
+  /** The fragments a rejected link reports as badly percent-encoded, or `None` if it decoded. */
+  private def malformedFragments(query: String): Option[Vector[String]] =
+    FilterQuery.decode(query).swap.toOption.map(_.map:
+      case FilterError.Malformed(fragment, _) => fragment
+      case other                              => other.toString)
+
   property("encoding then decoding a flat filter is the identity"):
     forAll(FilterGenerators.genFlatFilter): filter =>
       FilterQuery.encode(Some(filter)).map(FilterQuery.decode) == Right(Right(Some(filter)))
 
-  property("encoding is deterministic, so a content hash over it is stable"):
+  property("re-encoding a decoded permalink reproduces it, so a content hash over it is stable"):
     forAll(FilterGenerators.genFlatFilter): filter =>
-      FilterQuery.encode(Some(filter)) == FilterQuery.encode(Some(filter))
+      val link = FilterQuery.encode(Some(filter))
+      link.flatMap(FilterQuery.decode(_).left.map(_.head)).flatMap(FilterQuery.encode) == link
 
   property("branch order in the AST does not change the permalink"):
     forAll(FilterGenerators.genFlatFilter): filter =>
-      val reordered = Filter.and(Filter.leaves(filter).reverse)
-      reordered.toOption.map(f => FilterQuery.encode(Some(f))) == Some(FilterQuery.encode(Some(filter)))
+      // Built directly rather than through `Filter.and`, which normalises branch order and would hand the encoder the
+      // sorted AST again.
+      val leaves = Filter.leaves(filter)
+      val unsorted = if leaves.sizeIs >= 2 then Branches.of(leaves.reverse).map(Filter.And(_)) else Right(filter)
+      unsorted.map(f => FilterQuery.encode(Some(f))) == Right(FilterQuery.encode(Some(filter)))
 
   property("decoding never throws, whatever the input"):
     forAll(org.scalacheck.Gen.asciiPrintableStr): raw =>
@@ -127,14 +145,14 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
       FilterQuery.decode("v=1&from=yesterday"),
       Left(Vector(FilterError.Invalid("from", "'yesterday' is not an RFC 3339 timestamp")))
     )
-    assert(FilterQuery.decode("v=1&severity=loud").isLeft)
-    assert(FilterQuery.decode("v=1&tag=not%20a%20tag").isLeft)
-    assert(FilterQuery.decode("v=1&data.temperature=warm").isLeft)
-    assert(FilterQuery.decode("v=1&ext.Tenant=acme").isLeft)
-    assert(FilterQuery.decode("v=1&data=notjson").isLeft)
+    assertEquals(invalidKeys("v=1&severity=loud"), Some(Vector("severity")))
+    assertEquals(invalidKeys("v=1&tag=not%20a%20tag"), Some(Vector("tag")))
+    assertEquals(invalidKeys("v=1&data.temperature=warm"), Some(Vector("data.temperature")))
+    assertEquals(invalidKeys("v=1&ext.Tenant=acme"), Some(Vector("ext.Tenant")))
+    assertEquals(invalidKeys("v=1&data=notjson"), Some(Vector("data")))
 
   test("an inverted time range is rejected at the codec boundary, not turned into an empty result"):
-    assert(FilterQuery.decode("v=1&from=2026-08-01T00:00:00Z&until=2026-07-01T00:00:00Z").isLeft)
+    assertEquals(invalidKeys("v=1&from=2026-08-01T00:00:00Z&until=2026-07-01T00:00:00Z"), Some(Vector("from")))
 
   test("all errors in one link are reported together"):
     val errors = FilterQuery.decode("v=1&colour=red&from=yesterday").swap.getOrElse(Vector.empty)
@@ -142,8 +160,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assert(errors.contains(FilterError.UnknownParameter("colour")))
 
   test("broken percent encoding is reported against the fragment"):
-    assert(FilterQuery.decode("v=1&q=%ZZ").isLeft)
-    assert(FilterQuery.decode("v=1&q=%A").isLeft)
+    assertEquals(malformedFragments("v=1&q=%ZZ"), Some(Vector("q=%ZZ")))
+    assertEquals(malformedFragments("v=1&q=%A"), Some(Vector("q=%A")))
 
   test("two leaves of one family have no permalink, rather than a link that widens the filter"):
     // `And(TypeIn(a), TypeIn(b))` is an intersection. Flattened into `type=a&type=b` it decodes as the *union*, so the
