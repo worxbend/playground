@@ -190,7 +190,11 @@ object CobaltApiDocs:
       )
       .tag(consumerTag)
 
-  private def lifecycle(verb: String, summary: String, description: String) =
+  private def lifecycle(
+    verb: String,
+    summary: String,
+    description: String
+  ): Endpoint[Option[String], Unit, ErrorDoc, LifecycleResultDoc, Any] =
     admin.post
       .in(s"consumer:$verb")
       .out(jsonBody[LifecycleResultDoc])
@@ -199,7 +203,7 @@ object CobaltApiDocs:
       .description(description)
       .tag(consumerTag)
 
-  val consumerPause = lifecycle(
+  val consumerPause: Endpoint[Option[String], Unit, ErrorDoc, LifecycleResultDoc, Any] = lifecycle(
     "pause",
     "Pause consumption",
     """Drains the stream, commits what is in flight, and leaves the consumer group.
@@ -211,20 +215,21 @@ object CobaltApiDocs:
       |`paused` rather than `stopped` is a statement of intent: alert on one, stay quiet for the other.""".stripMargin
   )
 
-  val consumerResume = lifecycle(
+  val consumerResume: Endpoint[Option[String], Unit, ErrorDoc, LifecycleResultDoc, Any] = lifecycle(
     "resume",
     "Resume consumption",
     "Materialises a fresh stream, which rejoins the group and continues from the committed offsets. A drained " +
       "stream is not restartable, so this is a new one — hence a new `generation` in the status."
   )
 
-  val consumerStop = lifecycle(
+  val consumerStop: Endpoint[Option[String], Unit, ErrorDoc, LifecycleResultDoc, Any] = lifecycle(
     "stop",
     "Stop consumption",
     "The same operation as `:pause`, reported as an outage rather than as intent."
   )
 
-  val consumerStart = lifecycle("start", "Start consumption", "Idempotent; a running consumer is left alone.")
+  val consumerStart: Endpoint[Option[String], Unit, ErrorDoc, LifecycleResultDoc, Any] =
+    lifecycle("start", "Start consumption", "Idempotent; a running consumer is left alone.")
 
   val consumerRestart: Endpoint[Option[String], (String, String, Boolean), ErrorDoc, Json, Any] =
     admin.post

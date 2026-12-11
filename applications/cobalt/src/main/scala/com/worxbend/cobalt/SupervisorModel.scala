@@ -194,6 +194,13 @@ final case class SeekOffset(topic: String, partition: Int, offset: Long)
 
 object SeekOffset:
 
+  given Encoder[SeekOffset] = spec =>
+    Json.obj(
+      "topic" -> Json.fromString(spec.topic),
+      "partition" -> Json.fromInt(spec.partition),
+      "offset" -> Json.fromLong(spec.offset)
+    )
+
   /** Parses `topic/partition/offset`. Total, and specific about what went wrong.
     *
     * A topic name may not contain `/`, which is what makes splitting from the right unnecessary and the grammar

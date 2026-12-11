@@ -118,7 +118,7 @@ final class SupervisorAdmin(
             "committed" -> Json.fromBoolean(true),
             "target" -> outcome.target.asJson,
             "from" -> outcome.from.asJson,
-            "seek" -> Json.arr(outcome.offsets.map(offset)*),
+            "seek" -> Json.arr(outcome.offsets.map(_.asJson)*),
             "status" -> Encoder[ConsumerStatus].apply(status)
           )
 
@@ -179,20 +179,13 @@ final class SupervisorAdmin(
     */
   private def preview(request: RestartRequest, status: ConsumerStatus): List[Json] =
     request.target match
-      case SeekTarget.Explicit  => request.explicit.toList.map(offset)
+      case SeekTarget.Explicit  => request.explicit.toList.map(_.asJson)
       case SeekTarget.Committed => Nil
       case SeekTarget.Stored    =>
-        status.positions.flatMap(p => p.stored.map(o => offset(SeekOffset(p.topic, p.partition, o))))
+        status.positions.flatMap(p => p.stored.map(o => SeekOffset(p.topic, p.partition, o).asJson))
       case SeekTarget.Latest =>
-        status.positions.flatMap(p => p.endOffset.map(o => offset(SeekOffset(p.topic, p.partition, o))))
+        status.positions.flatMap(p => p.endOffset.map(o => SeekOffset(p.topic, p.partition, o).asJson))
       case SeekTarget.Earliest =>
         // The status carries no log-start offsets — nothing else needs them — so a dry run reports the intent rather
         // than inventing a number. Saying "0" here would be a guess, and wrong on any partition that has aged out.
         Nil
-
-  private def offset(spec: SeekOffset): Json =
-    Json.obj(
-      "topic" -> Json.fromString(spec.topic),
-      "partition" -> Json.fromInt(spec.partition),
-      "offset" -> Json.fromLong(spec.offset)
-    )

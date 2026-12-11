@@ -107,6 +107,7 @@ final class KafkaDeadLetterStore(
   closeTimeout: JavaDuration
 ) extends DeadLetterStore
     with StrictLogging:
+  import KafkaDeadLetterStore.offsetOf
 
   private val consumerLock: Object = Object()
   private val producerLock: Object = Object()
@@ -135,8 +136,8 @@ final class KafkaDeadLetterStore(
           .map: partition =>
             DlqPartitionDepth(
               partition.partition,
-              earliest.get(partition).fold(0L)(_.longValue),
-              latest.get(partition).fold(0L)(_.longValue)
+              offsetOf(earliest, partition),
+              offsetOf(latest, partition)
             )
       )
 
@@ -162,12 +163,10 @@ final class KafkaDeadLetterStore(
         val earliest = consumer.beginningOffsets(partitions.asJava, lookupTimeout).asScala
         val latest = consumer.endOffsets(partitions.asJava, lookupTimeout).asScala
         val starts = partitions.iterator.map { partition =>
-          val end = latest.get(partition).fold(0L)(_.longValue)
-          val begin = earliest.get(partition).fold(0L)(_.longValue)
-          partition -> math.max(begin, end - limit)
+          partition -> math.max(offsetOf(earliest, partition), offsetOf(latest, partition) - limit)
         }.toMap
-        val expected = partitions.iterator.map(p => latest.get(p).fold(0L)(_.longValue) - starts(p)).sum
-        partitions.foreach(partition => consumer.seek(partition, starts(partition)))
+        val expected = starts.iterator.map((partition, start) => offsetOf(latest, partition) - start).sum
+        starts.foreach((partition, start) => consumer.seek(partition, start))
         drain(expected).sortBy(recencyKey)(using Ordering[(Long, Int, Long)].reverse).take(limit).map(read)
       finally consumer.assign(Set.empty[TopicPartition].asJava)
 
@@ -241,6 +240,10 @@ final class KafkaDeadLetterStore(
     )
 
 object KafkaDeadLetterStore:
+
+  /** A partition's offset from a broker lookup; `0` when the broker left it out of the answer. */
+  private def offsetOf(offsets: collection.Map[TopicPartition, java.lang.Long], partition: TopicPartition): Long =
+    offsets.get(partition).fold(0L)(_.longValue)
 
   /** Consecutive empty polls that end a read. Three, so one slow fetch does not truncate a listing. */
   private val IdlePolls: Int = 3

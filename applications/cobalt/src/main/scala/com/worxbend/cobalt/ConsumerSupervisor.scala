@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.Logger
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
+import com.worxbend.persistence.repository.Checkpoint
 import com.worxbend.persistence.repository.CheckpointStore
 import java.time.Clock
 import java.time.Instant
@@ -119,7 +120,7 @@ final class ConsumerSupervisor(
     val snapshot = current.get()
     val stored = checkpoints
       .load(groupId)
-      .map(rows => rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap)
+      .map(ConsumerSupervisor.byPartition)
       .recover { case NonFatal(error) =>
         logger.warn(s"checkpoint read failed: ${Throwables.describe(error)}")
         Map.empty
@@ -232,7 +233,7 @@ final class ConsumerSupervisor(
           // would make the lock's scope a promise chain, which is how a lock stops meaning what it says.
           val rows = Await.result(checkpoints.load(groupId), ConsumerSupervisor.StoreTimeout)
           if rows.isEmpty then Left(s"no stored checkpoints for group '$groupId'; nothing to seek to")
-          else Right(rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap)
+          else Right(ConsumerSupervisor.byPartition(rows))
     catch
       case NonFatal(error) => Left(s"could not resolve ${request.target}: ${Option(error.getMessage).getOrElse("")}")
 
@@ -381,6 +382,10 @@ trait ConsumerFactory:
   def start(): ConsumerHandle
 
 object ConsumerSupervisor:
+
+  /** Stored checkpoints keyed the way the broker keys positions, so the two can be compared and seeked to. */
+  private def byPartition(rows: Seq[Checkpoint]): Map[TopicPartition, Long] =
+    rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap
 
   /** How long a drain may take before the supervisor gives up waiting and reports the consumer stopped anyway.
     *
