@@ -398,18 +398,18 @@ object ConsumerSupervisor:
     * `readPositions` asks for committed offsets, then the topic's partitions, then their log ends, each bounded by the
     * `AdminOffsets` request timeout. Three, and sequential, because the third needs both of the first two — the log
     * ends wanted are for the union of the topic's partitions and the ones the group has committed. The count lives
-    * beside the calls so that adding a fourth is a change to this line too; it used to be counted from the composition
-    * root, in another file, which is a count that goes wrong silently.
+    * beside the calls so that adding a fourth is a change to this line too; a count kept in another file goes wrong
+    * silently.
     */
   private val StatusRoundTrips: Int = 3
 
   /** The longest one [[ConsumerSupervisor.status]] can honestly take, for a caller that has to await it.
     *
-    * **A budget has to be able to contain the calls it wraps.** The probe's was `lag.requestTimeout` — the bound on a
-    * *single* admin call — while `status` makes [[StatusRoundTrips]] of them one after another. Under a slow broker the
-    * await therefore expired on every tick before the call it wrapped could return, and `consume.running` and
-    * `consume.checkpoint.divergence` froze: a paused consumer became indistinguishable from a crashed one exactly while
-    * somebody was looking at the dashboard.
+    * **A budget has to be able to contain the calls it wraps.** `lag.requestTimeout` bounds a *single* admin call,
+    * while `status` makes [[StatusRoundTrips]] of them one after another. A budget of one call's bound expires on every
+    * tick under a slow broker before the call it wraps can return, and `consume.running` and
+    * `consume.checkpoint.divergence` freeze: a paused consumer becomes indistinguishable from a crashed one exactly
+    * while somebody is looking at the dashboard.
     *
     * **`max` and not `+`, because the two reads run concurrently.** The checkpoint query and the broker round trips ask
     * different systems and neither answer feeds the other, so [[ConsumerSupervisor.status]] starts both and awaits

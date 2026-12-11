@@ -94,10 +94,9 @@ final case class DatabaseConfig(
   /** Redacts the password.
     *
     * The class comment above promises the password "never appears in ... a connection-error message". A derived
-    * `toString` broke that promise for every other route out of the process: one `s"…$config…"` in a log line, one
-    * munit assertion message in CI output, one exception built from the value, and the database password is in a log
-    * aggregator. Nothing rendered it today — every call site was checked — which is exactly why it was worth fixing
-    * before something did.
+    * `toString` would break that promise for every other route out of the process: one `s"…$config…"` in a log line,
+    * one munit assertion message in CI output, one exception built from the value, and the database password is in a
+    * log aggregator. Redacting the value itself covers every such route, including the ones no call site has yet.
     *
     * The username stays visible. It is not a secret, and an error that says which *user* could not connect is the
     * difference between a five-minute fix and an hour.

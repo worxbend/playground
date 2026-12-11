@@ -334,9 +334,9 @@ object DeadLetterReplay:
   /** The records a request acts on, out of one fetch window — the **only** place the DLQ is filtered.
     *
     * Both operator surfaces come through here: the listing renders [[DlqScan.selected]] and [[plan]] classifies it.
-    * They used to filter separately and identically, which is how they came to share a defect — each applied its reason
-    * filter *after* the fetch bound, so the filter could only ever match inside the newest `limit` records.
-    * [[ReplayRequest.fetchLimit]] is the other half of the fix: it decides how far to read, this decides what counts.
+    * Filtering in one place keeps them from disagreeing, and keeps the reason filter ahead of the result bound: a
+    * filter applied *after* the fetch bound could only ever match inside the newest `limit` records.
+    * [[ReplayRequest.fetchLimit]] is the other half: it decides how far to read, this decides what counts.
     *
     * `fetched` arrives newest-first, because "the last N dead letters" is what an operator means and the newest are the
     * ones from the incident in progress.

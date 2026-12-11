@@ -139,8 +139,6 @@ object HikariPool:
 final class Database private (val read: HikariPool, val write: HikariPool) extends AutoCloseable:
 
   def close(): Unit =
-    // Close the write pool even when the read pool throws, and keep the read failure: a throwing write.close()
-    // used to replace it.
     try read.close()
     catch case error: Throwable => Throwables.preserving(error)(write.close())
     write.close()

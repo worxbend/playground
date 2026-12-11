@@ -229,14 +229,12 @@ object CobaltApp extends StrictLogging:
         ownTopic = config.consumer.topic
       )
 
-      // The probes go last, because both of the readings they take need something built above them. An earlier revision
-      // built them first and handed them an `AtomicReference` the supervisor was dropped into afterwards; the deferral
-      // was unnecessary — the admin client the probes are built around is created above and shared, so nothing here is
-      // actually circular — and it made a whole reading easy to forget. `dlq.depth` was registered and never written
-      // for exactly that reason. If a reading ever does need something constructed later, move the construction, not
-      // the reading: and if a reference must be deferred, it has to be an `AtomicReference` and not a captured `var`,
-      // because a mutable local captured by a closure compiles to a non-volatile `ObjectRef` field and the probe thread
-      // may then never observe the assignment at all.
+      // The probes go last, because both of the readings they take need something built above them. Nothing here is
+      // circular — the admin client the probes are built around is created above and shared — so no reference needs
+      // deferring, and a deferred one makes a whole reading easy to forget: a meter registered and never written. If a
+      // reading ever does need something constructed later, move the construction, not the reading; and if a reference
+      // must be deferred, it has to be an `AtomicReference` and not a captured `var`, because a mutable local captured
+      // by a closure compiles to a non-volatile `ObjectRef` field, which the probe thread may never see assigned.
       val supervisorProbe = SupervisorProbe(
         metrics = supervisorMetrics,
         status = () => supervisor.status,

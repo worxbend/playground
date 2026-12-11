@@ -236,13 +236,12 @@ object TailService:
     * feeling like a poll (and multiplies the pool's load by the number of tabs), above it an operator watching a
     * deployment sees events arrive in visible clumps.
     *
-    * **It is not what stops two ticks of the same tail overlapping.** That used to be claimed here on the grounds that
-    * the interval equals the read pool's `statement_timeout`, and the arithmetic does not survive contact with the
-    * pool: a tick waits for a connection (up to `connection-timeout`, 3 s) and for a dispatcher thread *before* the
-    * statement starts, so its wall time can exceed the interval comfortably. Non-overlap is a property of the stream
-    * topology — `TailController` threads the cursor through `scanAsync`, which runs one future at a time, and
-    * `Source.tick` drops a tick the downstream is not ready for. Anything that replaced `scanAsync` with `mapAsync`
-    * would break it, and the timeout would not notice.
+    * **It is not what stops two ticks of the same tail overlapping.** The interval equals the read pool's
+    * `statement_timeout`, but that arithmetic does not survive contact with the pool: a tick waits for a connection (up
+    * to `connection-timeout`, 3 s) and for a dispatcher thread *before* the statement starts, so its wall time can
+    * exceed the interval comfortably. Non-overlap is a property of the stream topology — `TailController` threads the
+    * cursor through `scanAsync`, which runs one future at a time, and `Source.tick` drops a tick the downstream is not
+    * ready for. Anything that replaced `scanAsync` with `mapAsync` would break it, and the timeout would not notice.
     */
   val PollInterval: FiniteDuration = 2.seconds
 

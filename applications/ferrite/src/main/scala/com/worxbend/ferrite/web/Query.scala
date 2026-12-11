@@ -32,12 +32,11 @@ import com.worxbend.kernel.search.PercentCodec
   * pairs keeps a malformed value visible in the URL and in the filter bar, where the user can fix it.
   *
   * **The escaping is [[com.worxbend.kernel.search.PercentCodec]]'s and is not restated here.** There is one permalink
-  * escaping rule and the module that owns the format owns it. This object used to carry its own copy, written from that
-  * codec's Scaladoc and claiming to match it; the two then disagreed about astral characters — an emoji in a `q=` term
-  * decoded to `??` here and to itself there — for as long as nobody compared them. What is local to this layer is only
-  * the *reading* of a broken escape: the filter bar always needs a string to put back in front of the user, so
-  * [[decode]] is `decodeLenient` and the strict reading stays with the codec, where a mangled fragment becomes a
-  * reportable error.
+  * escaping rule and the module that owns the format owns it. A local copy written from the codec's Scaladoc would
+  * drift from it unnoticed — astral characters are the easy case to get wrong, an emoji in a `q=` term decoding to `??`
+  * on one side and to itself on the other. What is local to this layer is only the *reading* of a broken escape: the
+  * filter bar always needs a string to put back in front of the user, so [[decode]] is `decodeLenient` and the strict
+  * reading stays with the codec, where a mangled fragment becomes a reportable error.
   */
 object Query:
 

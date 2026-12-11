@@ -148,8 +148,8 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
     val defaultRows = defaultRowsByMonth(connection)
     val wanted = PartitionCalendar.window(now, policy.monthsAhead)
 
-    // A committed CREATE plus a thrown ALTER leaves the leaf without its reloptions, and the next pass used to see
-    // the table and never retry. ALTER SET of the same options is idempotent, so every wanted month that already
+    // A committed CREATE plus a thrown ALTER leaves the leaf without its reloptions, and a pass that skipped existing
+    // leaves would never retry. ALTER SET of the same options is idempotent, so every wanted month that already
     // exists is touched again, including one this pass did not create.
     wanted.filter(attached.contains).foreach: month =>
       execute(connection, PartitionDdl.applyStorageOptions(month))

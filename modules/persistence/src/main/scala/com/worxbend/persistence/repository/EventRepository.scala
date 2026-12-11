@@ -247,10 +247,9 @@ object HistogramRequest:
   /** A bucket width satisfying [[MaxBuckets]], from the ladder wherever the ladder reaches.
     *
     * **The ladder does not always reach.** Its top rung is 30 days, so the last rung that can satisfy the cap covers a
-    * window of about ten years; past that, `find` returns nothing. The fallback used to be `Ladder.last` itself, which
-    * is not a width for a wide window but a width for a narrow one applied to a wide one: a 9999-year `from=` — which
-    * the filter grammar accepted until `com.worxbend.kernel.Rfc3339` grew a year bound — produced roughly 121,700
-    * buckets rather than 120, and every one of them became a row, a `Bar` and an `<li>`.
+    * window of about ten years; past that, `find` returns nothing. Falling back to `Ladder.last` itself would apply a
+    * width for a narrow window to a wide one: a 9999-year window would yield roughly 121,700 buckets rather than 120,
+    * and every one of them would become a row, a `Bar` and an `<li>`.
     *
     * Beyond the ladder the width becomes a whole multiple of the top rung. That keeps the one property the ladder
     * exists for — boundaries a human can read off a calendar, here whole 30-day blocks — while making the cap
