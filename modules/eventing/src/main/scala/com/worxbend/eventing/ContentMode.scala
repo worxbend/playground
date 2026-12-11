@@ -237,11 +237,12 @@ object ContentMode:
     val causes = causeLines(error.getCause, Set(error), 0)
     if causes.isEmpty then own else s"$own; ${causes.mkString("; ")}"
 
+  // `seen` stops a cause cycle (`getCause` already answers null for a self-cause); the depth cap bounds a long acyclic
+  // chain, so the DLQ detail stays bounded.
+  private val MaxCauseDepth: Int = 32
+
   private def causeLines(error: Throwable, seen: Set[Throwable], depth: Int): List[String] =
     if error == null || depth >= MaxCauseDepth || seen.contains(error) then Nil
     else
       val line = s"${error.getClass.getName}: ${Option(error.getMessage).getOrElse("")}"
       line :: causeLines(error.getCause, seen + error, depth + 1)
-
-  // A cause that points at itself must not hang decode.
-  private val MaxCauseDepth: Int = 32

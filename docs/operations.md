@@ -1120,9 +1120,11 @@ Ordered by operational blast radius.
     `byteArrayBody`, so `INGEST_MAX_EVENT_BYTES` is compared against a body already in memory; nothing caps it at
     the transport. One request can make wolfram hold a body far larger than the ceiling until it is refused. Put a
     body-size limit on the proxy in front of it.
-21. **cobalt's unauthenticated `/health/ready` echoes probe failure messages.** A `DOWN` dependency's `detail` is
-    the last probe exception's message, which can name a broker host, a JDBC URL or a database user. Accepted so
-    the probe carries its own diagnosis; keep the port off untrusted networks.
+21. **cobalt's and ferrite's unauthenticated `/health/ready` echo probe failure messages.** A `DOWN` dependency's
+    `detail` is the probe exception's message, which can name a broker host, a JDBC URL or a database user.
+    Accepted so the probe carries its own diagnosis. Keep cobalt's port off untrusted networks. ferrite serves
+    `/health/ready` on the same port as the UI, so put a proxy rule in front of it that keeps `/health` and
+    `/metrics` internal.
 
 Fixed, and no longer listed: **credentials in a derived `toString`** (`DatabaseConfig` and both services'
 `AuthConfig` redact their password, secret and public key); **the supervisor probe's timeout computed in the composition root** (it is

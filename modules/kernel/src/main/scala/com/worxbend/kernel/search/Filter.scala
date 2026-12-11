@@ -46,6 +46,11 @@ object Branches:
   * fragment and has no decision to make about escaping. The compiler is deliberately *not* here: the kernel must stay
   * free of a database.
   *
+  * The guarantees above hold for values built through the companion's constructors (`Filter.occurred`, `and`, `or`,
+  * `not` and the rest), which are the validated entry points. The case constructors stay public for pattern matching
+  * and tests, so `Occurred(None, None)` or `Not(Not(f))` can still be written; that is why the SQL compiler stays total
+  * over unvalidated values rather than trusting these invariants.
+  *
   * Case order is load-bearing. `ordinal` is the sort key the querystring codec canonicalises on, and it was chosen to
   * produce the parameter order ADR §6.3 shows: time, then dimensions, then severity, tags, payload, extensions, text.
   */

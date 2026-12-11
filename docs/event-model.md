@@ -141,8 +141,9 @@ Totality is defended at three levels:
    to the ingest path, and a promise that depends on a library's internal discipline is not a promise.
 
 Refinement is lossy by construction: `Unrecognised` keeps the payload but not the source, extensions or time. Anything
-that both routes on the observation and persists the event therefore carries `Observed(envelope, observation)` — the
-pair — rather than choosing one.
+that both routes on the observation and persists the event should carry `Observed(envelope, observation)` — the
+pair — rather than choose one. No service does both today: wolfram's `IngestMetrics` and ferrite's `Presenter` call
+`Observation.from` directly, and cobalt persists the envelope without refining it.
 
 Device identity resolves from `subject` first, falling back to `data.deviceId`. `subject` wins because it is the
 attribute the partition key is built on, so a disagreement between the two must resolve the same way here as it does in

@@ -82,10 +82,11 @@ final class IngestionService(
     * The outer `Either` is the *document's* validity (not JSON, not an array, too many elements); the inner ones are
     * per-event. A batch never fails as a whole because one element is bad — see [[HttpBinding.decodeBatch]].
     *
-    * Elements are published sequentially rather than with `Future.traverse`. Concurrency here would let two events for
-    * the same device reach the accumulator out of order, discarding the per-key ordering guarantee that
-    * `Envelope.partitionKey` exists to provide — and a batch is bounded by `max-batch-events`, so the serial cost is
-    * bounded too.
+    * Elements are published sequentially rather than with `Future.traverse`. Order is not the reason: `publish` hands
+    * each record to the publisher's single FIFO sender thread synchronously and in call order, ahead of an idempotent
+    * producer, so per-key order would survive `traverse` too. Going serially means one batch holds at most one slot of
+    * the bounded publish queue, so a batch cannot shed single-event requests by filling it. The cost is roughly one
+    * linger plus one ack per element, bounded because a batch is bounded by `max-batch-events`.
     */
   def ingestBatch(body: Array[Byte]): Future[Either[Rejection, BatchOutcome]] =
     withinSize(body).flatMap(_ => HttpBinding.decodeBatch(body)) match

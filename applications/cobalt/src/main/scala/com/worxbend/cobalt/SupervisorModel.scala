@@ -63,9 +63,10 @@ object RunState:
 
 /** Where a restart should begin.
   *
-  * **`Stored` is the default and the interesting one.** Kafka's `auto.offset.reset` only applies when the group has no
-  * committed offset at all, so it cannot express "resume from the position I durably recorded" — which is what an
-  * operator almost always means after an incident. The externalised checkpoint can.
+  * `Committed` is the default: a plain restart resumes where the group left off. **`Stored` is the interesting one.**
+  * Kafka's `auto.offset.reset` only applies when the group has no committed offset at all, so it cannot express "resume
+  * from the position I durably recorded" — which is what an operator almost always means after an incident. The
+  * externalised checkpoint can.
   */
 enum SeekTarget(val name: String):
 

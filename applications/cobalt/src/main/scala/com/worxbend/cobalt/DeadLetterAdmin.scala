@@ -28,10 +28,10 @@ import io.circe.Json
 import scala.util.control.NonFatal
 
 /** Where a partially-completed replay stopped. */
-private final case class ReplayFailure(ref: String, detail: String)
+final private case class ReplayFailure(ref: String, detail: String)
 
 /** What a replay actually did, as distinct from what it planned to do. */
-private final case class ReplayOutcome(published: Vector[String], failure: Option[ReplayFailure])
+final private case class ReplayOutcome(published: Vector[String], failure: Option[ReplayFailure])
 
 /** The DLQ's operator surface: look at it, and put things back.
   *

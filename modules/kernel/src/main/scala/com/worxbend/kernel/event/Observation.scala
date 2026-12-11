@@ -56,7 +56,9 @@ enum Observation:
 /** An envelope paired with its refinement.
   *
   * Refinement is lossy by construction — `Unrecognised` keeps the payload but not the source, extensions or time — so
-  * anything that both routes on the observation and persists the event carries this pair rather than choosing one.
+  * anything that both routes on the observation and persists the event should carry this pair rather than choose one.
+  * No service does both today: wolfram's `IngestMetrics` and ferrite's `Presenter` call `Observation.from` directly,
+  * and cobalt persists the envelope without refining it.
   */
 final case class Observed(envelope: Envelope, observation: Observation)
 

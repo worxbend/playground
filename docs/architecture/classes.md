@@ -187,7 +187,7 @@ The largest application, because it owns both a stream and the API that controls
 | --- | --- |
 | `ConsumerStream` | The Pekko Streams graph: consume → decode → batch → write → **commit**. The committer is downstream of the write, and that ordering is at-least-once delivery. |
 | `EventConsumer` | The consumer's lifecycle around that graph. |
-| `RecordDecoder` | Record → `Observed`, or a `DecodeFailure` routed to the DLQ. Decoding and refinement are separate steps. |
+| `RecordDecoder` | Record → `PendingWrite` (envelope + `NewEvent` + original record), or a `DeadLetter`. It does not refine. |
 | `BatchProcessor` | The batched write, with a `Checkpointing` variant that writes rows and the offset in one transaction. `Accounted` is the offsets one write is answerable for — built from every record in the batch, dead letters included, so the checkpoint and the Kafka commit cannot describe different positions. |
 | `ConsumerMetrics` | Throughput, decode duration, batch shape. |
 
