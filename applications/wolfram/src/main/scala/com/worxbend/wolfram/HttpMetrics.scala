@@ -21,10 +21,8 @@
 
 package com.worxbend.wolfram
 
-import com.worxbend.observability.Meters
+import com.worxbend.observability.HttpServerMetrics
 import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.Tags
-import java.util.concurrent.TimeUnit
 import scala.concurrent.Future
 import sttp.model.StatusCode
 import sttp.tapir.AnyEndpoint
@@ -60,21 +58,7 @@ object HttpMetrics:
 
   /** Records one completed request. Split out so it is testable without an interpreter. */
   private[wolfram] def record(registry: MeterRegistry, method: String, uri: String, status: Int, nanos: Long): Unit =
-    registry
-      .timer(
-        Meters.HttpServerRequests,
-        Tags.of(
-          Meters.TagKeys.Method,
-          method,
-          Meters.TagKeys.Uri,
-          uri,
-          Meters.TagKeys.Status,
-          status.toString,
-          Meters.TagKeys.Outcome,
-          Meters.HttpOutcomes.of(status)
-        )
-      )
-      .record(nanos, TimeUnit.NANOSECONDS)
+    HttpServerMetrics.record(registry, method, uri, status, nanos)
 
   /** The interceptor to hand to a Tapir server's options.
     *

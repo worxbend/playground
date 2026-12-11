@@ -21,12 +21,11 @@
 
 package com.worxbend.ferrite.web
 
+import com.worxbend.observability.HttpServerMetrics
 import com.worxbend.observability.Meters
 import com.worxbend.observability.Telemetry
-import io.micrometer.core.instrument.Timer
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
-import java.util.concurrent.TimeUnit
 import play.api.mvc.EssentialAction
 import play.api.mvc.EssentialFilter
 import play.api.mvc.RequestHeader
@@ -55,14 +54,13 @@ final class MetricsFilter @Inject() (telemetry: Telemetry)(using ec: ExecutionCo
     else
       val started = System.nanoTime()
       next(request).map { result =>
-        Timer
-          .builder(Meters.HttpServerRequests)
-          .tag(Meters.TagKeys.Method, request.method)
-          .tag(Meters.TagKeys.Uri, RouteTemplate.of(request))
-          .tag(Meters.TagKeys.Status, result.header.status.toString)
-          .tag(Meters.TagKeys.Outcome, Meters.HttpOutcomes.of(result.header.status))
-          .register(telemetry.registry)
-          .record(System.nanoTime() - started, TimeUnit.NANOSECONDS)
+        HttpServerMetrics.record(
+          telemetry.registry,
+          request.method,
+          RouteTemplate.of(request),
+          result.header.status,
+          System.nanoTime() - started
+        )
         result
       }
   }
