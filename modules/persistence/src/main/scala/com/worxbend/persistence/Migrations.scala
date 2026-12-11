@@ -49,9 +49,9 @@ final case class MigrationReport(
 /** Programmatic Flyway, callable from a service's startup and from a test.
   *
   * **cobalt runs the migrations on boot** (ADR §1, as amended), before it reads or writes anything: it is the write
-  * side, so it is the service that must not start against a schema older than its own inserts. `migrate` is
-  * idempotent and Flyway's lock serialises concurrent replicas, so every cobalt replica calling it converges rather
-  * than conflicting. ferrite and wolfram never call it.
+  * side, so it is the service that must not start against a schema older than its own inserts. `migrate` is idempotent
+  * and Flyway's lock serialises concurrent replicas, so every cobalt replica calling it converges rather than
+  * conflicting. ferrite and wolfram never call it.
   *
   * Two configuration choices are load-bearing:
   *

@@ -25,8 +25,8 @@ package com.worxbend.kernel.event
   *
   * These live in the kernel rather than in each service's configuration because a typo in a topic name produces a
   * consumer that starts cleanly and receives nothing — the least debuggable failure in the system. These are the
-  * canonical names: services take theirs from configuration, and the shipped defaults are pinned to these constants by
-  * test (`CobaltConfigSuite`), so a typo in a default fails the build rather than the deployment.
+  * canonical names: services take theirs from configuration, and cobalt's shipped defaults are pinned to these
+  * constants by test (`CobaltConfigSuite`), so a typo in one of those fails the build rather than the deployment.
   */
 object Topics:
 

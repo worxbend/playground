@@ -56,7 +56,7 @@ final class SearchExecutionContext @Inject() (system: ActorSystem)
 
 object SearchExecutionContext:
 
-  /** The Pekko dispatcher id. Must match the block in `application.conf`; a typo here falls back to the default
-    * dispatcher *silently*, which is precisely the failure this class exists to prevent, so it is spelled once.
+  /** The Pekko dispatcher id. Must match the block in `application.conf`: a typo fails injection at boot with Pekko's
+    * `ConfigurationException`. It is spelled once so the two cannot drift.
     */
   val Name: String = "database.search-dispatcher"

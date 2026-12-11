@@ -42,9 +42,10 @@ object EventTypes:
   *
   * `Unrecognised` is not an error case, it is the *total fallback*: without it, persistence and the UI would depend on
   * this enum being complete, and a firmware update that ships a new event type would start dropping data (ADR §4.2).
-  * Every `Unrecognised` carries the payload and, when the type was known but the payload did not fit, a reason — that
-  * pair is what the `event.unrecognised{type,reason}` counter is tagged with, and it is the only way to tell a new
-  * device apart from a broken decoder.
+  * Every `Unrecognised` carries the payload and, when the type was known but the payload did not fit, a reason. The
+  * `event.unrecognised` counter is tagged with the event type and a closed reason — `unknown-type` when the reason is
+  * absent, `invalid-payload` when it is present — and that split is the only way to tell a new device apart from a
+  * broken decoder. The reason text itself is unbounded, so it belongs on the log line, never on a tag.
   */
 enum Observation:
   case Telemetry(device: Subject, metric: String, value: Double, unit: String)
@@ -110,15 +111,15 @@ object Observation:
       case (Right(_), _) =>
         unrecognised(envelope, Some("data is not a JSON payload"))
 
+  private val AbsentIdentity: String =
+    "no device identity: neither subject nor data.deviceId is present"
+
   /** `subject` first: it is the attribute the partition key and every index are built on, so a disagreement between it
     * and `data.deviceId` must resolve the same way here as it does in the database.
     *
     * A present `deviceId` that is blank or not a string is that failure, not an absent identity. `Missing required
     * field` is the same sentence for every key, so the stored text is `getMessage`, which keeps the cursor path.
     */
-  private val AbsentIdentity: String =
-    "no device identity: neither subject nor data.deviceId is present"
-
   private def deviceOf(envelope: Envelope): Either[String, Subject] =
     envelope.subject.toRight(AbsentIdentity).orElse:
       envelope.payload match

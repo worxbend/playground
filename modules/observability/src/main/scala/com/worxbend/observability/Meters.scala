@@ -126,7 +126,10 @@ object Meters:
     val Binary: String = "binary"
     val Structured: String = "structured"
 
-  /** Closed value set for [[TagKeys.Outcome]]. Four values, and never the exception class name.
+  /** Closed value set for [[TagKeys.Outcome]]. Never the exception class name.
+    *
+    * Three values are emitted: [[Success]], [[Failure]] and [[Skipped]]. [[Duplicate]] is defined but never written,
+    * because a duplicate is not an outcome of a write — duplicates are counted on `consume.records.duplicate`.
     *
     * [[Skipped]] is the one that needs justifying. A replica that loses the race for a maintenance job's advisory lock
     * neither succeeded nor failed: folding it into `success` makes "every replica is doing the work" indistinguishable
@@ -348,9 +351,10 @@ object Meters:
 
   // --- shared: the event taxonomy ---------------------------------------------------------------------------------
 
-  /** Counter. A CloudEvents `type` that decoded structurally but has no domain refinement, tagged [[TagKeys.EventType]]
-    * and [[TagKeys.Reason]]. Emitted by whichever service met it first, which is why it lives here rather than under an
-    * `ingest.` or `consume.` prefix.
+  /** Counter. An envelope that decoded structurally but did not refine: a `type` with no registered refinement, or a
+    * registered type whose payload did not decode. Tagged [[TagKeys.EventType]] and [[TagKeys.Reason]]. Emitted by
+    * wolfram at ingest; it is named for the event taxonomy rather than under `ingest.` because what it measures is a
+    * property of the event, not of the request that carried it.
     */
   val EventUnrecognised: String = "event.unrecognised"
 

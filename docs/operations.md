@@ -509,7 +509,7 @@ appear look the same on a dashboard. Every set below is closed in the code — t
 | --- | --- | --- |
 | `reason` (`Reasons`) | `ingest_events_rejected_total`, `consume_records_poison_total`, `event_unrecognised_total` | `malformed`, `invalid-attributes`, `invalid-payload`, `unknown-type`, `too-large`, `unpersistable` |
 | `reason` (`AuthReasons`) | `auth_decisions_total` | `absent`, `malformed`, `bad-signature`, `expired`, `not-yet-valid`, `wrong-audience`, `scope-missing`, `accepted`, `disabled` |
-| `outcome` (`Outcomes`) | produce, batch write, maintenance, lifecycle, replay | `success`, `failure`, `duplicate`, `skipped` |
+| `outcome` (`Outcomes`) | produce, batch write, maintenance, lifecycle, replay | `success`, `failure`, `skipped` |
 | `command` (`Commands`) | `consume_lifecycle_commands_total` | `start`, `stop`, `pause`, `resume`, `restart`, `clear-checkpoints` |
 | `direction` (`Skews`) | `ingest_time_skew` | `future`, `past` |
 | `page` (`Pages`) | `search_pages_total` | `first`, `continuation` |

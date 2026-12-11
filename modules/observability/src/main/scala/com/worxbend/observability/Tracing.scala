@@ -39,7 +39,11 @@ import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
-/** Distributed tracing: a traces-only OpenTelemetry SDK plus the two operations the services actually perform.
+/** Distributed tracing: a traces-only OpenTelemetry SDK.
+  *
+  * The services use `tracer` and `openTelemetry` directly. `span`, `spanFrom`, `inject`, `extract` and [[TextCarrier]]
+  * have no production caller: wolfram's produce span ends in a Kafka send callback, which a synchronous `body` cannot
+  * express, and the consume side propagates through `modules/eventing`'s `KafkaTrace`.
   *
   * **Traces only.** Metrics are Micrometer's, exclusively (ADR §7). If the OTel metrics SDK were also active, every
   * counter would exist twice under two naming conventions in two backends, and the two would disagree the first time

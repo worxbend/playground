@@ -1,13 +1,13 @@
 # cobalt — the Kafka consumer
 
 A `pekko-connectors-kafka` committable source feeding batched idempotent inserts into PostgreSQL, with Cask
-serving nothing but `/metrics` and the two health probes. Source: `applications/cobalt/`.
+serving `/metrics`, the two health probes and the authenticated `/admin` operational surface. Source: `applications/cobalt/`.
 
 ```mermaid
 flowchart TD
   subgraph stream["the stream — ConsumerStream"]
     SRC["Consumer.committableSource"] --> DEC["RecordDecoder"]
-    DEC -->|DecodeFailure| DLQ["DeadLetterPublisher<br/>events.deadletter.v1"]
+    DEC -->|DecodeFailure| DLQ["DeadLetterPublisher<br/>events.cloudevents.v1.dlq"]
     DEC --> BATCH["batch by size / time"]
     BATCH --> WRITE["BatchProcessor.Checkpointing<br/>rows + offset, one transaction"]
     WRITE -->|batch rejected| BISECT["bisect by SQLSTATE<br/>isolate the poison pill"]

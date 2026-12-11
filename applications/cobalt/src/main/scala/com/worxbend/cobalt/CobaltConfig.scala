@@ -29,9 +29,9 @@ import scala.concurrent.duration.FiniteDuration
 
 /** Where the operational HTTP surface binds.
   *
-  * cobalt serves no business endpoints (ADR §1): this listener exists only for `/metrics` and the two health probes, so
-  * it is configured separately from everything that touches Kafka — a platform team owns the port, the service team
-  * owns the stream.
+  * cobalt serves no business endpoints (ADR §1): this listener serves `/metrics`, the two health probes and the
+  * authenticated `/admin` operational routes, so it is configured separately from everything that touches Kafka — a
+  * platform team owns the port, the service team owns the stream.
   */
 final case class ServerConfig(host: String, port: Int)
 

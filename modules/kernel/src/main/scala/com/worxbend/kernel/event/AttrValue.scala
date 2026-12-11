@@ -28,10 +28,10 @@ import java.time.OffsetDateTime
 
 /** The CloudEvents attribute type system, as an ADT rather than `Map[String, String]`.
   *
-  * The spec defines exactly six attribute types (Boolean, Integer, String, Binary, URI, URI-Reference, Timestamp — the
-  * two URI forms share a Scala representation here). Collapsing them to strings would be lossy in the direction that
-  * matters: a producer that sets `sequence` as an Integer and a consumer that reads it as a string disagree about
-  * ordering, and nothing in the pipeline would notice.
+  * The spec defines exactly seven attribute types (Boolean, Integer, String, Binary, URI, URI-Reference, Timestamp) —
+  * the two URI forms share a Scala representation here, so six cases cover them. Collapsing them to strings would be
+  * lossy in the direction that matters: a producer that sets `sequence` as an Integer and a consumer that reads it as a
+  * string disagree about ordering, and nothing in the pipeline would notice.
   *
   * `Other` is not in the ADR. It exists because losslessness is a hard requirement and the JSON format cannot be made
   * total without it: a non-integral number, an array or an object appearing as an extension value is out of spec, but
