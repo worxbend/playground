@@ -68,8 +68,9 @@ final case class EventRow(
 
 /** One bar of the timeline strip.
   *
-  * `heightPercent` is computed server-side against the tallest bar so the template contains no arithmetic, and `url`
-  * narrows the search to this bucket — the histogram is a control, not a decoration.
+  * The height is computed server-side against the tallest bar and handed to the template as `heightClass`, so the
+  * template contains no arithmetic, and `url` narrows the search to this bucket — the histogram is a control, not a
+  * decoration.
   *
   * `heightClass` exists because the height cannot be an inline `style` attribute: the Content-Security-Policy in
   * `application.conf` deliberately omits `'unsafe-inline'` from `style-src`, and a per-bar inline style is exactly what
@@ -82,7 +83,6 @@ final case class Bar(
   startLabel: String,
   count: Long,
   countLabel: String,
-  heightPercent: Int,
   heightClass: String,
   url: String,
   /** Events at error severity or above in this bucket, where the source knows.
@@ -227,7 +227,6 @@ final case class Results(
   rows: Vector[EventRow],
   histogram: Histogram,
   facets: Vector[Facet],
-  totalLabel: String,
   totalIsExact: Boolean,
   facetsCapped: Boolean,
   statusLabel: String,
@@ -339,7 +338,6 @@ final case class Panel(key: String, heading: String, note: String, rows: Vector[
   */
 final case class OverviewPage(
   ranges: Vector[RangeOption],
-  rangeLabel: String,
   fromLabel: String,
   untilLabel: String,
   tiles: Vector[Tile],

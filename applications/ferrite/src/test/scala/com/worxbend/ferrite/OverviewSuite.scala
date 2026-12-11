@@ -278,7 +278,6 @@ final class OverviewSuite extends FunSuite:
       startLabel = "00:00",
       count = 1L,
       countLabel = "1",
-      heightPercent = 100,
       heightClass = "h-100",
       url = s"/events?v=1&device=$hostile",
       errors = Some(0L)

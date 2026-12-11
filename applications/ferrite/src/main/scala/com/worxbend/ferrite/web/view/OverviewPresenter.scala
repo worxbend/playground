@@ -60,7 +60,6 @@ object OverviewPresenter:
     val alerts = alertQuery(base)
     OverviewPage(
       ranges = ranges(overview.range),
-      rangeLabel = overview.range.label,
       fromLabel = Format.absolute(overview.window.from),
       untilLabel = Format.absolute(overview.window.until),
       tiles = tiles(overview, base),

@@ -173,7 +173,6 @@ object Presenter extends StrictLogging:
         startLabel = Format.bucket(point.start),
         count = point.count,
         countLabel = Format.count(point.count),
-        heightPercent = height,
         heightClass = heightClass(height),
         url = bucketLink(query, point.start, width),
         errors = point.errors
@@ -404,7 +403,6 @@ object Presenter extends StrictLogging:
       rows = rows,
       histogram = histogram(outcome.histogram, outcome.bucketWidth, outcome.window, query),
       facets = facets(outcome.facets, query),
-      totalLabel = total,
       totalIsExact = outcome.totalIsExact,
       facetsCapped = outcome.facets.capped,
       statusLabel =

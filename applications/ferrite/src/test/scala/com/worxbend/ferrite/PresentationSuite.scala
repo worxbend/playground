@@ -328,7 +328,7 @@ final class PresentationSuite extends FunSuite:
     )
     val results = Presenter.results(over, query, now)
     assertEquals(results.totalIsExact, false)
-    assertEquals(results.totalLabel, "10,000+")
+    assertEquals(results.statusLabel, "Showing 1 of 10,000+ events")
 
   test("the sort control flips direction and announces it"):
     val query = SearchQuery.parse("v=1&type=a").getOrElse(fail("query"))
