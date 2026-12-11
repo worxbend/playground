@@ -166,7 +166,7 @@ object Observation:
         .as[Int]
         .orElse:
           cursor.as[String].flatMap { raw =>
-            Severity.parse(raw).left.map(message => DecodingFailure(message, cursor.history)).map(_.rank)
+            Decoding.refine(cursor, Severity.parse)(raw).map(_.rank)
           }
 
   /** Test and tooling seam: the `(type, major)` pairs the registry currently answers for. The `event.unrecognised`

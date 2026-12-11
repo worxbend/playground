@@ -24,6 +24,8 @@ package com.worxbend.eventing
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.Binary
 import com.worxbend.kernel.event.ContentType
+import com.worxbend.kernel.event.Decoding.refine
+import com.worxbend.kernel.event.Decoding.traverse
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.EventId
 import com.worxbend.kernel.event.EventType
@@ -32,9 +34,7 @@ import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Subject
 import com.worxbend.kernel.event.Topics
 import io.circe.Decoder
-import io.circe.DecodingFailure
 import io.circe.Encoder
-import io.circe.HCursor
 import io.circe.Json
 import java.time.OffsetDateTime
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -220,11 +220,3 @@ object DeadLetter:
       envelope.payload match
         case Payload.Structured(json)             => decoder.decodeJson(json).left.map(_.getMessage)
         case Payload.Opaque(_, _) | Payload.Empty => Left("dead-letter event carries no JSON payload")
-
-  private def refine[A](cursor: HCursor, f: String => Either[String, A]): String => Decoder.Result[A] =
-    raw => f(raw).left.map(message => DecodingFailure(message, cursor.history))
-
-  private def traverse[A, B](f: A => Decoder.Result[B])(value: Option[A]): Decoder.Result[Option[B]] =
-    value match
-      case None    => Right(None)
-      case Some(a) => f(a).map(Some.apply)

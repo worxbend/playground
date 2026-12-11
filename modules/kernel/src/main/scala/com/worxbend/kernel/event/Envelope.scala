@@ -22,6 +22,8 @@
 package com.worxbend.kernel.event
 
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.kernel.event.Decoding.refine
+import com.worxbend.kernel.event.Decoding.traverse
 import io.circe.Decoder
 import io.circe.DecodingFailure
 import io.circe.Encoder
@@ -188,14 +190,6 @@ object Envelope:
 
   private def fail(cursor: HCursor, message: String): DecodingFailure =
     DecodingFailure(message, cursor.history)
-
-  private def refine[A](cursor: HCursor, f: String => Either[String, A]): String => Decoder.Result[A] =
-    raw => f(raw).left.map(message => fail(cursor, message))
-
-  private def traverse[A, B](f: A => Decoder.Result[B])(value: Option[A]): Decoder.Result[Option[B]] =
-    value match
-      case None    => Right(None)
-      case Some(a) => f(a).map(Some.apply)
 
   private def checkSpecVersion(cursor: HCursor, obj: JsonObject): Decoder.Result[Unit] =
     required(cursor, obj, "specversion").flatMap: found =>
