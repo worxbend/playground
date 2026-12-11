@@ -173,7 +173,7 @@ final class PresentationSuite extends FunSuite:
   test("every dimension is emitted even when empty, so the panel does not reflow as the search narrows"):
     val query = SearchQuery.parse("v=1").getOrElse(fail("query"))
     val facets = Presenter.facets(Fixtures.facets, query)
-    assertEquals(facets.map(_.key), Presenter.FacetKeys.map((_, key) => key) :+ Presenter.TagKey)
+    assertEquals(facets.map(_.key), Presenter.FacetOrder.map(_.filterKey) :+ Presenter.TagKey)
     assertEquals(facets.find(_.key == "person").map(_.entries.isEmpty), Some(true))
 
   test("a selected facet value is marked and its link removes it again"):
@@ -448,9 +448,6 @@ final class PresentationSuite extends FunSuite:
     val early = OffsetDateTime.parse("0000-01-01T06:00:00Z")
     val untilOnly = com.worxbend.kernel.search.Filter.occurred(None, Some(early)).getOrElse(fail("filter"))
     assertEquals(service.windowOf(Some(untilOnly)), TimeWindow(OffsetDateTime.parse("0000-01-01T00:00:00Z"), early))
-
-  test("facet dimension keys cover every dimension the repository can return"):
-    assertEquals(Presenter.FacetKeys.map((dimension, _) => dimension).toSet, FacetDimension.values.toSet)
 
   test("tags are a facet of their own, counted by a separate pass and toggled like a dimension"):
     val query = SearchQuery.parse("v=1").getOrElse(fail("query"))

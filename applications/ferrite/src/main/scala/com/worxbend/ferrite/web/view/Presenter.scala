@@ -61,25 +61,20 @@ object Presenter extends StrictLogging:
     */
   val UnknownSeverity: String = "unknown"
 
-  /** One facet dimension and the heading the panel shows. The permalink parameter it edits is
-    * [[FacetDimension.filterKey]], owned by the dimension so a rename there cannot leave a facet panel that silently
-    * stops filtering. One row per dimension, so adding a dimension cannot update the keys and forget the label or the
-    * chip.
+  /** Facet dimensions in panel order: the declaration order of the enum. The permalink parameter each one edits is
+    * `FacetDimension.filterKey`, owned by the dimension so a rename there cannot leave a facet panel that silently
+    * stops filtering. The heading comes from `facetLabel`, an exhaustive match, so adding a dimension without a heading
+    * is a compile error rather than a gap a test has to notice.
     */
-  final private case class FacetSpec(dimension: FacetDimension, label: String):
-    def key: String = dimension.filterKey
+  val FacetOrder: Vector[FacetDimension] = FacetDimension.values.toVector
 
-  private val FacetSpecs: Vector[FacetSpec] = Vector(
-    FacetSpec(FacetDimension.Type, "Event type"),
-    FacetSpec(FacetDimension.Source, "Source"),
-    FacetSpec(FacetDimension.Device, "Device"),
-    FacetSpec(FacetDimension.Room, "Room"),
-    FacetSpec(FacetDimension.Person, "Person"),
-    FacetSpec(FacetDimension.Severity, "Severity")
-  )
-
-  /** The permalink parameter each facet dimension edits, in panel order. */
-  val FacetKeys: Vector[(FacetDimension, String)] = FacetSpecs.map(spec => spec.dimension -> spec.key)
+  private def facetLabel(dimension: FacetDimension): String = dimension match
+    case FacetDimension.Type     => "Event type"
+    case FacetDimension.Source   => "Source"
+    case FacetDimension.Device   => "Device"
+    case FacetDimension.Room     => "Room"
+    case FacetDimension.Person   => "Person"
+    case FacetDimension.Severity => "Severity"
 
   /** The permalink parameter for the tag facet, which is not a [[FacetDimension]] — see [[tagFacet]]. */
   val TagKey: String = FilterQuery.Keys.Tag
@@ -89,7 +84,7 @@ object Presenter extends StrictLogging:
     * noise. Severity is absent for the same reason — it has the dropdown.
     */
   private val ChipKeys: Vector[String] =
-    FacetSpecs.filterNot(_.dimension == FacetDimension.Severity).map(_.key) :+ TagKey
+    FacetOrder.filterNot(_ == FacetDimension.Severity).map(_.filterKey) :+ TagKey
 
   // ---------------------------------------------------------------------------------------------------------------
   // Rows
@@ -217,12 +212,12 @@ object Presenter extends StrictLogging:
     */
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
     val floor = query.severityFloor
-    FacetSpecs.map { spec =>
-      val values = source.dimensions.getOrElse(spec.dimension, Vector.empty)
+    FacetOrder.map { dimension =>
+      val values = source.dimensions.getOrElse(dimension, Vector.empty)
       Facet(
-        key = spec.key,
-        label = spec.label,
-        entries = entries(values, source.capped, entryState(query, floor, spec.dimension))
+        key = dimension.filterKey,
+        label = facetLabel(dimension),
+        entries = entries(values, source.capped, entryState(query, floor, dimension))
       )
     } :+ tagFacet(source, query)
 
