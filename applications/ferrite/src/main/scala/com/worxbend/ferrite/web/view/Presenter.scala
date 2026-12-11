@@ -217,13 +217,12 @@ object Presenter extends StrictLogging:
     */
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
     val floor = query.severityFloor
-    FacetSpecs.map { case FacetSpec(dimension, label) =>
-      val key = dimension.filterKey
-      val values = source.dimensions.getOrElse(dimension, Vector.empty)
+    FacetSpecs.map { spec =>
+      val values = source.dimensions.getOrElse(spec.dimension, Vector.empty)
       Facet(
-        key = key,
-        label = label,
-        entries = entries(values, source.capped, entryState(query, floor, dimension, key))
+        key = spec.key,
+        label = spec.label,
+        entries = entries(values, source.capped, entryState(query, floor, spec.dimension))
       )
     } :+ tagFacet(source, query)
 
@@ -238,7 +237,6 @@ object Presenter extends StrictLogging:
     values.map { value =>
       val EntryState(selected, url) = state(value.value)
       FacetEntry(
-        value = value.value,
         label = value.value,
         count = facetCount(value.count, capped),
         selected = selected,
@@ -263,17 +261,12 @@ object Presenter extends StrictLogging:
     * the same one [[OverviewPresenter.link]] uses, because it is the same fact about the same grammar and this panel is
     * where a private second copy of it went missing.
     */
-  private def entryState(
-    query: SearchQuery,
-    floor: Option[Severity],
-    dimension: FacetDimension,
-    key: String
-  ): String => EntryState =
+  private def entryState(query: SearchQuery, floor: Option[Severity], dimension: FacetDimension): String => EntryState =
     if dimension == FacetDimension.Severity then
       value =>
         val selected = floor.exists(level => SearchQuery.parseSeverity(value).contains(level))
         EntryState(selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
-    else toggle(query, key)
+    else toggle(query, dimension.filterKey)
 
   /** Set membership: a value is selected when the query carries it, and its link toggles it. Every facet but severity. */
   private def toggle(query: SearchQuery, key: String): String => EntryState =

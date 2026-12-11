@@ -153,17 +153,17 @@ final class PresentationSuite extends FunSuite:
   test("a selected facet value is marked and its link removes it again"):
     val query = SearchQuery.parse("v=1&device=kitchen-1").getOrElse(fail("query"))
     val device = Presenter.facets(Fixtures.facets, query).find(_.key == "device").getOrElse(fail("device facet"))
-    val selected = device.entries.find(_.value == "kitchen-1").getOrElse(fail("kitchen-1"))
+    val selected = device.entries.find(_.label == "kitchen-1").getOrElse(fail("kitchen-1"))
     assertEquals(selected.selected, true)
     assert(!selected.url.exists(_.contains("device=kitchen-1")), selected.url.toString)
-    val other = device.entries.find(_.value == "hall-2").getOrElse(fail("hall-2"))
+    val other = device.entries.find(_.label == "hall-2").getOrElse(fail("hall-2"))
     assertEquals(other.selected, false)
     assert(other.url.exists(_.contains("device=hall-2")), other.url.toString)
 
   test("severity is a threshold, not a set, so its facet link sets '>=' rather than accumulating values"):
     val query = SearchQuery.parse("v=1").getOrElse(fail("query"))
     val severity = Presenter.facets(Fixtures.facets, query).find(_.key == "severity").getOrElse(fail("severity"))
-    val warn = severity.entries.find(_.value == "warn").getOrElse(fail("warn"))
+    val warn = severity.entries.find(_.label == "warn").getOrElse(fail("warn"))
     assert(warn.url.exists(_.contains("severity=%3E%3Dwarn")), warn.url.toString)
 
   test("every facet link this panel emits is a search that parses"):
@@ -187,7 +187,7 @@ final class PresentationSuite extends FunSuite:
     val low = Presenter
       .facets(odd, query)
       .find(_.key == SearchQuery.SeverityKey)
-      .flatMap(_.entries.find(_.value == "low"))
+      .flatMap(_.entries.find(_.label == "low"))
       .getOrElse(fail("the 'low' facet value must still be visible"))
     assertEquals(low.url, None)
 
@@ -417,6 +417,6 @@ final class PresentationSuite extends FunSuite:
   test("tags are a facet of their own, counted by a separate pass and toggled like a dimension"):
     val query = SearchQuery.parse("v=1").getOrElse(fail("query"))
     val tags = Presenter.facets(Fixtures.facets, query).find(_.key == Presenter.TagKey).getOrElse(fail("tag facet"))
-    val indoor = tags.entries.find(_.value == "indoor").getOrElse(fail("indoor"))
+    val indoor = tags.entries.find(_.label == "indoor").getOrElse(fail("indoor"))
     assertEquals(indoor.selected, false)
     assert(indoor.url.exists(_.contains("tag=indoor")), indoor.url.toString)

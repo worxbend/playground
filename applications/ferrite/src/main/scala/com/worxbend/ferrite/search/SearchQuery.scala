@@ -169,12 +169,6 @@ object SearchQuery:
 
   val DefaultSort: SortDirection = SortDirection.Newest
 
-  /** How the permalink grammar spells a severity threshold. `SeverityAtLeast` is the only severity predicate there is
-    * (ADR §6.1), so a bare label means the same thing — but everything this application *emits* is prefixed, or two
-    * URLs would describe one filter and a facet could not recognise its own selection.
-    */
-  val AtLeast: String = FilterQuery.Keys.AtLeast
-
   /** A severity as a permalink value reads it: the prefix is optional and the aliases the database folds are accepted,
     * exactly as `FilterQuery` does it. Canonical or nothing — the caller gets a `Severity` and cannot re-emit the
     * producer's spelling by accident.

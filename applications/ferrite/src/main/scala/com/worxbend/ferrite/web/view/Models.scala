@@ -165,7 +165,7 @@ final case class Histogram(
   * grammar has no `SeverityAtLeast` for. A row that cannot be turned into a search is rendered as text rather than as a
   * link that 400s.
   */
-final case class FacetEntry(value: String, label: String, count: String, selected: Boolean, url: Option[String])
+final case class FacetEntry(label: String, count: String, selected: Boolean, url: Option[String])
 
 /** One facet dimension. `key` is the permalink parameter name (`type`, `device`, …) so the panel and the URL agree. */
 final case class Facet(key: String, label: String, entries: Vector[FacetEntry])
