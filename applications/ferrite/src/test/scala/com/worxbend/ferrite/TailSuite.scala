@@ -171,6 +171,16 @@ final class TailSuite extends FunSuite:
     // being saved with CRLF endings — a change nobody would connect to a broken live tail.
     assertEquals(TailController.sseSafe("<tr>\r\n  <td>a</td>\r</tr>\r\n"), "<tr>\n  <td>a</td>\n</tr>")
 
+  test("app.js listens for exactly the event names the server frames"):
+    // There is no JavaScript test tier. An EventSource listener for a name the server never sends simply never fires,
+    // so a rename on either side leaves a tail that connects, stays open and shows nothing.
+    val source = scala.io.Source.fromResource("public/js/app.js")
+    val script =
+      try source.mkString
+      finally source.close()
+    for name <- Vector(TailController.RowEvent, TailController.HeartbeatEvent) do
+      assert(script.contains(s"addEventListener('$name'"), s"app.js has no listener for the '$name' event")
+
   // ------------------------------------------------------------------------------------------------- the endpoint
 
   withTelemetry.test("the stream answers as an event stream that nothing is allowed to cache or buffer"): telemetry =>

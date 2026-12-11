@@ -103,7 +103,8 @@ final case class TailBatch(cursor: EventRef, rows: Vector[EventSummary])
   * ordered seek and would make every tick a scan; holding the cursor back by a grace period would re-send every row
   * inside that grace on every tick — for a five-second grace at a two-second interval, two and a half copies of the
   * feed — to catch a case that search, ordered the same way, also does not catch. It is a documented property of the
-  * tail, surfaced in the UI, and not a bug that would be fixed by trying harder here.
+  * tail, written down in docs/operations.md §8 (Known limitations, item 11), and not a bug that would be fixed by
+  * trying harder here.
   */
 @Singleton
 final class TailService @Inject() (repository: EventRepository, clock: Clock, telemetry: Telemetry)(using

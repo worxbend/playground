@@ -227,6 +227,8 @@ object JsonLit:
   * Non-emptiness is the invariant that matters: `TypeIn(Vector.empty)` compiles to `ce_type = ANY('{}')`, which matches
   * nothing, so an empty selection would silently return zero rows instead of being reported to the user. Sorting makes
   * the AST — and therefore its permalink and its content hash (ADR §6.3) — canonical.
+  *
+  * It caps neither an element's length nor the element count; the HTTP server's request-line limit is the only bound.
   */
 opaque type Values <: Vector[String] = Vector[String]
 

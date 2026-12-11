@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import org.apache.kafka.common.header.Headers
 import scala.jdk.CollectionConverters.*
 
-/** The Kafka header vocabulary of the CloudEvents protocol binding, and the three primitive operations over
+/** The Kafka header vocabulary of the CloudEvents protocol binding, and the primitive operations over
   * `org.apache.kafka.common.header.Headers` that everything else in this module is built from.
   *
   * **Why these names are re-declared here rather than imported from the SDK.** `io.cloudevents.kafka.impl.KafkaHeaders`

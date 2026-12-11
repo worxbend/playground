@@ -36,8 +36,9 @@ opaque type EventId <: String = String
 
 object EventId:
 
-  /** The spec requires a non-empty string and says nothing else, so neither does this. Over-validating identifiers
-    * rejects perfectly good producers; the uniqueness contract is theirs to keep, not ours to police.
+  /** The spec requires a non-empty string; this also refuses an all-whitespace one, which no producer means as an
+    * identifier, and checks nothing else. Over-validating identifiers rejects perfectly good producers; the uniqueness
+    * contract is theirs to keep, not ours to police.
     */
   def apply(raw: String): Either[String, EventId] = Attr.nonBlank("id", raw)
 

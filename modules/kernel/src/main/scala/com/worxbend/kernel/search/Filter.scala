@@ -101,9 +101,9 @@ object Filter:
   /** A time window with neither bound is not a filter, it is the absence of one — and it would compile to a `WHERE`
     * clause that prunes no partitions while looking like it does. An inverted or empty window is always a mistake.
     *
-    * Both bounds are also range-checked, which is what makes this leaf keep the promise the rest of the grammar makes:
-    * every value here has been through a smart constructor that bounds it, because every value here is
-    * attacker-controlled from a URL. This was the one leaf that only checked *relative* order. `Rfc3339.parse` is the
+    * Both bounds are also range-checked, because every value here is attacker-controlled from a URL. The kernel caps
+    * `ExtValue`, `UserText`, `NumLit`, `JsonPath`, `Tag` and the depth of `JsonLit`; the elements of `Values` and the
+    * counts of `Values` and `Tags` are bounded only by the HTTP server's request-line limit. `Rfc3339.parse` is the
     * other half of the guard and catches the same value one layer earlier, but the two are deliberately independent —
     * the histogram drill-down and the overview links build `Occurred` from `OffsetDateTime`s that never passed through
     * a parser, and a bound that only guards the textual entry point is not a bound.

@@ -96,7 +96,9 @@ flowchart LR
 
 1. `modules/kernel/search/Filter.scala` — the leaf, carrying a **value type** with a smart constructor, never a
    raw `String`. No case in this ADT holds SQL and none ever will.
-2. `Refinements.scala` — the value type, if it is new. Bound it: every other leaf value is capped.
+2. `Refinements.scala` — the value type, if it is new. Bound it: `ExtValue`, `UserText`, `NumLit`, `JsonPath`,
+   `Tag` and `JsonLit` depth are capped in kernel; only `Values` elements and the counts of `Values`/`Tags` are
+   left to the HTTP server's request-line limit.
 3. `FilterQuery.scala` — the querystring key. Parsing is **total**: a malformed permalink yields a
    `Vector[FilterError]` that the UI renders. It must never silently drop a parameter, because that returns a
    *wider* result set that looks perfectly plausible.

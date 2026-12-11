@@ -98,13 +98,15 @@ trait DeadLetterStore:
   * **Its own producer, not the dead-letter publisher's.** Sharing one would tie two lifetimes together for the sake of
   * one TCP connection, and the failure mode of getting that wrong (a replay against a producer the shutdown sequence
   * has already closed) is silent. Each owner closes what it opened.
+  *
+  * `brokerTimeout` bounds each acknowledged replay produce as well as both closes.
   */
 final class KafkaDeadLetterStore(
   consumer: Consumer[String, Array[Byte]],
   producer: Producer[String, Array[Byte]],
   val topic: String,
   pollTimeout: FiniteDuration,
-  closeTimeout: JavaDuration
+  brokerTimeout: JavaDuration
 ) extends DeadLetterStore
     with StrictLogging:
   import KafkaDeadLetterStore.offsetOf
@@ -180,16 +182,16 @@ final class KafkaDeadLetterStore(
     * the `(source, id)` insert is idempotent.
     */
   def publish(record: ProducerRecord[String, Array[Byte]]): Unit = producerLock.synchronized:
-    val _ = producer.send(record).get(closeTimeout.toMillis, TimeUnit.MILLISECONDS)
+    val _ = producer.send(record).get(brokerTimeout.toMillis, TimeUnit.MILLISECONDS)
 
   def close(): Unit =
     consumerLock.synchronized:
-      try consumer.close(closeTimeout)
+      try consumer.close(brokerTimeout)
       catch
         case NonFatal(error) => logger.warn("closing the DLQ reader failed", error)
     // No producerLock: KafkaProducer is thread-safe, and waiting behind a send stuck on a dead broker would push the
     // close-resources phase past its budget. The stuck send then fails, which replay reports as a failed publish.
-    try producer.close(closeTimeout)
+    try producer.close(brokerTimeout)
     catch case NonFatal(error) => logger.warn("closing the DLQ replay producer failed", error)
 
   /** The partitions of the DLQ topic, or empty if the topic does not exist.
@@ -269,7 +271,7 @@ object KafkaDeadLetterStore:
       StringDeserializer(),
       ByteArrayDeserializer()
     )
-    val closeTimeout = JavaDuration.ofMillis(consumer.drainTimeout.toMillis)
+    val brokerTimeout = JavaDuration.ofMillis(consumer.drainTimeout.toMillis)
     // A producer that fails to construct must not strand the reader: nothing else holds a reference to close it.
     val writer =
       try
@@ -279,5 +281,5 @@ object KafkaDeadLetterStore:
           ByteArraySerializer()
         )
       catch
-        case error: Throwable => Throwables.preserving(error)(reader.close(closeTimeout))
-    KafkaDeadLetterStore(reader, writer, consumer.dlqTopic, replay.pollTimeout, closeTimeout)
+        case error: Throwable => Throwables.preserving(error)(reader.close(brokerTimeout))
+    KafkaDeadLetterStore(reader, writer, consumer.dlqTopic, replay.pollTimeout, brokerTimeout)

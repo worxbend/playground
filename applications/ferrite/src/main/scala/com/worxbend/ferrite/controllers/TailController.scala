@@ -150,7 +150,9 @@ final class TailController @Inject() (cc: ControllerComponents, service: TailSer
 
 object TailController:
 
-  /** The SSE event names. The client switches on them, so they are values rather than literals in two files. */
+  /** The SSE event names. `public/js/app.js` listens for these exact strings, so renaming one here silences the live
+    * tail without an error anywhere; `TailSuite` reads app.js and pins both.
+    */
   val RowEvent: String = "row"
   val HeartbeatEvent: String = "heartbeat"
 
