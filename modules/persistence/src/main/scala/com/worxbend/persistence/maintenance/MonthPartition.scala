@@ -63,7 +63,7 @@ final case class MonthPartition(month: YearMonth):
   val name: String =
     val text = f"${MonthPartition.TablePrefix}${month.getYear}%04d_${month.getMonthValue}%02d"
     require(
-      MonthPartition.NamePattern.matches(text),
+      MonthPartition.NameRegex.matches(text),
       s"'$text' is not a partition name this module will ever put into DDL"
     )
     text
@@ -123,9 +123,8 @@ object MonthPartition:
   private val Bound: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ssx").withZone(Zone)
 
-  private val NamePattern = """cloud_event_\d{4}_\d{2}""".r
-
-  private val NameRegex = """^cloud_event_(\d{4})_(\d{2})$""".r
+  /** Built from `TablePrefix` so the name `name` renders and the name `parse` accepts cannot drift apart. */
+  private val NameRegex = raw"^$TablePrefix(\d{4})_(\d{2})$$".r
 
   private def literal(instant: Instant): String = Bound.format(instant)
 

@@ -111,8 +111,12 @@ final class RollupRefresh(dataSource: DataSource) extends StrictLogging:
 
 object RollupRefresh:
 
+  private val Schema: String = "events"
+
+  private val Name: String = "event_rollup_hourly"
+
   /** The view `V1__events.sql` creates. */
-  private val View: String = "events.event_rollup_hourly"
+  private val View: String = s"$Schema.$Name"
 
   /** Legal only because of `event_rollup_hourly_uk`. See the class Scaladoc. */
   val RefreshConcurrently: String = s"REFRESH MATERIALIZED VIEW CONCURRENTLY $View"
@@ -122,6 +126,6 @@ object RollupRefresh:
 
   private val IsPopulated: String =
     "SELECT c.relispopulated FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
-      "WHERE n.nspname = 'events' AND c.relname = 'event_rollup_hourly'"
+      s"WHERE n.nspname = '$Schema' AND c.relname = '$Name'"
 
   private val CountRows: String = s"SELECT count(*) FROM $View"
