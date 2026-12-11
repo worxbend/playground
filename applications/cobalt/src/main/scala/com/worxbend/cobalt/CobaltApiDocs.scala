@@ -22,14 +22,12 @@
 package com.worxbend.cobalt
 
 import io.circe.Json
-import java.util.Locale
 import sttp.apispec.openapi.OpenAPI
 import sttp.apispec.openapi.circe.*
 import sttp.apispec.openapi.circe.yaml.*
 import sttp.model.StatusCode
 import sttp.tapir.*
 import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
-import sttp.tapir.docs.openapi.OpenAPIDocsOptions
 import sttp.tapir.json.circe.*
 
 /** cobalt's admin API, described once and rendered as OpenAPI.
@@ -408,13 +406,8 @@ object CobaltApiDocs:
       ready
     )
 
-  private val options: OpenAPIDocsOptions =
-    OpenAPIDocsOptions.default.copy(operationIdGenerator =
-      (_, pathComponents, method) => pathComponents.lastOption.getOrElse(method.method.toLowerCase(Locale.ROOT))
-    )
-
   def openApi: OpenAPI =
-    val generated = OpenAPIDocsInterpreter(options).toOpenAPI(all, Title, ApiVersion)
+    val generated = OpenAPIDocsInterpreter().toOpenAPI(all, Title, ApiVersion)
     generated.copy(info = generated.info.copy(description = Some(Description)))
 
   def json: Json = io.circe.syntax.EncoderOps(openApi).asJson.deepDropNullValues

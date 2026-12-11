@@ -21,14 +21,12 @@
 
 package com.worxbend.wolfram
 
-import java.util.Locale
 import scala.concurrent.Future
 import sttp.apispec.openapi.OpenAPI
 import sttp.apispec.openapi.circe.*
 import sttp.apispec.openapi.circe.yaml.*
 import sttp.tapir.AnyEndpoint
 import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
-import sttp.tapir.docs.openapi.OpenAPIDocsOptions
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.swagger.SwaggerUI
 import sttp.tapir.swagger.SwaggerUIOptions
@@ -97,23 +95,14 @@ object ApiDocs:
        |A JWT bearer token carrying the `${JwtVerifier.PublishScope}` scope. See the operations' security
        |requirement below.""".stripMargin
 
-  /** Operation ids come from the endpoint's `name`, unchanged.
+  /** The document, derived from the public endpoints.
     *
-    * Tapir's default derives them from the path, which for a custom method produces `postV1EventsBatchCreate` — a
-    * generated client method nobody would choose to call. The endpoint names are already the AIP method names
-    * (`batchCreateEvents`), and those are what a generated SDK should expose.
+    * Operation ids are the endpoints' `name`s, which are the AIP method names (`batchCreateEvents`). Tapir uses `name`
+    * whenever one is set and otherwise derives `postV1EventsBatchCreate` from the path, so every endpoint must be
+    * named.
     */
-  private val options: OpenAPIDocsOptions =
-    OpenAPIDocsOptions.default.copy(operationIdGenerator =
-      (_, pathComponents, method) =>
-        // `name` is set on every endpoint in this service; the fallback keeps the generator total rather than
-        // throwing on an endpoint somebody adds without one.
-        pathComponents.lastOption.getOrElse(method.method.toLowerCase(Locale.ROOT))
-    )
-
-  /** The document, derived from the public endpoints. */
   def openApi(endpoints: List[AnyEndpoint] = Endpoints.all): OpenAPI =
-    val generated = OpenAPIDocsInterpreter(options).toOpenAPI(endpoints, Title, ApiVersion)
+    val generated = OpenAPIDocsInterpreter().toOpenAPI(endpoints, Title, ApiVersion)
     required(generated.copy(info = generated.info.copy(description = Some(Description))))
 
   /** Marks the bearer credential as **required**, which the generator alone will not do.
