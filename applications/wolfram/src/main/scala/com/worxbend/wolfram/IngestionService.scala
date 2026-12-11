@@ -90,7 +90,7 @@ final class IngestionService(
     * linger plus one ack per element, bounded because a batch is bounded by `max-batch-events`.
     */
   def ingestBatch(body: Array[Byte]): Future[Either[Rejection, BatchOutcome]] =
-    withinSize(body).flatMap(_ => HttpBinding.decodeBatch(body)) match
+    withinSize(body).flatMap(_ => HttpBinding.batchElements(body)) match
       case Left(rejection) => Future.successful(Left(record(rejection)))
       case Right(elements) =>
         if elements.sizeIs > limits.maxBatchEvents then
@@ -103,7 +103,7 @@ final class IngestionService(
           elements
             .foldLeft(Future.successful(Vector.empty[Either[Rejection, Receipt]])): (acc, element) =>
               acc.flatMap: results =>
-                val one = element.flatMap(envelope => check(envelope, ContentMode.Structured, instant)) match
+                val one = HttpBinding.decodeElement(element).flatMap(check(_, ContentMode.Structured, instant)) match
                   case Left(rejection)  => Future.successful(Left(record(rejection)))
                   case Right(candidate) => publish(candidate)
                 one.map(results :+ _)

@@ -159,14 +159,23 @@ object HttpBinding:
     * would make the batch endpoint strictly worse than 256 single POSTs, which is the opposite of why it exists.
     */
   def decodeBatch(body: Array[Byte]): Either[Rejection, Vector[Either[Rejection, Envelope]]] =
+    batchElements(body).map(_.map(decodeElement))
+
+  /** The batch document's outer check alone, its elements left undecoded.
+    *
+    * Split from [[decodeBatch]] so a caller can bound the element count first: an over-long batch is refused as a whole
+    * anyway, and decoding every element of it would be work thrown away.
+    */
+  def batchElements(body: Array[Byte]): Either[Rejection, Vector[Json]] =
     if body.isEmpty then Left(Rejection.Malformed("batch request has an empty body"))
     else
-      parseJson(body)
-        .flatMap: json =>
-          json.asArray.toRight(
-            Rejection.Malformed(s"a '$BatchMediaType' body must be a JSON array of CloudEvents")
-          )
-        .map(_.map(envelopeOf))
+      parseJson(body).flatMap: json =>
+        json.asArray.toRight(
+          Rejection.Malformed(s"a '$BatchMediaType' body must be a JSON array of CloudEvents")
+        )
+
+  /** One element of [[batchElements]], with the same failure categories as a single structured event. */
+  def decodeElement(json: Json): Either[Rejection, Envelope] = envelopeOf(json)
 
   /** A whole-request body as JSON; a syntax error is [[Rejection.Malformed]] carrying the parser's message. */
   private def parseJson(body: Array[Byte]): Either[Rejection, Json] =

@@ -185,6 +185,17 @@ final class IngestionServiceSuite extends FunSuite:
     assert(result.left.exists(_.reason == Meters.Reasons.TooLarge), result.toString)
     assertEquals(h.publisher.published.size, 0)
 
+  test("a batch with too many elements is refused on its count, whatever its elements hold"):
+    val h = harness()
+    val count = Fixtures.ingest.maxBatchEvents + 1
+    val body = Fixtures.batchBody(Seq.fill(count)("{}")*)
+    val result = Await.result(h.service.ingestBatch(bytes(body)), 5.seconds)
+    assertEquals(
+      result,
+      Left(Rejection.TooLarge(Fixtures.ingest.maxBatchEvents.toLong, count.toLong, SizeUnit.Events))
+    )
+    assertEquals(h.rejectedCount(Meters.Reasons.TooLarge), 1.0)
+
   // --- event.unrecognised ---------------------------------------------------------------------------------------
   //
   // ADR §4.2 makes refinement total, so none of these change what wolfram *does* with the event — it is published
