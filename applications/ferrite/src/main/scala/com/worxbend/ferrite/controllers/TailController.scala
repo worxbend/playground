@@ -68,11 +68,7 @@ import scala.concurrent.Future
   * the slot. Pausing in the browser **closes the connection** rather than ignoring its messages, so a paused tail costs
   * nothing at all.
   *
-  * **On `http.server.requests`.** This route is timed like every other, deliberately. `MetricsFilter` records when the
-  * `Result` is produced — for a chunked response that is when the headers are ready, not when the body finishes — so an
-  * hour-long tail contributes one short observation at connect and does not distort the latency histogram. Adding it to
-  * `Meters.UninstrumentedPaths` would have thrown away the one signal that says how many tails were opened and how many
-  * were refused; the tag is a route template of its own so it can be read apart from search.
+  * Timed like every other route; `RouteTemplate.of` says why the tail is templated rather than excluded.
   */
 @Singleton
 final class TailController @Inject() (cc: ControllerComponents, service: TailService, clock: Clock)(using

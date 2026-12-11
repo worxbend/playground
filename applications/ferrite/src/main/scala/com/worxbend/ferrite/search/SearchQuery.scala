@@ -59,8 +59,8 @@ final case class SearchQuery(
     *
     * The one list, and the reason this type exists rather than a bag of strings. [[permalink]] renders it and the
     * filter bar hides whatever it has no input for, so the URL a user copies and the fields a form submits are the same
-    * set of pairs by construction. Building the hidden fields from [[raw]] instead is what silently reset `sort` and
-    * `limit` on every keystroke: `raw` is the *filter* half and never held a control at all.
+    * set of pairs by construction. Building them from [[raw]] would drop `sort` and `limit` on every submit, because
+    * `raw` is the *filter* half only and holds no control.
     */
   lazy val fields: Vector[(String, String)] = fieldsOf(identity)
 
@@ -105,7 +105,8 @@ final case class SearchQuery(
   /** The severity floor this search asks for, canonicalised.
     *
     * Read through `Severity.parse` and not off the string, so `>=warning` and `>=warn` are one floor and not two. A
-    * facet panel that compared the raw text reported its own link as unselected and could never be toggled off.
+    * comparison of the raw text would report a facet's own link as unselected, and the facet could never be toggled
+    * off.
     *
     * `None` covers both "no severity parameter" and "a value the grammar cannot express", because nothing that reads a
     * floor can act on the difference. What reports it is the `FilterError` the codec already produced.
@@ -125,8 +126,7 @@ final case class SearchQuery(
     * The guard, in the one place both presenters can reach it. `events.severity` is `lower(raw #>> '{data,severity}')`
     * and the rollup stores `coalesce(severity, 'none')`, so both the facet panel and the overview's breakdown offer
     * values the grammar has no `SeverityAtLeast` for. Emitting `>=low` produces a link that 400s, which is worse than a
-    * row that is plainly not clickable — and the two presenters each having their own copy of that sentence is how one
-    * of them came to be missing it.
+    * row that is plainly not clickable — and a second copy of this guard in either presenter is one that can drift.
     */
   def severityAtLeast(value: String): Option[String] = SearchQuery.parseSeverity(value).map(withSeverity)
 

@@ -41,8 +41,8 @@ import java.util.UUID
 object Urls:
 
   /** The overview. The landing page is a page, not a redirect: "what is this system doing right now" is a different
-    * question from "find me these events", and answering the first with a redirect to the second was the whole of the
-    * old landing experience.
+    * question from "find me these events", and a redirect to the search would answer the second when the user asked the
+    * first.
     */
   val Root: String = "/"
 

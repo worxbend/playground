@@ -258,8 +258,8 @@ object Presenter extends StrictLogging:
     * Decided once per dimension, because severity differs in both halves at once. Its selection compares canonicalised
     * levels, so `>=warning` in the URL recognises the `warn` entry it selected; its link is the floor rather than a
     * toggle, and the guard that forces the `Option` is [[com.worxbend.ferrite.search.SearchQuery.severityAtLeast]] —
-    * the same one [[OverviewPresenter.link]] uses, because it is the same fact about the same grammar and this panel is
-    * where a private second copy of it went missing.
+    * the same one [[OverviewPresenter.link]] uses, because it is the same fact about the same grammar and a second
+    * private copy is one that can drift.
     */
   private def entryState(query: SearchQuery, floor: Option[Severity], dimension: FacetDimension): String => EntryState =
     if dimension == FacetDimension.Severity then
@@ -298,8 +298,8 @@ object Presenter extends StrictLogging:
     * leave them guessing which parameter the message referred to.
     *
     * **`hidden` is [[com.worxbend.ferrite.search.SearchQuery.fields]] minus [[BoundKeys]], and that subtraction is the
-    * whole contract.** Read from `query.raw` it was the filter half only — which by construction excludes `sort` and
-    * `limit`, so submitting the bar threw them away. Taking the complement of what is rendered means a parameter can
+    * whole contract.** `query.raw` is the filter half only — by construction it excludes `sort` and `limit`, so a bar
+    * built from it would throw them away on submit. Taking the complement of what is rendered means a parameter can
     * only be lost by being rendered wrong, never by being forgotten, and `TemplateSuite` submits the rendered form back
     * to prove it.
     */

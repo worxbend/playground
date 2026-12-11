@@ -141,7 +141,7 @@ object FilterQuery:
   def severityParam(level: Severity): String = s"${Keys.AtLeast}${level.label}"
 
   /** A severity value as [[decode]] reads it: the `>=` prefix is optional and whitespace after it ignored. Shared for
-    * the same reason as [[severityParam]]: a web tier that re-typed this parse disagreed with the codec.
+    * the same reason as [[severityParam]]: a web tier that re-typed this parse could disagree with the codec.
     */
   def parseSeverityParam(raw: String): Either[String, Severity] = Severity.parse(raw.stripPrefix(Keys.AtLeast).trim)
 

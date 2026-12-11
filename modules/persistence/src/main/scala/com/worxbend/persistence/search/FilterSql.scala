@@ -121,13 +121,12 @@ private[persistence] object FilterSql:
 
     // Two conjuncts for one filter, and the redundancy is the entire point.
     //
-    // `extensions ->> ? = ?` alone is what this compiled until it was measured against index (8), `gin (extensions)`:
-    // `->>` is not in any GIN operator class, so the predicate had no access path at all and every extension filter
-    // was a sequential scan of the fact table. `extensions ?? ?` — key existence, `??` being pgjdbc's escape for the
-    // `?` operator, exactly as `@??` is for `@?` — IS in jsonb_ops, so it plans as a bitmap index scan and hands the
-    // heap recheck a set of rows that actually carry the attribute. Extensions are sparse (the column is
-    // `raw - '{specversion,id,…}'` and is `{}` for a conformant event with none), so that first conjunct is the
-    // selective one.
+    // `extensions ->> ? = ?` alone has no access path through index (8), `gin (extensions)`: `->>` is in no GIN
+    // operator class, so every extension filter would be a sequential scan of the fact table. `extensions ?? ?` — key
+    // existence, `??` being pgjdbc's escape for the `?` operator, exactly as `@??` is for `@?` — IS in jsonb_ops, so
+    // it plans as a bitmap index scan and hands the heap recheck a set of rows that actually carry the attribute.
+    // Extensions are sparse (the column is `raw - '{specversion,id,…}'` and is `{}` for a conformant event with none),
+    // so that first conjunct is the selective one.
     //
     // The `->>` half stays, unchanged, because it is what defines the answer: `?` tests only that the key is present.
     // Dropping it for `extensions @> jsonb_build_object(?, ?)`, which is also indexable, would have been the tempting
