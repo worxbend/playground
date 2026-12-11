@@ -72,19 +72,21 @@ final class AdminHandlers(
     * and a consumer that keeps polling while every insert fails burns through its restart budget and then dies. The
     * unreachable dependency's reason is included in the body so the probe itself carries the diagnosis.
     *
-    * The values are read from [[DependencyHealth]], never probed inline — see that class for why.
+    * The values are read from [[DependencyHealth]], never probed inline — see that class for why. Each one is read
+    * exactly once, so a probe flipping mid-response cannot make the overall status contradict a dependency's entry.
     */
   def ready(): AdminReply =
-    val ok = health.ready
+    val readings = health.dependencies.map(dependency => dependency.name -> dependency.reason)
+    val ok = readings.forall((_, reason) => reason.isEmpty)
     AdminRoutes.json(
       if ok then 200 else 503,
       Json.obj(
         "status" -> Json.fromString(if ok then "UP" else "OUT_OF_SERVICE"),
         "dependencies" -> Json.obj(
-          health.dependencies.map { dependency =>
-            dependency.name -> Json.obj(
-              "status" -> Json.fromString(if dependency.reachable then "UP" else "DOWN"),
-              "detail" -> dependency.reason.fold(Json.Null)(Json.fromString)
+          readings.map { (name, reason) =>
+            name -> Json.obj(
+              "status" -> Json.fromString(if reason.isEmpty then "UP" else "DOWN"),
+              "detail" -> reason.fold(Json.Null)(Json.fromString)
             )
           }*
         )
