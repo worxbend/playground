@@ -298,4 +298,4 @@ object PartitionMaintenance:
   val DuplicateTable: String = "42P07"
 
   /** `check_violation` — PostgreSQL's answer when the `DEFAULT` partition holds rows the new bound would claim. */
-  val CheckViolation: String = "23514"
+  private val CheckViolation: String = "23514"

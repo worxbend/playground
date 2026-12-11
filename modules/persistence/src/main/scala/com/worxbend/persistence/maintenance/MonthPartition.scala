@@ -108,7 +108,7 @@ object MonthPartition:
 
   val QualifiedDefaultPartition: String = s"$Schema.$DefaultPartition"
 
-  val TablePrefix: String = s"${Parent}_"
+  private val TablePrefix: String = s"${Parent}_"
 
   /** **The only timezone partition arithmetic is ever done in.** Exposed so a test can assert on it: on a CI machine
     * that is itself UTC, no amount of boundary testing can distinguish "uses UTC" from "uses the ambient zone", and

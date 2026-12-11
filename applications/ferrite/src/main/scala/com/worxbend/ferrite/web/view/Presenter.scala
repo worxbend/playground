@@ -60,21 +60,21 @@ object Presenter:
     */
   val UnknownSeverity: String = "unknown"
 
-  /** One facet dimension: the permalink parameter it edits and the heading the panel shows.
-    *
-    * The key is spelled here — rather than derived from `FacetDimension.label`, which happens to agree today — so a
-    * rename on either side is a compile-time change in one place instead of a facet panel that silently stops
-    * filtering. One row per dimension, so adding a dimension cannot update the keys and forget the label or the chip.
+  /** One facet dimension and the heading the panel shows. The permalink parameter it edits is
+    * [[FacetDimension.filterKey]], owned by the dimension so a rename there cannot leave a facet panel that silently
+    * stops filtering. One row per dimension, so adding a dimension cannot update the keys and forget the label or the
+    * chip.
     */
-  final private case class FacetSpec(dimension: FacetDimension, key: String, label: String)
+  final private case class FacetSpec(dimension: FacetDimension, label: String):
+    def key: String = dimension.filterKey
 
   private val FacetSpecs: Vector[FacetSpec] = Vector(
-    FacetSpec(FacetDimension.Type, FilterQuery.Keys.Type, "Event type"),
-    FacetSpec(FacetDimension.Source, FilterQuery.Keys.Source, "Source"),
-    FacetSpec(FacetDimension.Device, FilterQuery.Keys.Device, "Device"),
-    FacetSpec(FacetDimension.Room, FilterQuery.Keys.Room, "Room"),
-    FacetSpec(FacetDimension.Person, FilterQuery.Keys.Person, "Person"),
-    FacetSpec(FacetDimension.Severity, SearchQuery.SeverityKey, "Severity")
+    FacetSpec(FacetDimension.Type, "Event type"),
+    FacetSpec(FacetDimension.Source, "Source"),
+    FacetSpec(FacetDimension.Device, "Device"),
+    FacetSpec(FacetDimension.Room, "Room"),
+    FacetSpec(FacetDimension.Person, "Person"),
+    FacetSpec(FacetDimension.Severity, "Severity")
   )
 
   /** The permalink parameter each facet dimension edits, in panel order. */
@@ -210,7 +210,8 @@ object Presenter:
     */
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
     val floor = query.severityFloor
-    FacetSpecs.map { case FacetSpec(dimension, key, label) =>
+    FacetSpecs.map { case FacetSpec(dimension, label) =>
+      val key = dimension.filterKey
       val values = source.dimensions.getOrElse(dimension, Vector.empty)
       Facet(
         key = key,

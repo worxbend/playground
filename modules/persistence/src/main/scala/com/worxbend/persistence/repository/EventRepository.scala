@@ -22,6 +22,7 @@
 package com.worxbend.persistence.repository
 
 import com.worxbend.kernel.search.Filter
+import com.worxbend.kernel.search.FilterQuery
 import com.worxbend.persistence.search.Cursor
 import com.worxbend.persistence.search.CursorError
 import com.worxbend.persistence.search.Fingerprint
@@ -84,7 +85,7 @@ object SearchRequest:
       checked <- checkLimit(limit)
       request = SearchRequest(filter, sort, checked, None)
       decoded <- cursor.fold[Either[String, Option[Cursor]]](Right(None)) { encoded =>
-        Cursor.decode(encoded, request.fingerprint).left.map(_.message).map(Some.apply)
+        decodeCursor(filter, sort, encoded).left.map(_.message).map(Some.apply)
       }
     yield request.copy(cursor = decoded)
 
@@ -118,14 +119,19 @@ object SearchRequest:
   *
   * The masks assume the argument order `(ce_type, ce_source, device_id, room_id, person_id, severity)` used in
   * `PostgresEventRepository`. Changing that order without changing these numbers silently relabels every facet.
+  *
+  * `filterKey` is the permalink parameter a web tier must use to turn a facet value into a search, for the same reason
+  * [[RollupDimension.filterKey]] lives on its enum: a dimension added here arrives with the link it implies, instead of
+  * the two being matched up by hand at the call site. It is spelled from `FilterQuery.Keys`, not derived from `label`,
+  * which happens to agree today.
   */
-enum FacetDimension(val groupingMask: Int, val label: String):
-  case Type extends FacetDimension(31, "type")
-  case Source extends FacetDimension(47, "source")
-  case Device extends FacetDimension(55, "device")
-  case Room extends FacetDimension(59, "room")
-  case Person extends FacetDimension(61, "person")
-  case Severity extends FacetDimension(62, "severity")
+enum FacetDimension(val groupingMask: Int, val label: String, val filterKey: String):
+  case Type extends FacetDimension(31, "type", FilterQuery.Keys.Type)
+  case Source extends FacetDimension(47, "source", FilterQuery.Keys.Source)
+  case Device extends FacetDimension(55, "device", FilterQuery.Keys.Device)
+  case Room extends FacetDimension(59, "room", FilterQuery.Keys.Room)
+  case Person extends FacetDimension(61, "person", FilterQuery.Keys.Person)
+  case Severity extends FacetDimension(62, "severity", FilterQuery.Keys.Severity)
 
 object FacetDimension:
 
@@ -195,9 +201,7 @@ final case class HistogramRequest private (
     * at* `until` whenever the span divides evenly — a trailing always-zero bar on every chart whose window is a round
     * number of hours, which is most of them.
     */
-  def lastBucketStart: OffsetDateTime =
-    val steps = HistogramRequest.stepsBefore(Duration.between(from, until), width.toSeconds)
-    from.plusSeconds(steps * width.toSeconds)
+  def lastBucketStart: OffsetDateTime = HistogramRequest.lastBucketStart(from, until, width)
 
 object HistogramRequest:
 
@@ -271,6 +275,21 @@ object HistogramRequest:
   private[repository] def stepsBefore(span: Duration, strideSeconds: Long): Long =
     val covered = coveredSeconds(span)
     if covered <= 0 || strideSeconds <= 0 then 0L else (covered - 1) / strideSeconds
+
+  /** The one bucket-grid rule both the histogram and the overview series follow: the start of the last `width`-wide
+    * bucket, counted from `from`, that begins before `until`.
+    */
+  private[repository] def lastBucketStart(
+    from: OffsetDateTime,
+    until: OffsetDateTime,
+    width: FiniteDuration
+  ): OffsetDateTime =
+    from.plusSeconds(stepsBefore(Duration.between(from, until), width.toSeconds) * width.toSeconds)
+
+  /** The interval literal `generate_series` and `date_bin` are given, as a bind parameter and never as text. Both calls
+    * must receive the same literal or the skeleton and the bins land on different boundaries.
+    */
+  private[repository] def intervalLiteral(width: FiniteDuration): String = s"${width.toSeconds} seconds"
 
   private def beyondLadder(span: Long): FiniteDuration =
     val rung = Ladder.last.toSeconds

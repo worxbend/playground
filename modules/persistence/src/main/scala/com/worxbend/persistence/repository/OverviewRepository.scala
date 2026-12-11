@@ -28,7 +28,6 @@ import com.augustnagro.magnum.connect
 import com.worxbend.kernel.search.FilterQuery
 import com.worxbend.persistence.Sql
 import com.worxbend.persistence.Sql.++
-import java.time.Duration
 import java.time.OffsetDateTime
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -105,12 +104,10 @@ final case class OverviewRequest private (
     * starting *at* `until` whenever the span divides evenly, which is a permanent trailing zero bar on every chart
     * whose window is a round number of hours — and every window here is.
     */
-  def lastBucketStart: OffsetDateTime =
-    val steps = HistogramRequest.stepsBefore(Duration.between(from, until), step.width.toSeconds)
-    from.plusSeconds(steps * step.width.toSeconds)
+  def lastBucketStart: OffsetDateTime = HistogramRequest.lastBucketStart(from, until, step.width)
 
   /** The interval literal both `generate_series` and `date_bin` are given, as a bind parameter and never as text. */
-  def interval: String = s"${step.width.toSeconds} seconds"
+  def interval: String = HistogramRequest.intervalLiteral(step.width)
 
 object OverviewRequest:
 

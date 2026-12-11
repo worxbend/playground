@@ -24,6 +24,7 @@ package com.worxbend.persistence.repository
 import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.Filters.force
 import com.worxbend.persistence.search.Cursor
+import com.worxbend.persistence.search.CursorError
 import com.worxbend.persistence.search.Fingerprint
 import com.worxbend.persistence.search.SortDirection
 import java.time.OffsetDateTime
@@ -63,6 +64,18 @@ final class RequestSuite extends munit.FunSuite:
     val refused = SearchRequest.of(Some(filter), SortDirection.Newest, 10, Some(cursor.encode))
     assert(refused.isLeft, refused.toString)
     assert(refused.swap.exists(_.contains("different filter")), refused.toString)
+
+  test("decodeCursor keeps FilterChanged structured for a cursor minted under another filter"):
+    val other = force(Filter.typeIn(Vector("com.worxbend.iot.alarm")))
+    val cursor = Cursor(
+      OffsetDateTime.parse("2026-07-01T00:00:00Z"),
+      UUID.randomUUID(),
+      Fingerprint.of(Some(other), SortDirection.Newest)
+    )
+    assertEquals(
+      SearchRequest.decodeCursor(Some(filter), SortDirection.Newest, cursor.encode),
+      Left(CursorError.FilterChanged)
+    )
 
   test("facet grouping masks match PostgreSQL's GROUPING() for the argument order the query uses"):
     // GROUPING(a, b, c, d, e, f) sets a bit for every argument NOT in the grouping set, most significant first.

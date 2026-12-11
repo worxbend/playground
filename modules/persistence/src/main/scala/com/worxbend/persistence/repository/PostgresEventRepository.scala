@@ -240,7 +240,7 @@ object PostgresEventRepository:
     * and the shape of the data becomes a lie told by omission (ADR §6.3).
     */
   private[persistence] def histogramSql(request: HistogramRequest): Frag =
-    val step = s"${request.width.toSeconds} seconds"
+    val step = HistogramRequest.intervalLiteral(request.width)
     Sql.lit("SELECT s.bucket, coalesce(c.n, 0) FROM generate_series(") ++
       Sql.bind(request.from) ++ Sql.lit(", ") ++ Sql.bind(request.lastBucketStart) ++ Sql.lit(", ") ++
       Sql.bind(step) ++ Sql.lit("::interval) AS s(bucket) LEFT JOIN (SELECT date_bin(") ++
