@@ -333,7 +333,7 @@ classDiagram
         +load(range) Future~Either~
     }
     class TailService {
-        +head(filter) Future~TailCursor~
+        +head(filter) Future~EventRef~
         +poll(filter, cursor) Future~TailBatch~
         +hasCapacity Boolean
     }

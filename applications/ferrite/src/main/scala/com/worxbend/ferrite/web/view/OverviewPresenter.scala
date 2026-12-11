@@ -115,7 +115,7 @@ object OverviewPresenter:
         // comparing two days is comparing rates whether or not the page helps them.
         detail = s"${percent(errors, events)} of traffic at $severityLabel or above",
         url = Urls.events(alertQuery(base).permalink),
-        tone = if errors > 0 then Presenter.tone(Some(severityLabel)) else ""
+        tone = if errors > 0 then Presenter.tone(OverviewService.AlertLevel) else ""
       ),
       peak.fold(
         Tile("Busiest bucket", Format.Absent, "no events in this window", Urls.events(base.permalink), "")

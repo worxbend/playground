@@ -27,6 +27,7 @@ import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.search.Filter
 import com.worxbend.observability.Meters
 import com.worxbend.observability.Telemetry
+import com.worxbend.persistence.repository.EventRef
 import com.worxbend.persistence.repository.EventRepository
 import com.worxbend.persistence.repository.EventSummary
 import com.worxbend.persistence.repository.SearchRequest
@@ -44,13 +45,11 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.util.Try
 
-/** Where a tail has read up to: the primary key of the newest row it has already sent.
+/** Where a tail has read up to: the [[EventRef]] of the newest row it has already sent.
   *
   * The same `(occurred_at, event_uid)` pair the search cursor is built from, and deliberately so — the tail is a keyset
   * page in ascending order, which means it runs the *same* statement paging runs and cannot drift from it.
   */
-final case class TailCursor(occurredAt: OffsetDateTime, eventUid: UUID)
-
 object TailCursor:
 
   /** The query parameters carrying the client's position. `app.js` writes them; this reads them. They are not part of
@@ -64,16 +63,16 @@ object TailCursor:
     * completed with an invented uid, and the two possible inventions differ by whether the row at that exact timestamp
     * is re-sent or skipped.
     */
-  def parse(after: Option[String], afterUid: Option[String]): Option[TailCursor] =
+  def parse(after: Option[String], afterUid: Option[String]): Option[EventRef] =
     for
       rawAt <- after
       rawUid <- afterUid
       at <- Rfc3339.parse(rawAt).toOption
       uid <- Try(UUID.fromString(rawUid)).toOption
-    yield TailCursor(at, uid)
+    yield EventRef(at, uid)
 
 /** One poll: the rows found and the position to resume from. */
-final case class TailBatch(cursor: TailCursor, rows: Vector[EventSummary])
+final case class TailBatch(cursor: EventRef, rows: Vector[EventSummary])
 
 /** The live tail's data access.
   *
@@ -178,15 +177,15 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     *
     * When nothing matches at all, the clock is the right answer: there is no row to be after.
     */
-  def head(filter: Option[Filter]): Future[TailCursor] =
+  def head(filter: Option[Filter]): Future[EventRef] =
     SearchRequest.first(filter, SortDirection.Newest, 1) match
       case Left(reason) =>
         logger.warn(s"Tail head query could not be built, starting at the clock: $reason")
-        Future.successful(TailCursor(OffsetDateTime.now(clock), NilUid))
+        Future.successful(EventRef(OffsetDateTime.now(clock), NilUid))
       case Right(request) =>
         repository
           .search(request)
-          .map(page => page.rows.headOption.fold(TailCursor(OffsetDateTime.now(clock), NilUid))(cursorOf))
+          .map(page => page.rows.headOption.fold(EventRef(OffsetDateTime.now(clock), NilUid))(_.ref))
 
   /** One tick: everything strictly newer than `cursor`, oldest first, capped at [[MaxRowsPerTick]].
     *
@@ -199,7 +198,7 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     * A failed build of the request (only possible if the cap were ever set outside its bounds) returns the cursor
     * unchanged and no rows, so a tail degrades to a heartbeat rather than to a broken stream.
     */
-  def poll(filter: Option[Filter], cursor: TailCursor): Future[TailBatch] =
+  def poll(filter: Option[Filter], cursor: EventRef): Future[TailBatch] =
     request(filter, cursor) match
       case Left(reason) =>
         logger.warn(s"Tail poll could not be built, degrading to a heartbeat: $reason")
@@ -209,7 +208,7 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
           // Counted here, where the rows are produced, rather than where they are framed: one site, and a future
           // caller of `poll` cannot forget it.
           deliver(page.rows.size)
-          TailBatch(page.rows.lastOption.fold(cursor)(cursorOf), page.rows)
+          TailBatch(page.rows.lastOption.fold(cursor)(_.ref), page.rows)
         }
 
   /** The keyset request, minted from a cursor this service built rather than from one a client sent.
@@ -219,14 +218,12 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     * point of going through the same constructor anyway is that the tail then runs byte-for-byte the statement paging
     * runs, including the row-value keyset predicate that a hand-written tail query is exactly the place to get wrong.
     */
-  private def request(filter: Option[Filter], cursor: TailCursor): Either[String, SearchRequest] =
+  private def request(filter: Option[Filter], cursor: EventRef): Either[String, SearchRequest] =
     for
       base <- SearchRequest.first(filter, SortDirection.Oldest, MaxRowsPerTick)
       encoded = Cursor(cursor.occurredAt, cursor.eventUid, base.fingerprint).encode
       seeking <- SearchRequest.of(filter, SortDirection.Oldest, MaxRowsPerTick, Some(encoded))
     yield seeking
-
-  private def cursorOf(row: EventSummary): TailCursor = TailCursor(row.occurredAt, row.eventUid)
 
 object TailService:
 

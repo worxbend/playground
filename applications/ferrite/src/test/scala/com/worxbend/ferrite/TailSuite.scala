@@ -28,6 +28,7 @@ import com.worxbend.ferrite.tail.TailService
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.observability.Telemetry
+import com.worxbend.persistence.repository.EventRef
 import com.worxbend.persistence.search.SortDirection
 import java.util.UUID
 import munit.FunSuite
@@ -73,7 +74,7 @@ final class TailSuite extends FunSuite:
     val uid = UUID.randomUUID()
     assertEquals(
       TailCursor.parse(Some(Rfc3339.render(at)), Some(uid.toString)),
-      Some(TailCursor(at, uid))
+      Some(EventRef(at, uid))
     )
     // Half a cursor is not nearly a position: completing it would mean inventing a uid, and the two possible
     // inventions differ by whether the row at that exact timestamp is re-sent or skipped.
@@ -87,7 +88,7 @@ final class TailSuite extends FunSuite:
   withTelemetry.test("a poll is an ascending keyset page, capped, with the cursor in it"): telemetry =>
     val repository = Fixtures.StubRepository()
     val service = Fixtures.tailService(telemetry, repository)
-    val cursor = TailCursor(at, UUID.randomUUID())
+    val cursor = EventRef(at, UUID.randomUUID())
     val _ = Await.result(service.poll(None, cursor), 5.seconds)
     val request = repository.lastSearch.get().getOrElse(fail("the tail never queried anything"))
     // Ascending, not descending. A descending query capped at fifty returns the NEWEST fifty and skips everything
@@ -103,13 +104,13 @@ final class TailSuite extends FunSuite:
       val newest =
         Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000002"), occurredAt = at.plusSeconds(30))
       val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector(oldest, newest)))
-      val batch = Await.result(service.poll(None, TailCursor(at.minusMinutes(5), TailService.NilUid)), 5.seconds)
+      val batch = Await.result(service.poll(None, EventRef(at.minusMinutes(5), TailService.NilUid)), 5.seconds)
       assertEquals(batch.rows.size, 2)
-      assertEquals(batch.cursor, TailCursor(newest.occurredAt, newest.eventUid))
+      assertEquals(batch.cursor, EventRef(newest.occurredAt, newest.eventUid))
 
   withTelemetry.test("an empty batch leaves the cursor exactly where it was"): telemetry =>
     val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector.empty))
-    val cursor = TailCursor(at, UUID.randomUUID())
+    val cursor = EventRef(at, UUID.randomUUID())
     assertEquals(Await.result(service.poll(None, cursor), 5.seconds), TailBatch(cursor, Vector.empty))
 
   withTelemetry.test("a tail with no client position starts after the newest matching row, not at the wall clock"):
@@ -119,21 +120,21 @@ final class TailSuite extends FunSuite:
       val row = Fixtures.summary(occurredAt = at)
       val repository = Fixtures.StubRepository(rows = Vector(row))
       val service = Fixtures.tailService(telemetry, repository)
-      assertEquals(Await.result(service.head(None), 5.seconds), TailCursor(row.occurredAt, row.eventUid))
+      assertEquals(Await.result(service.head(None), 5.seconds), EventRef(row.occurredAt, row.eventUid))
       val request = repository.lastSearch.get().getOrElse(fail("the head lookup never ran"))
       assertEquals(request.sort, SortDirection.Newest)
       assertEquals(request.limit, 1)
 
   withTelemetry.test("a tail over an empty result set starts at the clock"): telemetry =>
     val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector.empty))
-    assertEquals(Await.result(service.head(None), 5.seconds), TailCursor(Fixtures.Now, TailService.NilUid))
+    assertEquals(Await.result(service.head(None), 5.seconds), EventRef(Fixtures.Now, TailService.NilUid))
 
   // -------------------------------------------------------------------------------------------------- SSE frames
 
   test("a row is framed as a `row` event carrying the rendered table row, keyed by uid"):
     val summary = Fixtures.summary()
     val frames =
-      TailController.frames(TailBatch(TailCursor(at, summary.eventUid), Vector(summary)), Fixtures.Now, tailed)
+      TailController.frames(TailBatch(EventRef(at, summary.eventUid), Vector(summary)), Fixtures.Now, tailed)
     assertEquals(frames.size, 1)
     val frame = frames.head
     assertEquals(frame.name, Some(TailController.RowEvent))
@@ -148,7 +149,7 @@ final class TailSuite extends FunSuite:
   test("the framed event is valid SSE: an event name and every line of the body as a data field"):
     val summary = Fixtures.summary()
     val formatted =
-      TailController.frames(TailBatch(TailCursor(at, summary.eventUid), Vector(summary)), Fixtures.Now, tailed)
+      TailController.frames(TailBatch(EventRef(at, summary.eventUid), Vector(summary)), Fixtures.Now, tailed)
         .head
         .formatted
     assert(formatted.contains(s"event: ${TailController.RowEvent}"), formatted)
@@ -161,7 +162,7 @@ final class TailSuite extends FunSuite:
 
   test("an empty tick is a heartbeat, so a dead connection is distinguishable from a quiet one"):
     val frames =
-      TailController.frames(TailBatch(TailCursor(at, TailService.NilUid), Vector.empty), Fixtures.Now, tailed)
+      TailController.frames(TailBatch(EventRef(at, TailService.NilUid), Vector.empty), Fixtures.Now, tailed)
     assertEquals(frames.map(_.name), Vector(Some(TailController.HeartbeatEvent)))
     assertEquals(frames.head.data, Some(Rfc3339.render(Fixtures.Now)))
 

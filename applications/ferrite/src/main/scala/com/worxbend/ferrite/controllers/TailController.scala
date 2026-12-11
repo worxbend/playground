@@ -28,6 +28,7 @@ import com.worxbend.ferrite.tail.TailService
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.view.Presenter
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.persistence.repository.EventRef
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import java.time.Clock
@@ -113,7 +114,7 @@ final class TailController @Inject() (cc: ControllerComponents, service: TailSer
     * `Source.tick` drops a tick when the downstream is not ready rather than queueing it, which is the backpressure
     * this feature wants: a slow client falls behind in *time*, never in a growing buffer in the server's heap.
     */
-  private def tailSource(query: SearchQuery, cursor: Option[TailCursor]): Source[EventSource.Event, ?] =
+  private def tailSource(query: SearchQuery, cursor: Option[EventRef]): Source[EventSource.Event, ?] =
     val filter = query.filter
     // A stream can be cancelled before the lazy factory ever runs — a client that disconnects between the headers and
     // the first demand. The flag is what keeps the count from going negative in that case, and it makes the release

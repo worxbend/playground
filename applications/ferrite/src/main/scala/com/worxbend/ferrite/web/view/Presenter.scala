@@ -126,7 +126,10 @@ object Presenter:
     * differently from `warn` would be a UI that disagrees with its own filter.
     */
   def tone(severity: Option[String]): String =
-    severity.flatMap(raw => Severity.parse(raw).toOption).fold(UnknownSeverity)(_.label)
+    severity.flatMap(raw => Severity.parse(raw).toOption).fold(UnknownSeverity)(tone)
+
+  /** The tone of an already-typed severity, so a caller holding a [[Severity]] does not render and re-parse it. */
+  def tone(severity: Severity): String = severity.label
 
   // ---------------------------------------------------------------------------------------------------------------
   // Histogram
