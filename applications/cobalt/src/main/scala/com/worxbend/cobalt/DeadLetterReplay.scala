@@ -23,16 +23,12 @@ package com.worxbend.cobalt
 
 import com.worxbend.eventing.CloudEventHeaders
 import com.worxbend.eventing.DeadLetter
-import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.kernel.Rfc3339
-import com.worxbend.kernel.Throwables
 import io.circe.Json
 import io.circe.parser
 import java.nio.charset.StandardCharsets.UTF_8
 import org.apache.kafka.clients.producer.ProducerRecord
-import org.apache.kafka.common.header.Headers
 import org.apache.kafka.common.header.internals.RecordHeaders
-import scala.util.control.NonFatal
 
 /** One record as it currently sits on the DLQ topic.
   *
@@ -486,12 +482,3 @@ object DeadLetterReplay:
             "payload" -> preview(deadLetter)
           )
         )
-
-  /** Reads a DLQ record back into a dead letter, never throwing.
-    *
-    * Totality is the requirement, not a nicety: this runs once per record in a listing, and an exception on record
-    * seventeen would lose the other ninety-nine — including, quite possibly, the one the operator is looking for.
-    */
-  def readDeadLetter(headers: Headers, value: Option[Array[Byte]]): Either[String, DeadLetter] =
-    try KafkaCodecs.readDeadLetter(headers, value)
-    catch case NonFatal(error) => Left(Throwables.describe(error))

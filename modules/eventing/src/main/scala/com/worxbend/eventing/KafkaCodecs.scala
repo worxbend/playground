@@ -21,6 +21,7 @@
 
 package com.worxbend.eventing
 
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Topics
@@ -33,6 +34,7 @@ import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.serialization.Deserializer
 import org.apache.kafka.common.serialization.Serializer
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 
 /** Producer and consumer wiring: the only place in the build that turns an [[com.worxbend.kernel.event.Envelope]] into
   * a `ProducerRecord`, or a `ConsumerRecord` back into an envelope.
@@ -92,9 +94,13 @@ object KafkaCodecs:
 
   /** Reads a DLQ record back into a dead letter: the inverse of [[deadLetterRecord]], kept beside it so the two halves
     * of the DLQ wire format cannot drift apart.
+    *
+    * Total, like [[decode]]: a DLQ listing reads every record through here, and an exception on record seventeen would
+    * lose the other ninety-nine — including, quite possibly, the one the operator is looking for.
     */
   def readDeadLetter(headers: Headers, value: Option[Array[Byte]]): Either[String, DeadLetter] =
-    ContentMode.read(headers, value).left.map(_.message).flatMap(DeadLetter.fromEnvelope)
+    try ContentMode.read(headers, value).left.map(_.message).flatMap(DeadLetter.fromEnvelope)
+    catch case NonFatal(error) => Left(Throwables.describe(error))
 
   /** Decodes a consumed record. Total — see the object Scaladoc for why that is not negotiable. */
   def decode(record: ConsumerRecord[String, Array[Byte]]): Decoded =

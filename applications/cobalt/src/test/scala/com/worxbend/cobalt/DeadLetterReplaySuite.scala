@@ -28,6 +28,7 @@ import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.kernel.event.Binary
 import java.nio.charset.StandardCharsets.UTF_8
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.record.TimestampType
 import scala.jdk.CollectionConverters.*
 
@@ -314,12 +315,17 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
       produced.headers,
       java.util.Optional.empty[java.lang.Integer]
     )
-    assertEquals(DeadLetterReplay.readDeadLetter(consumed.headers, Option(consumed.value)), Right(letters))
+    assertEquals(KafkaCodecs.readDeadLetter(consumed.headers, Option(consumed.value)), Right(letters))
 
   test("reading a record that is not a dead letter is a value, never an exception"):
     val notADeadLetter = Fixtures.record(Fixtures.envelope("a"))
-    assert(DeadLetterReplay.readDeadLetter(notADeadLetter.headers, Option(notADeadLetter.value)).isLeft)
-    assert(DeadLetterReplay.readDeadLetter(org.apache.kafka.common.header.internals.RecordHeaders(), None).isLeft)
+    val telemetry = KafkaCodecs.readDeadLetter(notADeadLetter.headers, Option(notADeadLetter.value))
+    assert(telemetry.left.exists(_.startsWith("not a dead letter")), telemetry)
+    val noHeaders = RecordHeaders()
+    val unknownEncoding = ContentMode.read(noHeaders, None) match
+      case Left(failure: DecodeFailure.UnknownEncoding) => failure.message
+      case other                                        => fail(s"expected UnknownEncoding, got $other")
+    assertEquals(KafkaCodecs.readDeadLetter(noHeaders, None), Left(unknownEncoding))
 
   // --- rendering ----------------------------------------------------------------------------------------------
 

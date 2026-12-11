@@ -245,7 +245,7 @@ final class KafkaDeadLetterStore(
       offset = origin.offset,
       timestamp = origin.timestamp,
       key = origin.key,
-      entry = DeadLetterReplay.readDeadLetter(record.headers, Option(record.value))
+      entry = KafkaCodecs.readDeadLetter(record.headers, Option(record.value))
     )
 
 object KafkaDeadLetterStore:
