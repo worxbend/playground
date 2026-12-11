@@ -31,6 +31,7 @@ import java.sql.Statement
 import java.time.Instant
 import java.time.YearMonth
 import javax.sql.DataSource
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 
 /** The generated DDL, asserted as text.
@@ -93,7 +94,16 @@ final class PartitionDdlSuite extends munit.FunSuite:
     // A session-level lock_timeout left on a pooled connection would surface as an ingest batch failing with
     // "canceling statement due to lock timeout" for reasons nothing in its own code path explains.
     assertEquals(PartitionDdl.lockTimeout(5.seconds), "SET LOCAL lock_timeout = '5000ms'")
-    assert(PartitionDdl.lockTimeout(250.millis).matches("SET LOCAL lock_timeout = '\\d+ms'"))
+    assertEquals(PartitionDdl.lockTimeout(250.millis), "SET LOCAL lock_timeout = '250ms'")
+
+  test("a sub-millisecond lock timeout is floored at 1ms, never rendered as 0"):
+    // lock_timeout = 0 disables the timeout in PostgreSQL, so a detach would wait on the lock indefinitely.
+    assertEquals(PartitionDdl.lockTimeout(500.micros), "SET LOCAL lock_timeout = '1ms'", "0 would disable the timeout")
+    assertEquals(
+      PartitionDdl.lockTimeout(Duration.Zero),
+      "SET LOCAL lock_timeout = '1ms'",
+      "0 would disable the timeout"
+    )
 
   test("the default-partition survey truncates in UTC, not in the session timezone"):
     // date_trunc('month', timestamptz) uses the session TimeZone, so the same row would group into September or

@@ -57,7 +57,7 @@ final class MigrationScriptSuite extends munit.FunSuite:
     assert(script.contains("CREATE UNIQUE INDEX cloud_event_identity_uk"))
     assert(script.contains("ON events.cloud_event (occurred_at, ce_source, ce_id)"))
 
-  test("all twelve indexes from ADR 5 are present"):
+  test("all thirteen fact-table indexes from ADR §5 are present"):
     val expected = Vector(
       "cloud_event_identity_uk",
       "cloud_event_type_time_ix",
@@ -79,7 +79,8 @@ final class MigrationScriptSuite extends munit.FunSuite:
     // An index nobody can name is an index nobody can justify deleting, which is how a table ends up with thirty of
     // them. Requiring the comment at migration time keeps the justification next to the cost.
     val created = "CREATE (?:UNIQUE )?INDEX (\\w+)".r.findAllMatchIn(script).map(_.group(1)).toVector
-    assert(created.sizeIs >= 13, s"expected at least 13 indexes, found ${created.size}")
+    // Thirteen on the fact table, five trigram indexes on the dimensions, two on the rollup.
+    assertEquals(created.size, 20, created.mkString(", "))
     created.foreach: name =>
       assert(script.contains(s"COMMENT ON INDEX events.$name IS"), s"index $name has no COMMENT ON INDEX")
 

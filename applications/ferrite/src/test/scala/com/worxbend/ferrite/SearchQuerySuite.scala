@@ -139,6 +139,7 @@ final class SearchQuerySuite extends FunSuite:
     val added = parsed.toggled("device", "kitchen-1")
     assert(added.contains("device=kitchen-1"), added)
     val reparsed = SearchQuery.parse(added).getOrElse(fail("query"))
+    assertEquals(reparsed.raw.count(_ == ("device" -> "kitchen-1")), 1, added)
     assertEquals(reparsed.toggled("device", "kitchen-1").contains("device=kitchen-1"), false)
 
   test("a continuation appends the cursor to the permalink and nothing else"):
