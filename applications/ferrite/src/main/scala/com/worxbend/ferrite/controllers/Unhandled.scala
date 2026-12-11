@@ -33,12 +33,13 @@ import scala.util.control.NonFatal
 
 /** The one place a read that never came back becomes a response.
   *
-  * **Aggregation, not a handler per call site.** A page issues four repository queries and a detail view one more; a
-  * `recover` on each is five chances to forget one, and forgetting one is invisible until the database is slow. What
-  * escapes instead escapes the action entirely, and Play's own error handler then answers with a full `<html>` 500
-  * carrying none of this application's response contract — no `Vary: HX-Request`, so htmx splices a whole document
-  * inside `<section id="results">` and a shared proxy may cache that 500 against the un-varied URL. The controller is
-  * the boundary where "what this failure looks like" is knowable, so the recovery belongs exactly there and once.
+  * **Aggregation, not a handler per call site.** The events page issues four repository queries and a detail view one
+  * more; the overview issues seven. A `recover` on each is a chance per query to forget one, and forgetting one is
+  * invisible until the database is slow. What escapes instead escapes the action entirely, and Play's own error handler
+  * then answers with a full `<html>` 500 carrying none of this application's response contract — no `Vary: HX-Request`,
+  * so htmx splices a whole document inside `<section id="results">` and a shared proxy may cache that 500 against the
+  * un-varied URL. The controller is the boundary where "what this failure looks like" is knowable, so the recovery
+  * belongs exactly there and once.
   *
   * `render` is supplied by the caller rather than fixed here because the two controllers genuinely differ: the events
   * page has a fragment representation and the overview does not, and that is a fact about those pages, not about
@@ -52,8 +53,9 @@ private[controllers] object Unhandled extends LazyLogging:
     * before it ever produces one, and the two paths must not differ in what the caller sees.
     *
     * @param backUrl
-    *   where the rendered failure offers to send the reader. The request's own URL: a failed search is worth retrying,
-    *   unlike a rejected one, and sending them to an unfiltered list would discard the filter they came with.
+    *   where the rendered failure offers to send the reader, chosen by the caller. A failed search or overview passes
+    *   the request's own URL: it is worth retrying, unlike a rejected one, and sending the reader to an unfiltered list
+    *   would discard the filter they came with. A detail view passes the list it was opened from.
     */
   def recovered(request: RequestHeader, backUrl: String)(result: => Future[Result])(render: Failure => Result)(using
     ExecutionContext

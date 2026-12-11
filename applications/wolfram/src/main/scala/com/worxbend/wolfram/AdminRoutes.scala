@@ -68,8 +68,8 @@ final class AdminRoutes(telemetry: Telemetry, publisher: EventPublisher):
     )
 
   /** Every route here answers from process state alone — nothing reads the request — so the handler takes the reply by
-    * name rather than as a function of the [[RoutingContext]]. A `RoutingContext => Reply` would oblige three of the
-    * four routes to accept and discard a parameter, which `-Wunused:all` then makes them say so out loud.
+    * name rather than as a function of the [[RoutingContext]]. A `RoutingContext => Reply` would oblige every route to
+    * accept and discard a parameter, which `-Wunused:all` then makes them say so out loud.
     */
   private def handler(reply: => AdminRoutes.Reply): Handler[RoutingContext] =
     context =>
@@ -91,12 +91,12 @@ object AdminRoutes:
   /** Served rather than published as a file so the document can never describe a build other than the running one. */
   val OpenApiPath: String = "/openapi.json"
 
-  val JsonContentType: String = "application/json; charset=utf-8"
+  private val JsonContentType: String = "application/json; charset=utf-8"
 
   /** A status code, a content type and a body — everything these routes ever need. */
   final case class Reply(status: Int, contentType: String, body: String)
 
-  def reply(status: Int, body: Json): Reply = Reply(status, JsonContentType, body.noSpaces)
+  private def reply(status: Int, body: Json): Reply = Reply(status, JsonContentType, body.noSpaces)
 
   /** Liveness: the process is running and its event loop is answering. Consults nothing else — see
     * [[AdminRoutes.readiness]].
@@ -109,7 +109,7 @@ object AdminRoutes:
     * `/openapi.json` at the root is the conventional place a code generator looks and it should not move just because
     * the UI is mounted somewhere. Both render the same model.
     *
-    * Lazy and kept: the document is a constant of the build, so rendering it per request only spent event-loop time.
-    * Lazy rather than eager so a process that never serves it never builds it.
+    * Built once: the document is a constant of the build, so rendering it per request would only spend event-loop time.
+    * Lazy so a process that never serves it never builds it.
     */
   lazy val openApi: Reply = reply(200, ApiDocs.json())

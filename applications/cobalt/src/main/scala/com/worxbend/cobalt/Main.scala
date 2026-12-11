@@ -108,7 +108,9 @@ object CobaltApp extends StrictLogging:
     // DataSource during shutdown and logs a failure that is nothing but the shutdown itself. The DLQ reader and
     // producer close after the admin listener has been unbound in PhaseServiceUnbind, so an in-flight replay has
     // already finished or been refused a connection; closing them while a produce is in flight would fail it at the
-    // last step. Telemetry closes last, so every close before it is still measured.
+    // last step. That covers only a replay that finishes within PhaseServiceUnbind's timeout, Pekko's 5 s default
+    // (application.conf does not override it): a longer one sees the DLQ store close under it and reports a failed
+    // publish. Telemetry closes last, so every close before it is still measured.
     val teardown = Vector(
       closePoller,
       closeMaintenance,
@@ -279,7 +281,8 @@ object CobaltApp extends StrictLogging:
     * The task is registered only after a successful bind: `start` throws before the listener is stored, so a task
     * registered first would stop an executor the catch below already released. The stop runs on `blockingIo` because
     * Undertow's `stop` blocks until its workers exit, and on Pekko's default dispatcher that would hold a thread the
-    * consumer drain in the same shutdown needs.
+    * consumer drain in the same shutdown needs. That wait has no bound of its own (no
+    * `UndertowOptions.SHUTDOWN_TIMEOUT` is set), so only PhaseServiceUnbind's timeout limits it.
     */
   private def bindAdmin(server: AdminServer, shutdown: CoordinatedShutdown, blockingIo: ExecutionContext): Unit =
     try server.start()

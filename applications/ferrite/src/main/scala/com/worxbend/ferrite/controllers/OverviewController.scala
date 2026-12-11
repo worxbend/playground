@@ -58,7 +58,8 @@ final class OverviewController @Inject() (cc: ControllerComponents, service: Ove
 
   def index: Action[AnyContent] = Action.async: request =>
     val range = OverviewRange.parse(request.getQueryString(OverviewRange.Key))
-    // The rollup is four queries; a `recover` on each would be four chances to forget one. See `Unhandled`.
+    // The page is seven queries (six rollup, one fact-table); a `recover` on each would be seven chances to forget
+    // one. See `Unhandled`.
     Unhandled.recovered(request, request.uri) {
       service.load(range).map {
         // Unreachable for the three ranges the enum admits; kept so a fourth added without a matching window fails

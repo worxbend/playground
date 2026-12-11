@@ -54,6 +54,7 @@ object Rfc3339:
     */
   val MinYear: Int = 0
 
+  /** The last year this codec accepts; see [[MinYear]] for why the range is what it is. */
   val MaxYear: Int = 9999
 
   /** Whether a value is inside [[MinYear]]–[[MaxYear]].
@@ -86,6 +87,12 @@ object Rfc3339:
       .appendOffsetId()
       .toFormatter()
 
+  /** Spells `value` in RFC 3339 form, the inverse of [[parse]].
+    *
+    * Throws `IllegalArgumentException` when `value` is not [[inRange]] or its offset has a seconds component, because
+    * either would produce a string [[parse]] rejects. A caller that cannot prove the range clamps with [[atOrAfterMin]]
+    * or [[atOrBeforeMax]] first.
+    */
   def render(value: OffsetDateTime): String =
     require(inRange(value), s"year ${value.getYear} is outside $MinYear-$MaxYear that RFC 3339 can spell")
     require(value.getOffset.getTotalSeconds % 60 == 0, "an RFC 3339 offset is ±HH:MM and has no seconds field")
