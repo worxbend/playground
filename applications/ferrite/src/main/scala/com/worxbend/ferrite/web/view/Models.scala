@@ -233,9 +233,7 @@ final case class Results(
   statusLabel: String,
   moreUrl: Option[String],
   emptiness: Option[Emptiness],
-  sortUrl: String,
-  sortAria: String,
-  sortLabel: String,
+  sort: SortControl,
   /** `newest` or `oldest`, rendered onto the row container as `data-order`.
     *
     * The live tail prepends arriving rows, which is only the right place for them when the list is newest-first. It
@@ -244,6 +242,9 @@ final case class Results(
     */
   order: String
 )
+
+/** The time column's sort button: where it flips the order to, the `aria-sort` of the current order, and its text. */
+final case class SortControl(url: String, aria: String, label: String)
 
 /** The empty state: what was searched, why nothing came back, and the two things worth trying next. */
 final case class Emptiness(headline: String, explanation: String, suggestions: Vector[Suggestion])

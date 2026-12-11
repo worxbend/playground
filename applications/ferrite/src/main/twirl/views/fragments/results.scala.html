@@ -30,17 +30,17 @@
         <caption class="sr-only">Events matching the current filter, newest first</caption>
         <thead>
           <tr>
-            <th scope="col" aria-sort="@results.sortAria" class="cell-time">
+            <th scope="col" aria-sort="@results.sort.aria" class="cell-time">
               @* A <button> inside the <th>, not a clickable <th>: only the button is focusable and announced, and
                  aria-sort on the header is what tells a screen reader which way the column is ordered. *@
               <button type="button"
                       class="sort-button"
-                      hx-get="@results.sortUrl"
+                      hx-get="@results.sort.url"
                       hx-target="#results"
                       hx-swap="innerHTML"
                       hx-push-url="true"
                       hx-indicator="#busy"
-                      title="@results.sortLabel">Time</button>
+                      title="@results.sort.label">Time</button>
             </th>
             <th scope="col" class="cell-severity">Severity</th>
             <th scope="col" class="cell-type">Type</th>

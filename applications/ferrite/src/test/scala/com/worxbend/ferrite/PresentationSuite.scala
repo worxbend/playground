@@ -372,8 +372,8 @@ final class PresentationSuite extends FunSuite:
       1.hour
     )
     val results = Presenter.results(outcome, query, now)
-    assertEquals(results.sortAria, "descending")
-    assert(results.sortUrl.contains("sort=oldest"), results.sortUrl)
+    assertEquals(results.sort.aria, "descending")
+    assert(results.sort.url.contains("sort=oldest"), results.sort.url)
 
   // ---------------------------------------------------------------------------------------------------- detail
 

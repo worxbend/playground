@@ -378,7 +378,6 @@ object Presenter extends StrictLogging:
   def results(outcome: SearchOutcome, query: SearchQuery, now: OffsetDateTime): Results =
     val rows = outcome.page.rows.map(row(_, now, query))
     val total = Format.boundedCount(outcome.total, SearchService.TotalCap.toLong)
-    val toggle = sortToggle(query.sort)
     Results(
       rows = rows,
       histogram = histogram(outcome.histogram, outcome.bucketWidth, outcome.window, query),
@@ -390,9 +389,7 @@ object Presenter extends StrictLogging:
         else s"Showing ${Format.count(rows.size.toLong)} of $total events",
       moreUrl = moreUrl(outcome.page, query),
       emptiness = Option.when(rows.isEmpty)(emptiness(query, outcome)),
-      sortUrl = Urls.events(flippedSort(query, toggle.flipped)),
-      sortAria = toggle.aria,
-      sortLabel = toggle.label,
+      sort = sortControl(query),
       order = SearchQuery.sortLabel(query.sort)
     )
 
@@ -402,14 +399,14 @@ object Presenter extends StrictLogging:
   def moreUrl(page: SearchPage, query: SearchQuery): Option[String] =
     page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
 
-  /** The sort control for the current order: the order it flips to, the `aria-sort` of the current one, and the button
+  /** The sort control for the current order: the search it flips to, the `aria-sort` of the current one, and the button
     * text. One match, so adding a direction is a compile error here rather than a silent `else` branch.
     */
-  final private case class SortToggle(flipped: SortDirection, aria: String, label: String)
-
-  private def sortToggle(current: SortDirection): SortToggle = current match
-    case SortDirection.Newest => SortToggle(SortDirection.Oldest, "descending", "Sort oldest first")
-    case SortDirection.Oldest => SortToggle(SortDirection.Newest, "ascending", "Sort newest first")
+  private def sortControl(query: SearchQuery): SortControl = query.sort match
+    case SortDirection.Newest =>
+      SortControl(Urls.events(flippedSort(query, SortDirection.Oldest)), "descending", "Sort oldest first")
+    case SortDirection.Oldest =>
+      SortControl(Urls.events(flippedSort(query, SortDirection.Newest)), "ascending", "Sort newest first")
 
   /** The same search with the time order reversed.
     *
