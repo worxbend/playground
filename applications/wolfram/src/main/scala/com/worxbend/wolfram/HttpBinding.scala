@@ -55,7 +55,7 @@ object HttpBinding:
   val BatchMediaType: String = "application/cloudevents-batch+json"
 
   /** HTTP header prefix for context attributes in binary mode. Note the hyphen — see the object Scaladoc. */
-  val AttributePrefix: String = "ce-"
+  private val AttributePrefix: String = "ce-"
 
   /** The header that carries `datacontenttype` in binary mode.
     *

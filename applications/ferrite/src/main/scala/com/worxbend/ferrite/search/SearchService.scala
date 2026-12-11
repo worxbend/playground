@@ -202,7 +202,7 @@ object SearchService:
   val DefaultWindow: FiniteDuration = 24.hours
 
   /** Only used when the histogram request itself could not be built, so the value is cosmetic. */
-  val DefaultBucketWidth: FiniteDuration = 15.minutes
+  private val DefaultBucketWidth: FiniteDuration = 15.minutes
 
   /** What the facet panel shows when the facet query could not be built. Empty rather than absent: the panel still
     * renders its headings, so the page does not change shape depending on whether a sub-query succeeded.

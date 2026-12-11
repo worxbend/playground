@@ -214,12 +214,12 @@ final class KafkaEventPublisher(
 object KafkaEventPublisher:
 
   /** Span name for the produce boundary — one of the four manual boundaries of ADR §7.2. */
-  val SpanName: String = "kafka.produce"
+  private val SpanName: String = "kafka.produce"
 
   /** How often readiness re-checks an idle broker. Shorter than a typical readiness period so the answer a probe reads
     * is never more than one interval stale.
     */
-  val ProbeIntervalMillis: Long = 5000L
+  private val ProbeIntervalMillis: Long = 5000L
 
   private val MessagingSystem: AttributeKey[String] = AttributeKey.stringKey("messaging.system")
   private val MessagingDestination: AttributeKey[String] = AttributeKey.stringKey("messaging.destination.name")

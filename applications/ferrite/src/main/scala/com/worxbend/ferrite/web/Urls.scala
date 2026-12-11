@@ -116,7 +116,7 @@ object Urls:
   */
 object BuildVersion:
 
-  val Development: String = "dev"
+  private val Development: String = "dev"
 
   val value: String =
     Option(getClass.getPackage)

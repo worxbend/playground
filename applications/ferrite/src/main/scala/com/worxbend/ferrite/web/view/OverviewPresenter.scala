@@ -53,7 +53,7 @@ object OverviewPresenter:
   /** The stylesheet class carrying a meter's width, on [[Format.quantisedPercent]]'s steps. Prefixed `bar-w-` so it
     * cannot collide with a Tailwind width utility.
     */
-  def widthClass(percent: Int): String = s"bar-w-${Format.quantisedPercent(percent)}"
+  private def widthClass(percent: Int): String = s"bar-w-${Format.quantisedPercent(percent)}"
 
   def page(overview: Overview, now: OffsetDateTime): OverviewPage =
     val base = windowQuery(overview.window.from, overview.window.until)

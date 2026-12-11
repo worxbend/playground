@@ -243,7 +243,7 @@ final class KafkaDeadLetterStore(
 object KafkaDeadLetterStore:
 
   /** Consecutive empty polls that end a read. Three, so one slow fetch does not truncate a listing. */
-  val IdlePolls: Int = 3
+  private val IdlePolls: Int = 3
 
   /** Builds the production store.
     *

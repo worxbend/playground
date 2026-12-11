@@ -305,7 +305,7 @@ object BatchProcessor:
     * Everything else is treated as transient — including syntax and privilege errors (class `42`), which are a *build*
     * defect rather than a record defect and must page rather than quietly shovel the whole topic into the DLQ.
     */
-  val DataErrorClasses: Set[String] = Set("22", "23")
+  private val DataErrorClasses: Set[String] = Set("22", "23")
 
   /** Walks the cause chain looking for a SQLSTATE this build is willing to dead-letter a record for.
     *

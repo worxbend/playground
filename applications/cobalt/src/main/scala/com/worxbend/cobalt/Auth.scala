@@ -475,7 +475,7 @@ object JwtVerifier:
         Left(s"cobalt.auth.public-key is not a base64 X.509 RSA public key: ${Option(error.getMessage).getOrElse("")}")
 
   /** `aud` in either shape RFC 7519 §4.1.3 permits: one string, or an array of them. */
-  def audienceOf(cursor: HCursor): Set[String] =
+  private def audienceOf(cursor: HCursor): Set[String] =
     cursor.get[String]("aud").toOption.toSet ++ cursor.get[List[String]]("aud").toOption.getOrElse(Nil).toSet
 
   /** A numeric date, tolerating the fractional seconds some issuers emit. */
@@ -535,7 +535,7 @@ object AdminAuth:
   /** Undertow lower-cases nothing on the way in, so the lookup is case-insensitive — HTTP field names are (RFC 9110
     * §5.1) and a client that sends `AUTHORIZATION` is not making a mistake.
     */
-  val AuthorizationHeader: String = "authorization"
+  private val AuthorizationHeader: String = "authorization"
 
   private val BearerPrefix: String = "bearer "
 

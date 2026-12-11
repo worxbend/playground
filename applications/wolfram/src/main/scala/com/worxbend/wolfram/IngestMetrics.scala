@@ -132,6 +132,6 @@ object IngestMetrics:
   /** The closed tag value for a content mode. A `match` and not `toString`, so renaming the enum cannot silently rename
     * a Prometheus label.
     */
-  def modeTag(mode: ContentMode): String = mode match
+  private def modeTag(mode: ContentMode): String = mode match
     case ContentMode.Binary     => Meters.Modes.Binary
     case ContentMode.Structured => Meters.Modes.Structured

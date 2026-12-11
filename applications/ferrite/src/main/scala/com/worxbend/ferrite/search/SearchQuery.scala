@@ -165,7 +165,7 @@ object SearchQuery:
   val ExtensionPrefix: String = FilterQuery.Keys.ExtensionPrefix
 
   /** Parameters this layer consumes. Everything else belongs to the kernel's filter codec. */
-  val ControlKeys: Set[String] = Set(LimitKey, CursorKey, SortKey)
+  private val ControlKeys: Set[String] = Set(LimitKey, CursorKey, SortKey)
 
   val DefaultSort: SortDirection = SortDirection.Newest
 
