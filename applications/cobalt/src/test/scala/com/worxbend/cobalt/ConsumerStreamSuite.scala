@@ -179,7 +179,10 @@ final class ConsumerStreamSuite extends munit.FunSuite, TelemetryFixture:
       .run()
     sink.request(1)
     source.sendNext(message("e0", 0L))
-    val _ = sink.expectError()
+    sink.expectError() match
+      case error: java.sql.SQLException =>
+        assertEquals((error.getMessage, error.getSQLState), ("down", "08006"), "the write's own failure, unwrapped")
+      case other => fail(s"the stream must fail with the write's SQLException, got $other")
     assertEquals(journal.asScala.toVector, Vector.empty, "nothing may be committed when the write failed")
 
   test("the restart source re-captures the consumer control on every attempt"):

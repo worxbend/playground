@@ -382,4 +382,4 @@ final class CobaltAuthSuite extends FunSuite:
     val unscoped = Tokens.admin(Tokens.config.copy(readScope = "", writeScope = ""))
     assert(unscoped.authorise(Tokens.bearer(Tokens.signed(scopes = Set.empty)), AdminScope.Write).isRight)
     // Still authenticated: an unsigned or forged token is refused exactly as before.
-    assert(unscoped.authorise(Tokens.bearer("not-a-token"), AdminScope.Write).isLeft)
+    assertEquals(unscoped.authorise(Tokens.bearer("not-a-token"), AdminScope.Write).left.map(_.status), Left(401))

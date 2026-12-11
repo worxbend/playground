@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.worxbend.eventing.KafkaTrace
+import com.worxbend.kernel.event.Binary
 import com.worxbend.observability.Tracing
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanContext
@@ -71,7 +72,11 @@ final class RecordDecoderSuite extends munit.FunSuite:
     assertEquals(deadLetter.origin.partition, 2)
     assertEquals(deadLetter.origin.offset, 17L)
     assertEquals(deadLetter.source, Fixtures.source)
-    assert(deadLetter.payload.isDefined, "the original bytes must survive so the record is replayable")
+    assertEquals(
+      deadLetter.payload,
+      Some(Binary.copyOf(Array[Byte](1, 2, 3))),
+      "the original bytes must survive so the record is replayable"
+    )
 
   test("a spec-valid event with no time is dead-lettered rather than given an invented timestamp"):
     val outcome = decoder().decodeRecord(Fixtures.record(Fixtures.envelope("evt-2", time = None)))

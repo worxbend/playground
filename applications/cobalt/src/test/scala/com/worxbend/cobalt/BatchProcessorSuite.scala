@@ -205,7 +205,12 @@ final class BatchProcessorSuite extends munit.FunSuite:
       processor(repository, Fixtures.RecordingDeadLetters(fail = true), ConsumerMetrics(telemetry.registry))
         .process(Vector(decoded(Fixtures.malformedRecord())))
         .failed
-        .map(error => assertEquals(error.getMessage, "the DLQ is unavailable"))
+        .map: error =>
+          assertEquals(error.getMessage, "the DLQ is unavailable")
+          val clue = "a record that reached neither the DLQ nor the table must not move the stored position"
+          assertEquals(repository.calls.get(), 0, clue)
+          assertEquals(repository.batches, Vector.empty, clue)
+          assertEquals(repository.checkpoints, Vector.empty, clue)
 
   // --- the checkpoint and the Kafka commit must describe the same position ------------------------------------------
   //
