@@ -40,6 +40,7 @@ import sttp.client3.*
 import sttp.client3.testing.SttpBackendStub
 import sttp.model.StatusCode
 import sttp.model.Uri
+import sttp.tapir.endpoint
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 /** The HTTP contract, driven through `tapir-sttp-stub-server`.
@@ -259,7 +260,11 @@ final class EndpointsSuite extends FunSuite:
       Unavailable(body(503)) -> 503
     )
     cases.foreach: (failure, expected) =>
-      assertEquals(ApiModel.status(failure).code, expected, failure.toString)
+      // A throwaway endpoint that always fails with `failure`, so the interpreter picks the `oneOf` variant itself.
+      val failing = endpoint.get.errorOut(Endpoints.failures).serverLogic[Future](_ => Future.successful(Left(failure)))
+      val stub = TapirStubInterpreter(SttpBackendStub.asynchronousFuture).whenServerEndpointRunLogic(failing).backend()
+      val response = Await.result(basicRequest.get(uri"http://wolfram.test/").send(stub), 5.seconds)
+      assertEquals(response.code.code, expected, failure.toString)
 
   // --- the custom methods (AIP-136) --------------------------------------------------------------------------------
 

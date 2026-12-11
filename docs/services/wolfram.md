@@ -140,7 +140,7 @@ name is what a generated client switches on. `details[0].reason` is always a val
 use the same vocabulary.
 
 The HTTP status is chosen by the *runtime class* of the failure value (Tapir `oneOf`), so a 413 body can never be
-served with a 400 status. `ApiModel.status` restates the mapping so a test can assert the two agree.
+served with a 400 status. `EndpointsSuite` reads each variant's fixed status back out of `Endpoints.failures`.
 
 ### `POST /v1/events:batchCreate` — Batch Create
 

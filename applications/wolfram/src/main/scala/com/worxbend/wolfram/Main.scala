@@ -77,7 +77,7 @@ final class WolframApp private (
 object WolframApp:
 
   /** Bound on each shutdown step, so an unresponsive dependency cannot hold a rolling deploy open. */
-  val ShutdownTimeoutSeconds: Long = 10L
+  private val ShutdownTimeoutSeconds: Long = 10L
 
   /** How long to wait for the listener to bind before declaring the boot failed. */
   private val BindTimeout: Duration = 30.seconds
@@ -196,4 +196,4 @@ object Main extends StrictLogging:
     Runtime.getRuntime.addShutdownHook(Thread(() => app.close(), "wolfram-shutdown"))
 
   /** The `service` tag on every meter and the `service.name` resource attribute on every span. */
-  val ServiceName: String = "wolfram"
+  private val ServiceName: String = "wolfram"

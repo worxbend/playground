@@ -86,5 +86,5 @@ final class TimeClampSuite extends FunSuite:
     val result = clamp.check(envelopeAt(None), Fixtures.now)
     result match
       case Left(rejection: Rejection.ImplausibleTime) =>
-        assertEquals(ApiModel.status(ApiModel.failure(rejection)).code, 400)
+        assertEquals(ApiModel.failure(rejection).error.code, 400)
       case other => fail(s"expected an ImplausibleTime rejection, got $other")

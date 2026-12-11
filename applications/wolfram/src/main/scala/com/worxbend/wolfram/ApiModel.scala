@@ -225,19 +225,6 @@ object ApiModel:
   ): ErrorBody =
     ErrorBody(code.code, message, status, List(ErrorInfo(reason, Domain, metadata)))
 
-  /** The status a failure is served with.
-    *
-    * Stated here as well as on the endpoint's `oneOf` so the two can be asserted equal in a test — the endpoint
-    * description is the authority the server obeys, and this is the authority a reader can check it against.
-    */
-  def status(failure: ApiError): StatusCode = failure match
-    case _: InvalidArgument => StatusCode.BadRequest
-    case _: OutOfRange      => StatusCode.BadRequest
-    case _: PayloadTooLarge => StatusCode.PayloadTooLarge
-    case _: Unauthorized    => StatusCode.Unauthorized
-    case _: Forbidden       => StatusCode.Forbidden
-    case _: Unavailable     => StatusCode.ServiceUnavailable
-
   /** Renders one batch element's outcome. */
   def entry(index: Int, result: Either[Rejection, Receipt]): BatchEntry = result match
     case Right(receipt)  => BatchEntry(index, Some(event(receipt)), None)
