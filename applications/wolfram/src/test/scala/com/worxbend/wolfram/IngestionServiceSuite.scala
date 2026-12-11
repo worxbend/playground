@@ -141,14 +141,13 @@ final class IngestionServiceSuite extends FunSuite:
     assertEquals(h.rejectedCount(Meters.Reasons.Unpersistable), 1.0)
     assertEquals(h.receivedCount(Meters.Modes.Structured), 0.0)
 
-  test("validate is pure and decides mode, time and partition key together"):
+  test("validate is pure and decides mode and time together"):
     val h = harness()
     val accepted = h.service
       .validate(Fixtures.structuredHeaders, bytes(Fixtures.structuredBody()))
       .fold(rejection => fail(rejection.message), identity)
     assertEquals(accepted.mode, ContentMode.Structured)
     assertEquals(Rfc3339.render(accepted.occurredAt), Fixtures.eventTime)
-    assertEquals(accepted.partitionKey, accepted.envelope.partitionKey)
 
   test("a batch publishes the good elements and reports the bad ones, in request order"):
     val h = harness()

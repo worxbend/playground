@@ -89,7 +89,7 @@ final class IngestMetrics(registry: MeterRegistry):
         registry
           .counter(Meters.EventUnrecognised, Tags.of(Meters.TagKeys.EventType, eventType, Meters.TagKeys.Reason, why))
           .increment()
-      case _ => ()
+      case _: (Observation.Telemetry | Observation.StateChanged | Observation.Alarm) => ()
 
   /** The shape of what a producer actually sent: body size, and how far its clock is from ours.
     *

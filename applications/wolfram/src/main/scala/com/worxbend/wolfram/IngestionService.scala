@@ -29,7 +29,8 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 /** One event that passed validation, with everything the publisher and the response need already decided. */
-final case class Accepted(envelope: Envelope, mode: ContentMode, occurredAt: OffsetDateTime, partitionKey: String)
+final case class Accepted(envelope: Envelope, mode: ContentMode, occurredAt: OffsetDateTime):
+  def partitionKey: String = envelope.partitionKey
 
 /** A published event and the broker's receipt for it. */
 final case class Receipt(accepted: Accepted, ack: PublishAck)
@@ -128,7 +129,7 @@ final class IngestionService(
   private def check(envelope: Envelope, mode: ContentMode, instant: Instant): Either[Rejection, Accepted] =
     clamp
       .check(envelope, instant)
-      .map(occurredAt => Accepted(envelope, mode, occurredAt, envelope.partitionKey))
+      .map(occurredAt => Accepted(envelope, mode, occurredAt))
 
   private def publish(candidate: Accepted): Future[Either[Rejection, Receipt]] =
     publisher

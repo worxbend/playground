@@ -24,6 +24,7 @@ package com.worxbend.wolfram
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.EventId
 import com.worxbend.kernel.event.Source
+import com.worxbend.observability.Meters
 import io.circe.Codec
 import sttp.model.StatusCode
 
@@ -190,17 +191,17 @@ object ApiModel:
     */
   def failure(rejection: Rejection): ApiError = rejection match
     case Rejection.Malformed(cause) =>
-      InvalidArgument(body(400, cause, "INVALID_ARGUMENT", rejection.reason))
+      InvalidArgument(body(StatusCode.BadRequest, cause, "INVALID_ARGUMENT", rejection.reason))
     case Rejection.InvalidAttributes(cause) =>
-      InvalidArgument(body(400, cause, "INVALID_ARGUMENT", rejection.reason))
+      InvalidArgument(body(StatusCode.BadRequest, cause, "INVALID_ARGUMENT", rejection.reason))
     case Rejection.ImplausibleTime(cause) =>
       // OUT_OF_RANGE and not INVALID_ARGUMENT: the value is the right type and the wrong magnitude, and AIP-193 draws
       // that line so a client can tell "your clock is wrong" from "your JSON is wrong" without reading the sentence.
-      OutOfRange(body(400, cause, "OUT_OF_RANGE", rejection.reason))
+      OutOfRange(body(StatusCode.BadRequest, cause, "OUT_OF_RANGE", rejection.reason))
     case Rejection.TooLarge(limit, actual, unit) =>
       PayloadTooLarge(
         body(
-          413,
+          StatusCode.PayloadTooLarge,
           rejection.detail,
           "INVALID_ARGUMENT",
           rejection.reason,
@@ -208,23 +209,23 @@ object ApiModel:
         )
       )
     case Rejection.BrokerUnavailable(cause) =>
-      Unavailable(body(503, cause, "UNAVAILABLE", rejection.reason))
+      Unavailable(body(StatusCode.ServiceUnavailable, cause, "UNAVAILABLE", rejection.reason))
 
   /** The one place an authentication decision becomes an HTTP error. */
   def authFailure(problem: AuthProblem): ApiError = problem match
     case AuthProblem.Unauthenticated(cause) =>
-      Unauthorized(body(401, cause, "UNAUTHENTICATED", "credential-invalid"))
+      Unauthorized(body(StatusCode.Unauthorized, cause, "UNAUTHENTICATED", "credential-invalid"))
     case AuthProblem.Forbidden(cause) =>
-      Forbidden(body(403, cause, "PERMISSION_DENIED", "scope-missing"))
+      Forbidden(body(StatusCode.Forbidden, cause, "PERMISSION_DENIED", Meters.AuthReasons.ScopeMissing))
 
   private def body(
-    code: Int,
+    code: StatusCode,
     message: String,
     status: String,
     reason: String,
     metadata: Map[String, String] = Map.empty
   ): ErrorBody =
-    ErrorBody(code, message, status, List(ErrorInfo(reason, Domain, metadata)))
+    ErrorBody(code.code, message, status, List(ErrorInfo(reason, Domain, metadata)))
 
   /** The status a failure is served with.
     *
