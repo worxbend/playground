@@ -86,7 +86,7 @@ final class LoggingConfigSuite extends munit.FunSuite:
       assertEquals(appenders.map(_.getName), List("JSON"))
       rootAppender(context).getEncoder match
         case _: LogstashEncoder => ()
-        case other => fail(s"the encoder is ${Option(other).map(_.getClass)}, not the logstash one")
+        case other              => fail(s"the encoder is ${Option(other).map(_.getClass)}, not the logstash one")
     finally context.stop()
 
   test("levels default to INFO and are overridable from the environment"):

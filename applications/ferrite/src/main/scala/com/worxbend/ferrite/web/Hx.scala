@@ -60,7 +60,7 @@ object Hx:
 
   private val True: String = "true"
 
-  /** True when this request wants a bare fragment. See the class comment for why the history-restore case is excluded. */
+  /** True when this request wants a bare fragment. See [[Hx]] for why the history-restore case is excluded. */
   def isFragment(request: RequestHeader): Boolean =
     request.headers.get(RequestHeader).exists(_.equalsIgnoreCase(True)) &&
       !request.headers.get(HistoryRestoreHeader).exists(_.equalsIgnoreCase(True))

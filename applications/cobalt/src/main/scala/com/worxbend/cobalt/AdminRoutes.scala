@@ -214,8 +214,10 @@ object AdminRoutes:
 
   def json(status: Int, body: Json): AdminReply = AdminReply(status, JsonContentType, body.noSpaces)
 
-  /** The one error envelope every admin failure carries, `{"error": "..."}`. Callers that add fields merge them after
-    * it, so `error` stays the first key a human reading the raw body sees.
+  /** The error envelope every failure a handler or the auth guard produces carries, `{"error": "..."}`. Cask's own
+    * answers are plain text, not this: the parameter-binding 400, unknown-route 404, wrong-method 405 and the 500 for
+    * an escaped exception (see `AdminServer`). Callers that add fields merge them after it, so `error` stays the first
+    * key a human reading the raw body sees.
     */
   def errorBody(message: String): Json = Json.obj("error" -> Json.fromString(message))
 
