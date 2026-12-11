@@ -70,7 +70,8 @@ final class CobaltAuthSuite extends FunSuite:
       val pinned = Tokens.verifier(Tokens.config.copy(algorithm = name))
       assert(pinned.verify(Some(Tokens.signed(algorithm = name)), Set.empty).isRight, name)
       // The same claim set signed with a different member of the family is refused, not silently accepted.
-      assert(pinned.verify(Some(Tokens.signed(algorithm = "HS256")), Set.empty).isLeft, name)
+      val refused = refusalOf(pinned.verify(Some(Tokens.signed(algorithm = "HS256")), Set.empty))
+      assert(refused.detail.contains("alg 'HS256'"), s"$name: ${refused.detail}")
 
   test("scopes are read from a space-delimited string, a JSON array, or `scp`"):
     // Three shapes because three issuers in the wild produce three shapes, and a token that verifies but whose scope
@@ -142,7 +143,7 @@ final class CobaltAuthSuite extends FunSuite:
     val justExpired = Tokens.signed(expiresAt = Some(Tokens.now.minusSeconds(10)))
     assert(verifier.verify(Some(justExpired), Set.empty).isRight, "30s of leeway should cover a 10s-old expiry")
     val longGone = Tokens.signed(expiresAt = Some(Tokens.now.minusSeconds(600)))
-    assert(verifier.verify(Some(longGone), Set.empty).isLeft, "leeway is a skew tolerance, not an amnesty")
+    assertEquals(refuse(longGone).detail, "the token is expired", "leeway is a skew tolerance, not an amnesty")
 
   test("a token with no subject is refused — a principal with no identity is not one"):
     // `sub` is what puts a name in the log line beside a replay of forty records. An unattributable admin action is
@@ -166,9 +167,15 @@ final class CobaltAuthSuite extends FunSuite:
     val strict = Tokens.verifier(Tokens.config.copy(issuer = Some(Tokens.Issuer), audience = Some(Tokens.Audience)))
     val matching = Tokens.signed(issuer = Some(Tokens.Issuer), audience = Some(Set(Tokens.Audience)))
     assert(strict.verify(Some(matching), Set.empty).isRight)
-    assert(strict.verify(Some(Tokens.signed()), Set.empty).isLeft, "a token with no iss must fail an issuer check")
-    assert(
-      strict.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test"))), Set.empty).isLeft,
+    val issuerRefusal = s"issuer is not ${Tokens.Issuer}"
+    assertEquals(
+      refusalOf(strict.verify(Some(Tokens.signed()), Set.empty)).detail,
+      issuerRefusal,
+      "a token with no iss must fail an issuer check"
+    )
+    assertEquals(
+      refusalOf(strict.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test"))), Set.empty)).detail,
+      issuerRefusal,
       "a token from another issuer must fail"
     )
     // The same token sails through the default configuration, which checks neither.
@@ -369,7 +376,7 @@ final class CobaltAuthSuite extends FunSuite:
     assert(auth.authorise(write, AdminScope.Read).isRight, "a write token must not be locked out of a status page")
     assert(auth.authorise(write, AdminScope.Write).isRight)
     assert(auth.authorise(read, AdminScope.Read).isRight)
-    assert(auth.authorise(read, AdminScope.Write).isLeft)
+    assertEquals(auth.authorise(read, AdminScope.Write).left.map(_.status), Left(403))
 
   test("an empty configured scope drops the scope check and keeps signature verification"):
     val unscoped = Tokens.admin(Tokens.config.copy(readScope = "", writeScope = ""))

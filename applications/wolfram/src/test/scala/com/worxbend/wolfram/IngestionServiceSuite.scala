@@ -93,7 +93,8 @@ final class IngestionServiceSuite extends FunSuite:
       h.service.ingest(HttpBinding.normalise(Fixtures.binaryHeaders()), bytes(Fixtures.binaryBody)),
       5.seconds
     )
-    assert(result.isRight, result.toString)
+    assertEquals(result.map(_.ack), Right(Fixtures.ack))
+    assertEquals(h.publisher.published.size, 1)
     assertEquals(h.receivedCount(Meters.Modes.Binary), 1.0)
 
   test("the partition key is kernel's, never recomputed here"):
@@ -233,5 +234,5 @@ final class IngestionServiceSuite extends FunSuite:
     val h = harness(Fixtures.unavailable)
     val body = Fixtures.structuredBody(eventType = "com.worxbend.iot.invented-last-tuesday")
     val result = ingest(h, Fixtures.structuredHeaders, body)
-    assert(result.isLeft, result.toString)
+    assertEquals(result, Left(Rejection.BrokerUnavailable("no broker available")))
     assertEquals(h.unrecognisedCount(Meters.Reasons.UnknownType), 0.0)
