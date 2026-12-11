@@ -116,12 +116,10 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
 
   /** Tails currently connected, as a gauge.
     *
-    * **This reverses an earlier decision, which said the tail needed no meter of its own because `MetricsFilter` times
-    * it like any other request.** That was true about *latency* and wrong about *occupancy*: an SSE connection is a
-    * long-lived poller, not a request, so `http.server.requests` records one observation when it opens and nothing at
-    * all while it holds a share of the read pool for an hour. This number is the direct read on how much of that pool
-    * the tail is holding, and it is the one to look at when search gets slow for reasons the search meters cannot
-    * explain.
+    * **`MetricsFilter` covers the tail's latency, not its occupancy.** An SSE connection is a long-lived poller, not a
+    * request, so `http.server.requests` records one observation when it opens and nothing at all while it holds a share
+    * of the read pool for an hour. This number is the direct read on how much of that pool the tail is holding, and it
+    * is the one to look at when search gets slow for reasons the search meters cannot explain.
     *
     * A gauge over the same `AtomicInteger` the cap already reads, so there is one counter and no way for the meter and
     * the admission check to disagree.

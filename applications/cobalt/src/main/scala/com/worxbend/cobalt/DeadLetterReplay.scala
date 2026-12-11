@@ -93,12 +93,11 @@ object ReplaySkip:
 
   /** Whether `named` is a topic this consumer does not own — the predicate behind [[ReplaySkip.ForeignTopic]].
     *
-    * **Shared rather than repeated, because cobalt has two surfaces that take a topic name out of input it does not
-    * control** and only one of them was born with the check: a dead letter's recorded origin, and the coordinates an
-    * operator pastes into `:restart?target=explicit`. The seek path shipped without it, and the failure was silent in
-    * the worst way — Kafka alters offsets for any topic that exists, so a coordinate copied from another environment
-    * answered 200 with `"committed": true` while the group's offsets for its own topic were untouched, and the consumer
-    * resumed onto the poison record the operator was trying to skip.
+    * **Shared, because cobalt has two surfaces that take a topic name out of input it does not control**: a dead
+    * letter's recorded origin, and the coordinates an operator pastes into `:restart?target=explicit`. Without the
+    * check the failure is silent in the worst way — Kafka alters offsets for any topic that exists, so a coordinate
+    * copied from another environment would answer 200 with `"committed": true` while the group's offsets for its own
+    * topic stay untouched, and the consumer would resume onto the poison record the operator was trying to skip.
     */
   def foreign(named: String, own: String): Boolean = named != own
 

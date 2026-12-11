@@ -67,10 +67,8 @@ import sttp.model.StatusCode
   * object, started once per forked JVM and reaped by Ryuk. `KAFKA_BOOTSTRAP_SERVERS` still wins when it is set — that
   * is how a CI job points every module's slow tier at one broker rather than starting three.
   *
-  * The suite is skipped only when Docker itself is unreachable. It is worth saying what this replaced: `withApp`
-  * previously returned unit when the environment variable was absent, so all three tests reported **success** having
-  * executed no assertion and contacted no broker. Green is the one result nobody investigates, and the suite had never
-  * run once since it was written.
+  * The suite is skipped only when Docker itself is unreachable, and it never reports success without contacting a
+  * broker. A suite that passes having executed no assertion is green, and green is the one result nobody investigates.
   */
 final class WolframIngestIT extends FunSuite:
 

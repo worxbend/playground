@@ -129,7 +129,7 @@ final class AdminAuthIT extends munit.FunSuite:
       200
     )
 
-  fixture.test("the DLQ payloads an anonymous caller used to get back are not in the 401 body"): (server, _, _) =>
+  fixture.test("an anonymous caller's 401 body carries no DLQ payloads"): (server, _, _) =>
     val response = call(server, AdminRoutes.DlqRecordsPath, Map.empty)
     assertEquals(response.statusCode, 401)
     assert(!response.text().contains("records"), response.text())

@@ -58,10 +58,9 @@ import scala.util.Using
   * missing Docker — they are how a CI job points every module's slow tier at infrastructure it provisioned once, and
   * how this suite shares a Postgres with `modules/persistence` instead of starting a second one.
   *
-  * **What is left of the skip.** [[available]] is now false only when Docker itself is unreachable, and the suite
-  * ignores itself in that case rather than failing — a red suite on a laptop with no Docker teaches people to ignore
-  * red suites. It is emphatically not the old behaviour, where the absence of an environment variable nobody set made
-  * the whole tier silently decorative.
+  * **When the suite skips.** [[available]] is false only when Docker itself is unreachable, and the suite then ignores
+  * itself rather than failing — a red suite on a laptop with no Docker teaches people to ignore red suites. An unset
+  * environment variable never skips it, so the tier cannot pass without having run.
   */
 object CobaltIT:
 

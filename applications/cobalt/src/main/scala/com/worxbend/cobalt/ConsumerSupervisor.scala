@@ -127,9 +127,8 @@ final class ConsumerSupervisor(
       }
 
     // Started here, not inside `stored.map`: the checkpoint table and the broker are different systems and neither
-    // answer feeds the other, so awaiting one before asking the other made this endpoint's worst case their *sum*
-    // when it only ever needed to be the larger of the two. That sum is what forced `statusBudget` above the poller's
-    // own interval — a probe whose slowest tick outlasts the gap between ticks.
+    // answer feeds the other, so both reads start before either is awaited. The worst case is the larger of the two,
+    // not their sum, which keeps `statusBudget` inside the poller's own interval.
     val reading = Future(ConsumerSupervisor.quietly(logger, "kafka offsets")(readPositions()).getOrElse(Map.empty))
 
     for
@@ -417,8 +416,8 @@ object ConsumerSupervisor:
     *
     * **`max` and not `+`, because the two reads run concurrently.** The checkpoint query and the broker round trips ask
     * different systems and neither answer feeds the other, so [[ConsumerSupervisor.status]] starts both and awaits
-    * both. Summing them would price a wait that does not happen — and the sum was what pushed this budget past the lag
-    * poller's own interval, giving a slow tick time to overlap the next one.
+    * both. Summing them would price a wait that does not happen, and would push this budget past the lag poller's own
+    * interval, giving a slow tick time to overlap the next one.
     *
     * [[StoreTimeout]] is the allowance for the checkpoint read: the bound the *seek* path puts on the same query,
     * borrowed here because the database offers no other number.

@@ -116,10 +116,9 @@ final class CheckpointStoreIT extends PostgresSuite:
     assertEquals(stored.get(0), Some(11L))
 
   test("every partition of a commit is written, and the guard still applies row by row"):
-    // A consumer checkpoints one row per assigned partition on every batch. These used to be sent one statement at a
-    // time — a round trip each, inside the write transaction, so the checkpoint's cost grew with the partition count
-    // while the insert beside it stayed one batch. They are now a single JDBC batch; what this pins is that batching
-    // lost neither a row nor the per-row monotonicity guard.
+    // A consumer checkpoints one row per assigned partition on every batch. All partitions of one commit go in a single
+    // JDBC batch, so the checkpoint costs one round trip inside the write transaction whatever the partition count.
+    // What this pins is that batching drops neither a row nor the per-row monotonicity guard.
     val advanced = CheckpointCommit(group, Some("r3"), positions(4 -> 70L, 5 -> 80L, 6 -> 90L))
     val _ = await(repository.insertAllCheckpointed(Vector.empty, advanced))
     assertEquals(stored.get(4), Some(70L))

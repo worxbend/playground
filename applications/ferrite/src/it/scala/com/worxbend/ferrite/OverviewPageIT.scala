@@ -70,7 +70,7 @@ import scala.util.Using
   *
   * What this tier adds over `OverviewSuite`, which stubs the repositories: that the Guice wiring actually binds an
   * `OverviewRepository`, that the statements it builds are accepted by a real `events.event_rollup_hourly`, and that
-  * `/` is a page rather than the redirect it used to be. None of those can fail in a unit test — the first two are
+  * `/` serves the overview page rather than a redirect. None of those can fail in a unit test — the first two are
   * wiring and SQL, and the third would pass against a stub that returned anything at all.
   *
   * **The rollup is refreshed by the fixture**, exactly as cobalt's scheduled job does it in production. Without that
@@ -170,7 +170,7 @@ final class OverviewPageIT extends FunSuite:
     val app = application()
     Helpers.running(app):
       val result = route(app, FakeRequest("GET", Urls.Root)).getOrElse(fail("the overview route is not wired"))
-      // It used to be a 302 to /events. That it is a page now is the change, so it is the assertion.
+      // `/` serves the page itself, not a redirect to /events.
       assertEquals(status(result), Status.OK)
       val document = Jsoup.parse(contentAsString(result))
       assertEquals(document.select("main#main").size(), 1)
