@@ -169,7 +169,10 @@ final class SupervisorAdmin(
 
   private def attempt[A](result: => Either[String, A]): Either[String, A] =
     try result
-    catch case NonFatal(problem) => Left(Throwables.describe(problem))
+    catch
+      case NonFatal(problem) =>
+        logger.error("a consumer restart did not complete", problem)
+        Left(Throwables.describe(problem))
 
   /** What a restart *would* seek to, computed from the status this endpoint already fetched.
     *

@@ -21,6 +21,7 @@
 
 package com.worxbend.ferrite.web.view
 
+import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchOutcome
 import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
@@ -47,12 +48,13 @@ import scala.concurrent.duration.FiniteDuration
 
 /** Domain and repository values in, [[ViewModels]] out. The only place either is allowed to meet the other.
   *
-  * Pure and total by construction: no `Future`, no I/O, no clock of its own — `now` is a parameter so that every
-  * relative timestamp in a rendered page is measured against the same instant and so tests are deterministic. That
-  * makes the whole of the presentation logic — colour tokens, empty-state wording, facet URLs, bar heights — testable
-  * without a database, a browser or a Play application, which is the point.
+  * Pure and total by construction: no `Future`, no I/O beyond one warning for a stored row whose envelope will not
+  * decode, no clock of its own — `now` is a parameter so that every relative timestamp in a rendered page is measured
+  * against the same instant and so tests are deterministic. That makes the whole of the presentation logic — colour
+  * tokens, empty-state wording, facet URLs, bar heights — testable without a database, a browser or a Play application,
+  * which is the point.
   */
-object Presenter:
+object Presenter extends StrictLogging:
 
   /** Unknown or absent severities get their own token rather than being folded into `info`: "this event did not say"
     * and "this event said info" are different facts and an operator triaging an incident needs to tell them apart.
@@ -485,7 +487,11 @@ object Presenter:
     * authority; the decoded panel is the convenience.
     */
   def detail(detail: EventDetail, now: OffsetDateTime, search: SearchQuery): Detail =
-    val envelope = Envelope.decoder.decodeJson(detail.raw).toOption
+    val envelope = Envelope.decoder.decodeJson(detail.raw) match
+      case Right(decoded) => Some(decoded)
+      case Left(failure)  =>
+        logger.warn(s"stored event ${detail.summary.eventUid} does not decode as an envelope: ${failure.getMessage}")
+        None
     Detail(
       row = row(detail.summary, now, search),
       attributes = attributes(detail),
