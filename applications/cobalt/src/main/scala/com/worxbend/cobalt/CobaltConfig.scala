@@ -64,6 +64,11 @@ object ServerConfig:
   * @param commitMaxBatch
   *   how many offsets `Committer.flow` aggregates into one `commitAsync`. Committing per record is a round trip per
   *   event; committing too rarely widens the replay window after a crash.
+  * @param drainTimeout
+  *   the connector's stop-timeout: a delay every drain, pause, stop and restart pays after the stream completes and
+  *   before the KafkaConsumer closes. It does not cap the in-flight batch; `ConsumerSupervisor.DrainTimeout` does. It
+  *   is also the DLQ broker bound: the [[DeadLetterPublisher]] close, the DLQ reader and replay-producer closes, and
+  *   the acknowledgement wait of each replay produce.
   * @param properties
   *   free-form consumer overrides (security, DNS, tuning). `bootstrap.servers` and `group.id` are set from the typed
   *   fields above and always win, so a stray property cannot silently point the consumer at another cluster.

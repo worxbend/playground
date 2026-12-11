@@ -303,7 +303,7 @@ second metrics pipeline would double-count every meter.
 | `CONSUMER_BATCH_WINDOW` | `250 millis` | The pipeline's latency floor when traffic is sparse. |
 | `CONSUMER_WRITE_ATTEMPTS` | `3` | Whole-batch retries before poison isolation starts. |
 | `CONSUMER_RETRY_DELAY` | `200 millis` | Between those attempts. The real backoff for a sustained outage is the stream's `RestartSource`. |
-| `CONSUMER_DRAIN_TIMEOUT` | `30 seconds` | How long shutdown waits for the in-flight batch. Also the DLQ producer's close timeout. |
+| `CONSUMER_DRAIN_TIMEOUT` | `30 seconds` | The connector's stop-timeout: a delay paid on every drain, after the in-flight batch, before the consumer closes. Not a cap on the batch. Also bounds the DLQ publisher close, the DLQ reader and replay-producer closes, and each replay produce's ack. |
 | `LAG_REFRESH_INTERVAL` | `20 seconds` | Broker/database probe period; also the lag gauge's period. |
 | `LAG_REQUEST_TIMEOUT` | `5 seconds` | AdminClient request timeout. |
 

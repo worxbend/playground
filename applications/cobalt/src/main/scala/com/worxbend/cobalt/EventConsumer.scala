@@ -151,6 +151,7 @@ object EventConsumer extends StrictLogging:
       .withProperty("enable.auto.commit", "false")
       .withProperty("auto.offset.reset", "earliest")
       .withProperty("max.poll.records", config.batchSize.toString)
+      // The connector delays stopping its consumer actor by this much, so every drain pays it before the client closes.
       .withStopTimeout(config.drainTimeout)
 
   /** How offsets are aggregated before they are sent to the broker.

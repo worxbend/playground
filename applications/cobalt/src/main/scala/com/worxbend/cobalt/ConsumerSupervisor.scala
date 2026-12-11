@@ -396,8 +396,9 @@ object ConsumerSupervisor:
 
   /** How long a drain may take before the supervisor gives up waiting and reports the consumer stopped anyway.
     *
-    * Longer than `ConsumerConfig.drainTimeout`, so the connector's own bound is the one that normally fires and this is
-    * only the backstop for a drain that hangs entirely.
+    * `ConsumerConfig.drainTimeout` is not a bound on the drain: it is the connector's stop-timeout, a delay every drain
+    * pays after the stream completes and before the KafkaConsumer closes. This backstop must cover the in-flight batch
+    * plus that delay; it fires only for a drain that hangs entirely.
     */
   val DrainTimeout: FiniteDuration = 60.seconds
 

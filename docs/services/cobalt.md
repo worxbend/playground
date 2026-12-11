@@ -471,7 +471,7 @@ failure in this system, because it starts cleanly, reports itself live, and rece
 | `CONSUMER_BATCH_WINDOW` | `cobalt.consumer.batch-window` | `250 millis` | The pipeline's **latency floor** under sparse traffic: at one event per minute, an event is durable `batch-window` after it arrives and not before. |
 | `CONSUMER_WRITE_ATTEMPTS` | `cobalt.consumer.write-attempts` | `3` | Whole-batch retries before bisection. |
 | `CONSUMER_RETRY_DELAY` | `cobalt.consumer.retry-delay` | `200 millis` | Deliberately short — the real backoff is the `RestartSource`, which also unwinds the Kafka session. |
-| `CONSUMER_DRAIN_TIMEOUT` | `cobalt.consumer.drain-timeout` | `30 seconds` | Consumer stop timeout; also the DLQ producer's close timeout. |
+| `CONSUMER_DRAIN_TIMEOUT` | `cobalt.consumer.drain-timeout` | `30 seconds` | Consumer stop-timeout, a delay paid on every drain before the consumer closes; also bounds the DLQ publisher close, the DLQ reader and replay-producer closes, and each replay produce's ack. |
 | `LAG_REFRESH_INTERVAL` | `cobalt.lag.refresh-interval` | `20 seconds` | Two admin round trips per interval per replica. Lag is a trend; sampling faster than Prometheus scrapes buys only broker load. |
 | `LAG_REQUEST_TIMEOUT` | `cobalt.lag.request-timeout` | `5 seconds` | Bounds each admin call, and doubles as the broker-reachability probe timeout. |
 | `ADMIN_AUTH_ENABLED` | `cobalt.auth.enabled` | `true` | On by default. A security layer whose default is "off" ships off. Turning it off opens every `/admin` route to anyone who can reach the port, and says so at boot in capitals. |
