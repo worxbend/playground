@@ -323,8 +323,9 @@ it must not start against a schema older than its own inserts. ferrite never mig
      `MigrationScriptSuite` checks the reserved list; keep new mirrors equally checked.
 3. **Update the tests that pin the schema:**
    - `MigrationScriptSuite` (unit, no database) — text-level assertions about the script.
-   - `MigrationIT` (integration, real Postgres) — `assertEquals(Migrations.appliedVersions(…), Vector("1"))` is a
-     committed baseline. Add your version to it. That assertion is what catches a migration edited in place.
+   - `MigrationIT` (integration, real Postgres) — `assertEquals(Migrations.appliedVersions(…), Vector("1", "2"))` is
+     a committed baseline. Add your version to it. That assertion catches a migration added or removed by accident;
+     one edited in place is caught by Flyway's `validateOnMigrate` checksum.
 4. **Run both tiers:** `sbt verify` then `sbt verifyIt` (Docker required). The integration tier is where a
    generated column that Postgres refuses as non-`IMMUTABLE` actually fails — nothing about that is visible at
    compile time.

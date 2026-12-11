@@ -39,7 +39,8 @@ import scala.jdk.CollectionConverters.*
   * what it found — and the scope must be re-established inside the stage that does the work, never assumed to have
   * survived a `Future` boundary. A stale MDC is worse than an empty one: it attributes a log line to the wrong request.
   *
-  * [[currentTraceId]], [[kv]] and [[entries]] have no production caller today; only their suites exercise them.
+  * [[currentTraceId]], [[kv]], [[entries]] and [[TraceKeys]] have no production caller today; only their suites
+  * exercise them.
   */
 object LogContext:
 

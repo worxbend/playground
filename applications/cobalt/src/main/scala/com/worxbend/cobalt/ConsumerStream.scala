@@ -53,8 +53,8 @@ import scala.concurrent.duration.FiniteDuration
   * **`mapAsync(1)` and not a larger parallelism.** Offsets must reach the committer monotonically per partition;
   * `mapAsync(n)` preserves *emission* order but starts n batches concurrently, so two batches from one partition would
   * be writing at the same time and a failure in the older one would already have had its successor's offset committed
-  * past it. One in flight is also enough: the batch is 500 rows in a single `executeBatch`, so the database, not the
-  * stream, is the bottleneck.
+  * past it. One in flight is also enough: the batch is up to `batchSize` rows (500 by default) in a single
+  * `executeBatch`, so the database, not the stream, is the bottleneck.
   *
   * **The value deserializer is `ByteArrayDeserializer`, never `CloudEventDeserializer`** (ADR §4.3). Decoding happens
   * in the `decode` stage, where a failure is an ordinary `Left` rather than an exception thrown inside

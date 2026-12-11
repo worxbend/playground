@@ -35,8 +35,9 @@ import scala.concurrent.duration.FiniteDuration
   * it or shed from it.
   *
   * @param maximumPoolSize
-  *   also the size of the matching `CustomExecutionContext`. They must be equal: more threads than connections means
-  *   threads blocked in `getConnection` (a timeout you did not choose), fewer means idle connections.
+  *   also the size of the matching bounded executor (ferrite's `CustomExecutionContext`, cobalt's fixed `cobalt-jdbc`
+  *   pool). They must be equal: more threads than connections means threads blocked in `getConnection` (a timeout you
+  *   did not choose), fewer means idle connections.
   * @param connectionInitSql
   *   run once per physical connection. This is where the search pool sets `statement_timeout`, which is the only
   *   mechanism that reliably kills a runaway query — a client-side `queryTimeout` leaves the backend running.

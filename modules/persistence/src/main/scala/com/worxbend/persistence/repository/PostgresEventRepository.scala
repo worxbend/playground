@@ -68,9 +68,9 @@ final private[repository] case class FacetRow(
   * write side to the ingest pool, so ADR §5's isolation between a runaway search and durable persistence is expressed
   * in the constructor rather than trusted to convention.
   *
-  * The `ExecutionContext` is expected to be the bounded `CustomExecutionContext` sized to the pool (ADR §0, decision
-  * 8). Handing this class the global pool would work, and would relocate the queue from somewhere with a timeout to
-  * somewhere without one.
+  * The `ExecutionContext` is expected to be a bounded executor sized to the pool — ferrite's `CustomExecutionContext`,
+  * cobalt's fixed `cobalt-jdbc` pool (ADR §0, decision 8). Handing this class the global pool would work, and would
+  * relocate the queue from somewhere with a timeout to somewhere without one.
   *
   * **Every statement is built by a pure function in the companion**, not inline here. That is what makes the SQL
   * testable without a database — a missing `FROM` clause or a parameter bound out of order is a defect a unit test can

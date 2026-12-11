@@ -143,8 +143,8 @@ object KafkaCodecs:
     *
     * Offered as an alternative to decoding in a stream stage, not a replacement: a Pekko Streams consumer still
     * benefits from decoding downstream, where back-pressure and per-record metrics live. What this adds is the option
-    * of a plain `KafkaConsumer` — an admin tool, a replayer, an integration test — that is poison-proof by
-    * construction.
+    * of a plain `KafkaConsumer` — an admin tool, an integration test — that is poison-proof by construction. No service
+    * uses it today; only `ContentModeSuite` exercises it.
     */
   def envelopeDeserializer: Deserializer[Decoded] =
     new Deserializer[Decoded]:
