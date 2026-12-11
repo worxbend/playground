@@ -90,10 +90,9 @@ final class KafkaDeadLetterPublisher(
           // mean "not durable", so they answer exactly like a broker refusal.
           case NonFatal(error) => Future.failed(error)
 
-  def close(): Unit =
-    try producer.flush()
-    catch case NonFatal(error) => logger.warn("flushing the dead-letter producer during shutdown failed", error)
-    producer.close(closeTimeout)
+  // No explicit flush: `close(timeout)` already drains in-flight sends, and an unbounded flush could spend the whole
+  // close-resources phase budget before the bounded close even started.
+  def close(): Unit = producer.close(closeTimeout)
 
 object KafkaDeadLetterPublisher:
 

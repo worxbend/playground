@@ -143,13 +143,15 @@ final class KafkaEventPublisher(
     * down so no new record is enqueued; `flush` blocks until everything already accepted is acknowledged — those are
     * in-flight produces whose client is still waiting, or was cut off when the server closed, and dropping them would
     * lose events that may already be durable on some brokers and turn successes into 503s; only then is the producer
-    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely.
+    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely. An
+    * `onClose` that throws still reaches the flush and close, so a failed executor stop cannot leak the producer.
     */
   def close(): Unit =
-    onClose()
-    try producer.flush()
-    catch case NonFatal(error) => logger.warn("flushing the producer during shutdown failed", error)
-    producer.close(JavaDuration.ofMillis(closeTimeout.toMillis))
+    try onClose()
+    finally
+      try producer.flush()
+      catch case NonFatal(error) => logger.warn("flushing the producer during shutdown failed", error)
+      producer.close(JavaDuration.ofMillis(closeTimeout.toMillis))
 
   /** Runs on the sender thread. Everything here may block for up to `max.block.ms`. */
   private def dispatch(
@@ -259,9 +261,10 @@ object KafkaEventPublisher:
     val prober: ScheduledExecutorService =
       Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("wolfram-kafka-probe").daemon(true).factory())
 
+    // `finally`, so a prober that fails to stop still lets the sender drain what clients were already promised.
     val stopExecutors: () => Unit = () =>
-      shutdown(prober)
-      shutdown(sender)
+      try shutdown(prober)
+      finally shutdown(sender)
 
     val producer =
       try
@@ -315,7 +318,15 @@ object KafkaEventPublisher:
     executor.shutdown()
     // Whatever is still queued has already been promised to a client, so it is drained rather than discarded; the
     // bound is short because `close` still has the producer's own flush timeout to spend after this.
-    if !executor.awaitTermination(5, TimeUnit.SECONDS) then
+    val terminated =
+      try executor.awaitTermination(5, TimeUnit.SECONDS)
+      catch
+        case _: InterruptedException =>
+          // Being interrupted means "stop waiting", not "keep draining": abandon the queue and restore the flag so
+          // the caller's own shutdown sees it.
+          Thread.currentThread().interrupt()
+          false
+    if !terminated then
       val abandoned = executor.shutdownNow().asScala.size
       if abandoned > 0 then
         // Deliberately not logged through the class logger: this is the companion, and a shutdown that reaches here
