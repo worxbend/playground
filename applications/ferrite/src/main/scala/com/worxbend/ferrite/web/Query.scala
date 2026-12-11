@@ -80,7 +80,7 @@ object Query:
   def remove(pairs: Vector[(String, String)], key: String, value: String): Vector[(String, String)] =
     pairs.filterNot((k, v) => k == key && v == value)
 
-  /** Replaces every occurrence of `key` with a single pair. Used for the single-valued controls (`limit`, `sort`). */
+  /** Replaces every occurrence of `key` with a single pair, so a single-valued key never appears twice. */
   def set(pairs: Vector[(String, String)], key: String, value: String): Vector[(String, String)] =
     remove(pairs, key) :+ (key -> value)
 

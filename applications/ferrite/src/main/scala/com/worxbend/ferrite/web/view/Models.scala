@@ -21,6 +21,9 @@
 
 package com.worxbend.ferrite.web.view
 
+import io.circe.Json
+import java.time.Instant
+
 /** The view model: flat, primitive-typed records and nothing else (ADR §8.4).
   *
   * Templates never see a domain entity, a repository row or a `Filter`. That is not ceremony — Twirl templates are the
@@ -132,26 +135,27 @@ final case class Histogram(
     * `[timestamps, counts]` is uPlot's own column-major shape, so the client hands it straight to the constructor
     * without a transform — and a transform is where a chart quietly starts disagreeing with the table beside it.
     */
-  def series: io.circe.Json =
-    val seconds = bars.map(bar => io.circe.Json.fromLong(java.time.Instant.parse(bar.start).getEpochSecond))
-    val counts = bars.map(bar => io.circe.Json.fromLong(bar.count))
+  def series: Json =
+    val seconds = bars.map(bar => Json.fromLong(Instant.parse(bar.start).getEpochSecond))
+    val counts = bars.map(bar => Json.fromLong(bar.count))
     // The error overlay, present only when every bucket carries one. A partially populated series would draw a line
     // that dips to nothing where the data is merely absent, which is the most misleading thing a chart can do.
     val errors =
-      Option.when(bars.nonEmpty && bars.forall(_.errors.isDefined))(bars.flatMap(_.errors).map(io.circe.Json.fromLong))
-    io.circe.Json.obj(
-      "t" -> io.circe.Json.arr(seconds*),
-      "v" -> io.circe.Json.arr(counts*),
-      "e" -> errors.fold(io.circe.Json.Null)(values => io.circe.Json.arr(values*)),
+      Option.when(bars.nonEmpty && bars.forall(_.errors.isDefined))(bars.flatMap(_.errors).map(Json.fromLong))
+    Json.obj(
+      "t" -> Json.arr(seconds*),
+      "v" -> Json.arr(counts*),
+      "e" -> errors.fold(Json.Null)(values => Json.arr(values*)),
       // Where a click on bucket *i* should go. The canvas is a control, not a picture: drilling into a spike is one
       // click, and it lands on the same shareable URL the fallback bar links to.
-      "u" -> io.circe.Json.arr(bars.map(bar => io.circe.Json.fromString(bar.url))*),
-      // The bucket width, so the chart can draw bars of the right span rather than guessing from the point spacing —
-      // which is wrong for the last bucket of a series and for any window with a gap in it.
-      "widthSeconds" -> io.circe.Json.fromLong(
+      "u" -> Json.arr(bars.map(bar => Json.fromString(bar.url))*),
+      // The bucket width, so the chart sizes every bar alike — the last bucket has no successor to measure against.
+      // Taken from the spacing of the first two starts, which is the width because the repositories emit a gap-free
+      // generate_series skeleton; 0 for fewer than two buckets, which app.js answers with a fixed fallback.
+      "widthSeconds" -> Json.fromLong(
         if bars.sizeIs >= 2 then
-          java.time.Instant.parse(bars(1).start).getEpochSecond -
-            java.time.Instant.parse(bars.head.start).getEpochSecond
+          Instant.parse(bars(1).start).getEpochSecond -
+            Instant.parse(bars.head.start).getEpochSecond
         else 0L
       )
     )

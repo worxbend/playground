@@ -88,8 +88,8 @@ object IngestConfig:
   *   depth of the publisher's hand-off queue. This is the service's explicit backpressure setting: when it is full,
   *   ingestion sheds load rather than buffering unboundedly in front of a broker that is not keeping up.
   * @param properties
-  *   free-form producer overrides (security, DNS, tuning). Merged *under* `KafkaCodecs.producerDefaults`, so a
-  *   deployment cannot switch idempotence or `acks=all` off from a config file.
+  *   free-form producer overrides (security, DNS, timeouts, batching). Merged *under* `KafkaCodecs.producerDefaults`,
+  *   so a deployment cannot switch idempotence or `acks=all` off, nor change compression or linger, from a config file.
   */
 final case class PublisherConfig(
   bootstrapServers: String,

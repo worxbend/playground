@@ -93,8 +93,9 @@ final class KafkaDeadLetterPublisher(
                   val _ = promise.failure(error)
             )
           catch
-            // send() throws synchronously on metadata timeout, a full accumulator, or serialization failure. All three
-            // mean "not durable", so they answer exactly like a broker refusal.
+            // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What
+            // send() throws synchronously is serialization and the other non-API failures; all are "not durable", so
+            // they answer exactly like a broker refusal.
             case NonFatal(error) =>
               val _ = promise.tryFailure(error)
         promise.future

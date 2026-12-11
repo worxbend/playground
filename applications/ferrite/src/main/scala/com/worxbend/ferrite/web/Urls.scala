@@ -111,8 +111,8 @@ object Urls:
 
 /** The version stamped onto asset URLs.
   *
-  * Read from the jar manifest so it is the real artifact version in a packaged run, and falls back to a constant in a
-  * `sbt run` or a test, where there is no manifest and cache-busting is meaningless anyway.
+  * Read from the jar manifest so it is the real artifact version in a packaged run; without a manifest,
+  * `SERVICE_VERSION` if set, else a constant — in a `sbt run` or a test, where cache-busting is meaningless anyway.
   */
 object BuildVersion:
 

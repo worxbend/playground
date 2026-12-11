@@ -169,9 +169,10 @@ final class BatchProcessor(
     *
     * **The right half inherits the whole scope's offsets and the left half gets only its own.** `accounted.less(spent)`
     * keeps the parent's per-partition high-water mark and drops only the left half's record count, so the *last*
-    * durable write of a bisection is the one that carries the parent's position, whatever order the offsets arrived in.
-    * Give both halves their own and a batch that ends in poison, or in a record the database refuses, checkpoints short
-    * of what it committed to Kafka.
+    * durable write of a bisection is the one that carries the parent's position. That relies on `pending` being in
+    * offset order within each partition, as Kafka delivers it: then the left half's own high-water mark never passes a
+    * right-half record that has not yet been written. Give both halves their own and a batch that ends in poison, or in
+    * a record the database refuses, checkpoints short of what it committed to Kafka.
     */
   private def isolate(
     pending: Vector[PendingWrite],
@@ -278,8 +279,9 @@ object BatchProcessor:
 
   object Accounted:
 
-    /** `max` and not `last`: a batch is assembled by `groupedWithin` across partitions and is not ordered by offset
-      * within one, so taking the final element would checkpoint whichever record happened to arrive last.
+    /** Grouped by partition because a batch assembled by `groupedWithin` interleaves partitions. Within one partition
+      * the records arrive in offset order, so `max` equals the last offset; `max` is the defensive spelling, which
+      * cannot checkpoint backwards even if that order were ever broken.
       */
     def of(records: Vector[ConsumerRecord[?, ?]]): Accounted =
       Accounted(

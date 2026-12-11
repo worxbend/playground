@@ -54,9 +54,8 @@ import scala.concurrent.duration.FiniteDuration
   */
 object Presenter:
 
-  /** Severity token -> CSS class suffix. Unknown or absent severities get their own token rather than being folded into
-    * `info`: "this event did not say" and "this event said info" are different facts and an operator triaging an
-    * incident needs to tell them apart.
+  /** Unknown or absent severities get their own token rather than being folded into `info`: "this event did not say"
+    * and "this event said info" are different facts and an operator triaging an incident needs to tell them apart.
     */
   val UnknownSeverity: String = "unknown"
 
@@ -423,10 +422,11 @@ object Presenter:
 
   /** The empty state, phrased against what was actually searched.
     *
-    * The three cases are genuinely different problems and deserve different words: nothing has ever been ingested; the
-    * window is too narrow; the filter is too narrow. A single "no results" message makes the first case — which is an
-    * operational incident — look like the third. A window that already ended is not called "the last 7 days"; whether
-    * it ends now is `TimeWindow.endsNow`, decided where the window was computed.
+    * Two headlines, because an unfiltered search that finds nothing — possibly an ingestion incident — and a filter
+    * that is too narrow are different problems; one "no results" message makes the first look like the second. A window
+    * that is too narrow is not a third headline but a suggestion on either, from `widenSuggestion`. A window that
+    * already ended is not called "the last 7 days"; whether it ends now is `TimeWindow.endsNow`, decided where the
+    * window was computed.
     */
   def emptiness(query: SearchQuery, outcome: SearchOutcome): Emptiness =
     val hasFilter = query.raw.exists((key, _) => key != SearchQuery.VersionKey)
@@ -434,7 +434,7 @@ object Presenter:
     val widen = widenSuggestion(query, outcome)
     if !hasFilter then
       Emptiness(
-        headline = "No events in the last 24 hours",
+        headline = "No events in the last 24 hours", // SearchService.DefaultWindow
         explanation =
           "Nothing has been ingested in the default window. If devices are publishing, check that cobalt is " +
             "consuming and that its consumer-group lag is not growing.",

@@ -97,8 +97,8 @@ object KafkaCodecs:
   def decodeOrDeadLetter(record: ConsumerRecord[String, Array[Byte]]): Either[DeadLetter, Envelope] =
     decode(record).left.map(failure => DeadLetter.of(record, failure))
 
-  /** A `Serializer` for the producer's value slot, so wolfram can hold a `KafkaProducer[String, Envelope]` and never
-    * name an SDK type.
+  /** A `Serializer` for the producer's value slot, for a plain `KafkaProducer[String, Envelope]` client — a tool or a
+    * test — that should never name an SDK type. The services build byte records with [[producerRecord]] instead.
     *
     * Only the headers-aware overload can work — in binary mode the attributes *are* the headers — so the two-argument
     * `serialize(topic, data)` that Kafka keeps for source compatibility fails loudly rather than emitting a record that
@@ -144,10 +144,11 @@ object KafkaCodecs:
 
   /** The producer settings ADR §4.3 requires.
     *
-    * They live here rather than in wolfram's configuration because each is a correctness property of *this* wire
-    * contract, not a tuning knob: idempotence plus `acks=all` is what makes the `(source, id)` deduplication in
+    * Idempotence and `acks=all` live here rather than in wolfram's configuration because they are correctness
+    * properties of *this* wire contract, not tuning knobs: together they make the `(source, id)` deduplication in
     * Postgres meaningful, and a service quietly running with `acks=1` would lose events the API had already
-    * acknowledged.
+    * acknowledged. `zstd` and a 5 ms linger are performance defaults pinned alongside them. All four are re-applied
+    * over any override.
     */
   val producerDefaults: Map[String, String] =
     Map(

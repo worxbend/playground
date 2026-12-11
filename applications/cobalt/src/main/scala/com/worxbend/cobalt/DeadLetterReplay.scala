@@ -406,8 +406,9 @@ object DeadLetterReplay:
     *
     * Best effort is the only kind on offer: a record is usually on the DLQ *because* its attributes could not be read,
     * so there is no decode to lean on. The headers are tried first, since the main topic is binary mode and that is
-    * where the attributes live; the payload is tried second, for a structured-mode record. A record that yields neither
-    * is reported with an empty object rather than omitted — "a dead letter whose id is unknowable" is itself the
+    * where the attributes live; the payload is tried second, for a structured-mode record, but only its first
+    * [[PreviewBytes]] bytes are parsed, so a larger structured event yields nothing. A record that yields neither is
+    * reported with an empty object rather than omitted — "a dead letter whose id is unknowable" is itself the
     * diagnosis, and hiding it would make the listing shorter than the DLQ.
     */
   def identity(deadLetter: DeadLetter): Map[String, String] =
