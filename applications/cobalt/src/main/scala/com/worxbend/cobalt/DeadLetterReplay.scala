@@ -236,7 +236,11 @@ enum ReplayDecision:
   *   how much of the DLQ the plan was computed from. Carried through to the response so a short plan can say whether it
   *   is short because the DLQ is, or because the fetch window ran out.
   */
-final case class ReplayPlan(scope: ReplayScope, dryRun: Boolean, decisions: Vector[ReplayDecision], scan: DlqScan):
+final case class ReplayPlan(request: ReplayRequest, decisions: Vector[ReplayDecision], scan: DlqScan):
+
+  def scope: ReplayScope = request.scope
+
+  def dryRun: Boolean = request.dryRun
 
   /** Named refs that were not among the records read. Non-empty means the operation is refused; see [[refusal]]. */
   def missing: Vector[String] = scan.missing
@@ -358,7 +362,7 @@ object DeadLetterReplay:
   def plan(scan: DlqScan, request: ReplayRequest, ownTopic: String, maxAttempts: Int): ReplayPlan =
     val ordered =
       scan.selected.sortBy(record => (record.timestamp.getOrElse(Long.MinValue), record.partition, record.offset))
-    ReplayPlan(request.scope, request.dryRun, ordered.map(classify(_, ownTopic, maxAttempts)), scan)
+    ReplayPlan(request, ordered.map(classify(_, ownTopic, maxAttempts)), scan)
 
   /** The per-record decision. Total: every candidate becomes a `Replay` or a `Skip` with a stated reason. */
   def classify(record: DlqRecord, ownTopic: String, maxAttempts: Int): ReplayDecision =

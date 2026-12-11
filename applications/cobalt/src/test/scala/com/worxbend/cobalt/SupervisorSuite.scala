@@ -75,18 +75,15 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     // paused on purpose, and lag would grow while the dashboard said everything was fine.
     assertEquals(RunState.values.filter(_.consuming).toSet, Set(RunState.Starting, RunState.Running))
 
-  test("state and target names round-trip through their wire form"):
-    RunState.values.foreach(state => assertEquals(RunState.parse(state.name), Some(state)))
+  test("target names round-trip through their wire form"):
     SeekTarget.values.foreach(target => assertEquals(SeekTarget.parse(target.name), Some(target)))
 
   test("parsing is case-insensitive and trims, because these arrive as query parameters"):
     assertEquals(SeekTarget.parse("  EARLIEST "), Some(SeekTarget.Earliest))
-    assertEquals(RunState.parse("Paused"), Some(RunState.Paused))
 
   test("an unknown name is None rather than a default"):
     // Defaulting an unrecognised target to `committed` would turn a typo into a silently different operation.
     assertEquals(SeekTarget.parse("yesterday"), None)
-    assertEquals(RunState.parse(""), None)
 
   // --- what the wire looks like -----------------------------------------------------------------------------------
 

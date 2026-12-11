@@ -59,10 +59,6 @@ enum RunState(val name: String, val consuming: Boolean):
 
 object RunState:
 
-  /** Parses the wire form. Total, because it decodes operator input. */
-  def parse(value: String): Option[RunState] =
-    values.find(_.name.equalsIgnoreCase(value.trim))
-
   given Encoder[RunState] = Encoder.encodeString.contramap(_.name)
 
 /** Where a restart should begin.
