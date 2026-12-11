@@ -69,8 +69,8 @@ class ContentModeSuite extends ScalaCheckSuite:
       val structured = RecordHeaders()
       val _ = ContentMode.write(ContentMode.Binary, envelope, binary)
       val _ = ContentMode.write(ContentMode.Structured, envelope, structured)
-      ContentMode.of(binary) == Some(ContentMode.Binary) &&
-      ContentMode.of(structured) == Some(ContentMode.Structured)
+      assertEquals(ContentMode.of(binary), Some(ContentMode.Binary))
+      assertEquals(ContentMode.of(structured), Some(ContentMode.Structured))
 
   test("a binary record whose payload is itself a CloudEvents JSON document is not mistaken for structured mode"):
     // The ambiguity the SDK's own detection order gets wrong: `content-type` in binary mode describes the payload.

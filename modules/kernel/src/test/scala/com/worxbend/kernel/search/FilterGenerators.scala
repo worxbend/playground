@@ -84,7 +84,7 @@ object FilterGenerators:
     * renders as `1E+8` one way and `100000000` the other — because the permalink commits to the plain form and the
     * round-trip property is what proves the two spellings name the same filter.
     */
-  private val genNumber: Gen[BigDecimal] =
+  val genNumber: Gen[BigDecimal] =
     for
       unscaled <- Gen.choose(-100000L, 100000L)
       scale <- Gen.choose(-NumLit.MaxScale, NumLit.MaxScale)

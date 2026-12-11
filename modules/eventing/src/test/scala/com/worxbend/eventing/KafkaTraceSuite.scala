@@ -35,10 +35,14 @@ import io.opentelemetry.sdk.trace.`export`.SimpleSpanProcessor
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
 import java.util.Optional
-import munit.FunSuite
+import munit.ScalaCheckSuite
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.record.TimestampType
+import org.scalacheck.Gen
+import org.scalacheck.Prop
+import org.scalacheck.Prop.forAll
+import org.scalacheck.Prop.propBoolean
 import scala.jdk.CollectionConverters.*
 
 /** Trace propagation over Kafka headers: inject on produce, extract on consume, and the consumer span landing in the
@@ -50,7 +54,7 @@ import scala.jdk.CollectionConverters.*
   * exported span is the evidence that a CONSUMER span exists, is a child of the producer's span, and carries the
   * failure status when the body throws.
   */
-class KafkaTraceSuite extends FunSuite:
+class KafkaTraceSuite extends ScalaCheckSuite:
 
   private val traceId = "4bf92f3577b34da6a3ce929d0e0e4736"
   private val spanId = "00f067aa0ba902b7"
@@ -142,6 +146,21 @@ class KafkaTraceSuite extends FunSuite:
       Span.fromContext(KafkaTrace.extract(record.headers)).getSpanContext.getTraceId,
       traceId
     )
+
+  property("trace context leaves every generated envelope decoding as it did before inject, in both modes"):
+    // `WireGenerators` draws `traceparent` and `tracestate` as extension names on purpose: in binary mode they become
+    // `ce_traceparent` and `ce_tracestate`, one prefix away from the headers inject writes. The reference is the
+    // record's own decode before inject, which covers binary mode without restating its header-erasure canonical form.
+    forAll(WireGenerators.genEnvelope, Gen.oneOf(ContentMode.values.toIndexedSeq)): (envelope, mode) =>
+      KafkaCodecs.producerRecord(Topics.CloudEvents, envelope, mode) match
+        case Left(_)       => Prop.undecided
+        case Right(record) =>
+          val before = ContentMode.read(record.headers, Option(record.value))
+          val _ = KafkaTrace.inject(record, remoteContext)
+          val after = ContentMode.read(record.headers, Option(record.value))
+          val extracted = Span.fromContext(KafkaTrace.extract(record.headers)).getSpanContext.getTraceId
+          (after == before) :| s"decoded $before before inject but $after after" &&
+          (extracted == traceId) :| s"extracted trace id $extracted"
 
   test("the carrier operations are the three a TextCarrier binding needs, and agree with the header helpers"):
     val headers = RecordHeaders()

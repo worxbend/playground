@@ -25,6 +25,7 @@ import io.circe.Json
 import io.circe.parser
 import java.time.OffsetDateTime
 import org.scalacheck.Prop.forAll
+import org.scalacheck.Prop.propBoolean
 
 /** The smart constructors.
   *
@@ -78,6 +79,10 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assert(Filter.tagsAll(Vector("ok", "not ok")).isLeft)
     assert(Filter.tagsAll(Vector("ok", "floor-1", "hvac:zone")).isRight)
 
+  test("a tag is capped at 64 characters, at the bound and not only far past it"):
+    assert(Filter.tagsAll(Vector("a" * 64)).isRight)
+    assert(Filter.tagsAll(Vector("a" * 65)).isLeft)
+
   test("extension names must obey the CloudEvents rule and carry a value"):
     assert(Filter.extensionEq("tenantid", "acme").isRight)
     assert(Filter.extensionEq("TenantId", "acme").isLeft)
@@ -99,6 +104,7 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assert(Filter.payloadCmp("1st", NumOp.Gt, BigDecimal(21)).isLeft)
     assert(Filter.payloadCmp("a'; DROP TABLE events.cloud_event; --", NumOp.Gt, BigDecimal(21)).isLeft)
     assert(Filter.payloadCmp("a.b.c.d.e.f.g.h.i", NumOp.Gt, BigDecimal(21)).isLeft)
+    assert(Filter.payloadCmp(Vector.fill(JsonPath.MaxSegments)("a").mkString("."), NumOp.Gt, BigDecimal(21)).isRight)
 
   test("a comparison value is bounded in both directions, so its rendered form is bounded too"):
     // Neither bound can be reached by a sensor reading. Both can be reached by a hand-edited permalink, and the
@@ -115,6 +121,16 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     val widest = FilterGenerators.force(NumLit(BigDecimal("1E-18")))
     assertEquals(widest.bigDecimal.toPlainString, "0.000000000000000001")
 
+  property("NumLit is idempotent and canonical"):
+    // Compared as `java.math.BigDecimal`, whose `equals` sees scale: Scala's `==` calls `1E+8` and `100000000` equal,
+    // which is exactly the difference canonicalising removes and `sortKey`'s `toString` tie-break would see.
+    forAll(FilterGenerators.genNumber): number =>
+      val once = NumLit(number).map(_.bigDecimal)
+      val twice = NumLit(number).flatMap(n => NumLit(n)).map(_.bigDecimal)
+      val fromPlain = NumLit(BigDecimal(number.bigDecimal.toPlainString)).map(_.bigDecimal)
+      (twice == once) :| s"re-validating $once gave $twice" &&
+      (fromPlain == once) :| s"the plain spelling of $number gave $fromPlain, not $once"
+
   test("a validated path renders a jsonpath expression with nothing to escape"):
     val path = FilterGenerators.force(JsonPath.parse("sensor.temperature"))
     val value = FilterGenerators.force(NumLit(BigDecimal("21.5")))
@@ -126,11 +142,13 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assert(Filter.payloadContains(Json.obj("room" -> Json.fromString("kitchen"))).isRight)
     assert(Filter.payloadContains(Json.fromString("kitchen")).isLeft)
     assert(Filter.payloadContains(Json.arr(Json.fromInt(1))).isLeft)
-    val deep = (0 until 12).foldLeft(Json.obj())((acc, _) => Json.obj("n" -> acc))
-    assert(Filter.payloadContains(deep).isLeft)
+    def nested(depth: Int): Json = (0 until depth).foldLeft(Json.obj())((acc, _) => Json.obj("n" -> acc))
+    assert(Filter.payloadContains(nested(JsonLit.MaxDepth)).isRight)
+    assert(Filter.payloadContains(nested(JsonLit.MaxDepth + 1)).isLeft)
 
   test("free text is trimmed, must be non-blank, and is length-capped"):
     assert(Filter.fullText("   ").isLeft)
+    assert(Filter.fullText("a" * UserText.MaxLength).isRight)
     assert(Filter.fullText("a" * (UserText.MaxLength + 1)).isLeft)
     assertEquals(Filter.fullText("  kitchen  "), Filter.fullText("kitchen"))
 
