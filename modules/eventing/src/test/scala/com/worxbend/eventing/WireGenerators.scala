@@ -32,10 +32,15 @@ import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.SchemaRef
 import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Subject
+import com.worxbend.kernel.event.Topics
 import io.circe.Json
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Optional
+import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.common.header.Headers
+import org.apache.kafka.common.record.TimestampType
 import org.scalacheck.Arbitrary
 import org.scalacheck.Gen
 
@@ -58,6 +63,44 @@ object WireGenerators:
     */
   def force[A](result: Either[String, A]): A =
     result.fold(message => throw IllegalArgumentException(message), identity)
+
+  /** The fixed envelope the example-based suites vary with `copy`. The `17:31:00` time is deliberate: it is the instant
+    * whose zero seconds field the SDK's own writer would drop.
+    */
+  val sampleEnvelope: Envelope =
+    Envelope(
+      id = force(EventId("event-1")),
+      source = force(Source("/sensors/kitchen")),
+      eventType = force(EventType("com.worxbend.iot.telemetry")),
+      time = Some(OffsetDateTime.of(2024, 1, 1, 17, 31, 0, 0, ZoneOffset.UTC)),
+      subject = None,
+      dataContentType = None,
+      schema = None,
+      extensions = Map.empty,
+      payload = Payload.Empty
+    )
+
+  /** A record as the consumer would hand it over from the CloudEvents topic, with only what a suite varies exposed. */
+  def consumerRecord(
+    headers: Headers,
+    value: Array[Byte],
+    partition: Int = 3,
+    offset: Long = 99L,
+    key: String = "k"
+  ): ConsumerRecord[String, Array[Byte]] =
+    ConsumerRecord[String, Array[Byte]](
+      Topics.CloudEvents,
+      partition,
+      offset,
+      1700000000000L,
+      TimestampType.CREATE_TIME,
+      1,
+      value.length,
+      key,
+      value,
+      headers,
+      Optional.empty[Integer]
+    )
 
   val genText: Gen[String] =
     Gen

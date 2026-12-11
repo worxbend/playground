@@ -52,15 +52,10 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
         case _ => true
 
   private def envelopeOf(eventType: String, subject: Option[String], data: Json): Envelope =
-    Envelope(
-      id = Generators.force(EventId("e-1")),
-      source = Generators.force(Source("/gateways/1")),
+    Generators.sampleEnvelope.copy(
       eventType = Generators.force(EventType(eventType)),
-      time = None,
       subject = subject.map(s => Generators.force(Subject(s))),
       dataContentType = Some(Generators.force(ContentType("application/json"))),
-      schema = None,
-      extensions = Map.empty,
       payload = Payload.Structured(data)
     )
 

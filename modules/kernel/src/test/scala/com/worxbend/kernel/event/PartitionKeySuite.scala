@@ -32,16 +32,9 @@ import org.scalacheck.Prop.forAll
 final class PartitionKeySuite extends munit.ScalaCheckSuite:
 
   private def envelopeOf(source: String, subject: Option[String]): Envelope =
-    Envelope(
-      id = Generators.force(EventId("e-1")),
+    Generators.sampleEnvelope.copy(
       source = Generators.force(Source(source)),
-      eventType = Generators.force(EventType("com.example.t")),
-      time = None,
-      subject = subject.map(s => Generators.force(Subject(s))),
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Empty
+      subject = subject.map(s => Generators.force(Subject(s)))
     )
 
   test("the key is source#subject when a subject is present"):

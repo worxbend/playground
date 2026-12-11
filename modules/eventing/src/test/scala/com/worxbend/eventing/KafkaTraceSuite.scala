@@ -34,11 +34,9 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.`export`.SimpleSpanProcessor
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
-import java.util.Optional
 import munit.ScalaCheckSuite
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.header.internals.RecordHeaders
-import org.apache.kafka.common.record.TimestampType
 import org.scalacheck.Gen
 import org.scalacheck.Prop
 import org.scalacheck.Prop.forAll
@@ -121,23 +119,7 @@ class KafkaTraceSuite extends ScalaCheckSuite:
     assertEquals(span.getStatus.getStatusCode, StatusCode.ERROR)
 
   test("trace context travels alongside the CloudEvents headers without disturbing them"):
-    val envelope = WireGenerators.force(
-      for
-        id <- com.worxbend.kernel.event.EventId("event-1")
-        source <- com.worxbend.kernel.event.Source("/sensors/kitchen")
-        eventType <- com.worxbend.kernel.event.EventType("com.worxbend.iot.telemetry")
-      yield com.worxbend.kernel.event.Envelope(
-        id,
-        source,
-        eventType,
-        None,
-        None,
-        None,
-        None,
-        Map.empty,
-        com.worxbend.kernel.event.Payload.Empty
-      )
-    )
+    val envelope = WireGenerators.sampleEnvelope.copy(time = None)
     val record = KafkaCodecs.producerRecord(Topics.CloudEvents, envelope).getOrElse(fail("could not build the record"))
     val _ = KafkaTrace.inject(record, remoteContext)
 
@@ -182,16 +164,4 @@ class KafkaTraceSuite extends ScalaCheckSuite:
       val _ = provider.shutdown()
 
   private def consumerRecord(headers: RecordHeaders): ConsumerRecord[String, Array[Byte]] =
-    ConsumerRecord[String, Array[Byte]](
-      Topics.CloudEvents,
-      3,
-      99L,
-      1700000000000L,
-      TimestampType.CREATE_TIME,
-      1,
-      0,
-      "device-1",
-      Array.emptyByteArray,
-      headers,
-      Optional.empty[Integer]
-    )
+    WireGenerators.consumerRecord(headers, Array.emptyByteArray, key = "device-1")

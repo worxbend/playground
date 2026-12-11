@@ -94,15 +94,11 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
 
   test("binary payloads use data_base64 and come back byte-identical"):
     val bytes = Binary.copyOf(Array[Byte](0, 1, 2, -1, -2, 127, -128))
-    val envelope = Envelope(
+    val envelope = Generators.sampleEnvelope.copy(
       id = Generators.force(EventId("b-1")),
       source = Generators.force(Source("/sensors/cam")),
       eventType = Generators.force(EventType("com.example.frame")),
-      time = None,
-      subject = None,
       dataContentType = Some(Generators.force(ContentType("image/png"))),
-      schema = None,
-      extensions = Map.empty,
       payload = Payload.Opaque(bytes, Generators.force(ContentType("image/png")))
     )
     assert(envelope.toJson.hcursor.get[String]("data_base64").isRight)
@@ -143,16 +139,10 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
     assertEquals(time.canonical, AttrValue.Text("2018-04-05T17:31:00Z"))
 
   test("toJson does not emit an expanded year or an offset with seconds"):
-    val base = Envelope(
+    val base = Generators.sampleEnvelope.copy(
       id = Generators.force(EventId("t-1")),
       source = Generators.force(Source("/sensors/clock")),
-      eventType = Generators.force(EventType("com.example.tick")),
-      time = None,
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Empty
+      eventType = Generators.force(EventType("com.example.tick"))
     )
     val expanded = OffsetDateTime.parse("+10000-01-01T00:00:00Z")
     val offsetSeconds = OffsetDateTime.of(2026, 7, 26, 12, 0, 0, 0, ZoneOffset.ofTotalSeconds(3601))

@@ -150,15 +150,4 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
   private val plainType: ContentType = force(ContentType("text/plain"))
   private val octetType: ContentType = ContentType.OctetStream
 
-  private val base: Envelope =
-    Envelope(
-      id = force(com.worxbend.kernel.event.EventId("event-1")),
-      source = force(com.worxbend.kernel.event.Source("/sensors/kitchen")),
-      eventType = force(com.worxbend.kernel.event.EventType("com.worxbend.iot.telemetry")),
-      time = Some(OffsetDateTime.of(2024, 1, 1, 17, 31, 0, 0, ZoneOffset.UTC)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Empty
-    )
+  private val base: Envelope = WireGenerators.sampleEnvelope

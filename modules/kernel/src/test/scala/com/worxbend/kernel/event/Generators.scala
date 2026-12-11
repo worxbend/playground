@@ -46,6 +46,20 @@ object Generators:
   def force[A](result: Either[String, A]): A =
     result.fold(message => throw IllegalArgumentException(message), identity)
 
+  /** The minimal valid envelope — required attributes only — that example-based suites vary with `copy`. */
+  val sampleEnvelope: Envelope =
+    Envelope(
+      id = force(EventId("e-1")),
+      source = force(Source("/gateways/1")),
+      eventType = force(EventType("com.example.t")),
+      time = None,
+      subject = None,
+      dataContentType = None,
+      schema = None,
+      extensions = Map.empty,
+      payload = Payload.Empty
+    )
+
   val genText: Gen[String] =
     Gen
       .listOf(Gen.oneOf(

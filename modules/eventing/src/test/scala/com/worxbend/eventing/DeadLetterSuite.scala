@@ -27,11 +27,8 @@ import com.worxbend.kernel.event.Payload
 import com.worxbend.kernel.event.Topics
 import io.circe.Json
 import java.nio.charset.StandardCharsets.UTF_8
-import java.util.Optional
 import munit.ScalaCheckSuite
-import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.header.internals.RecordHeaders
-import org.apache.kafka.common.record.TimestampType
 import org.scalacheck.Prop.forAll
 
 /** The dead-letter wrapper, tested the way it will actually be used: written to the DLQ as a structured CloudEvent and
@@ -68,19 +65,7 @@ class DeadLetterSuite extends ScalaCheckSuite:
     val headers = RecordHeaders()
     val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
     val _ = CloudEventHeaders.put(headers, "ce_id", "  ")
-    val record = ConsumerRecord[String, Array[Byte]](
-      Topics.CloudEvents,
-      7,
-      4242L,
-      1700000000000L,
-      TimestampType.CREATE_TIME,
-      1,
-      payload.length,
-      "device-1",
-      payload,
-      headers,
-      Optional.empty[Integer]
-    )
+    val record = WireGenerators.consumerRecord(headers, payload, partition = 7, offset = 4242L, key = "device-1")
 
     val outcome = KafkaCodecs.decodeOrDeadLetter(record)
     assert(outcome.isLeft, outcome)

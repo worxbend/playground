@@ -30,13 +30,10 @@ import com.worxbend.kernel.event.Topics
 import io.circe.Json
 import io.circe.parser
 import java.nio.charset.StandardCharsets.UTF_8
-import java.util.Optional
 import munit.ScalaCheckSuite
-import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.header.Headers
 import org.apache.kafka.common.header.internals.RecordHeaders
-import org.apache.kafka.common.record.TimestampType
 import org.scalacheck.Prop.forAll
 import org.scalacheck.Prop.propBoolean
 
@@ -167,12 +164,7 @@ class ContentModeSuite extends ScalaCheckSuite:
 
   test("binary bytes declared as JSON that do not parse are MalformedBinary"):
     val bytes = "not-json".getBytes(UTF_8)
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    val _ = CloudEventHeaders.put(headers, CloudEventHeaders.ContentType, "application/json")
+    val headers = binaryHeaders(CloudEventHeaders.ContentType -> "application/json")
     val expected = parser.parse(String(bytes, UTF_8)).fold(_.message, _ => fail("fixture should not parse"))
     assertEquals(ContentMode.read(headers, Some(bytes)), Left(DecodeFailure.MalformedBinary(expected)))
 
@@ -180,23 +172,14 @@ class ContentModeSuite extends ScalaCheckSuite:
     Array(0x7b, 0x22, 0x6b, 0x22, 0x3a, 0x22, 0x63, 0x61, 0x66, 0xff.toByte, 0x22, 0x7d)
 
   test("malformed UTF-8 declared as JSON is not decoded as structured JSON"):
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    val _ = CloudEventHeaders.put(headers, CloudEventHeaders.ContentType, "application/json")
+    val headers = binaryHeaders(CloudEventHeaders.ContentType -> "application/json")
     ContentMode.read(headers, Some(malformedUtf8Json)) match
       case Left(DecodeFailure.MalformedBinary(detail)) =>
         assert(detail.contains("UTF-8"), detail)
       case other => fail(s"expected MalformedBinary, got $other")
 
   test("malformed UTF-8 with no content type stays opaque"):
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
+    val headers = binaryHeaders()
     assertEquals(
       ContentMode.read(headers, Some(malformedUtf8Json)).map(_.payload),
       Right(Payload.Opaque(Binary.copyOf(malformedUtf8Json), ContentType.OctetStream))
@@ -221,11 +204,7 @@ class ContentModeSuite extends ScalaCheckSuite:
 
   test("binary bytes with no content type that do not parse stay opaque"):
     val bytes = "not-json".getBytes(UTF_8)
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
+    val headers = binaryHeaders()
     assertEquals(
       ContentMode.read(headers, Some(bytes)).map(_.payload),
       Right(Payload.Opaque(Binary.copyOf(bytes), ContentType.OctetStream))
@@ -244,22 +223,12 @@ class ContentModeSuite extends ScalaCheckSuite:
     assertEquals(decoded.left.map(_.reason), Left("malformed-structured"))
 
   test("a binary record with a broken attribute decodes to MalformedBinary"):
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    val _ = CloudEventHeaders.put(headers, "ce_time", "not-a-timestamp")
+    val headers = binaryHeaders("ce_time" -> "not-a-timestamp")
     assertEquals(ContentMode.read(headers, None).left.map(_.reason), Left("malformed-binary"))
 
   test("a bad ce_time or ce_source keeps the parse cause on the binary detail"):
     def detail(name: String, value: String): String =
-      val headers = RecordHeaders()
-      val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-      val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-      val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-      val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-      val _ = CloudEventHeaders.put(headers, name, value)
+      val headers = binaryHeaders(name -> value)
       ContentMode.read(headers, None) match
         case Left(failure) => failure.detail
         case Right(event)  => fail(s"expected MalformedBinary, decoded $event")
@@ -269,12 +238,7 @@ class ContentModeSuite extends ScalaCheckSuite:
     assert(source.contains("URISyntaxException"), source)
 
   test("a binary record with an unrepresentable extension name decodes to MalformedBinary, never a throw"):
-    val headers = RecordHeaders()
-    val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
-    val _ = CloudEventHeaders.put(headers, "ce_id", "a")
-    val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
-    val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    val _ = CloudEventHeaders.put(headers, "ce_tenant-id", "acme")
+    val headers = binaryHeaders("ce_tenant-id" -> "acme")
     assertEquals(ContentMode.read(headers, None).left.map(_.reason), Left("malformed-binary"))
 
   test("a binary record with a blank id is Unconvertible — the bytes are fine, the domain rejects them"):
@@ -322,19 +286,7 @@ class ContentModeSuite extends ScalaCheckSuite:
     assertEquals(serializer.serialize(Topics.CloudEvents, RecordHeaders(), null), null)
 
   test("decoding a consumed record never throws, whatever is in it"):
-    val record = ConsumerRecord[String, Array[Byte]](
-      Topics.CloudEvents,
-      3,
-      99L,
-      1700000000000L,
-      TimestampType.CREATE_TIME,
-      1,
-      3,
-      "k",
-      Array[Byte](7, 7, 7),
-      RecordHeaders(),
-      Optional.empty[Integer]
-    )
+    val record = WireGenerators.consumerRecord(RecordHeaders(), Array[Byte](7, 7, 7))
     assertEquals(KafkaCodecs.decode(record).left.map(_.reason), Left("unknown-encoding"))
 
   /** A declared JSON media type whose bytes are not JSON text. Binary mode must refuse that; an absent type stays
@@ -366,15 +318,11 @@ class ContentModeSuite extends ScalaCheckSuite:
     val _ = CloudEventHeaders.put(headers, CloudEventHeaders.attribute("staleextension"), "left-behind")
     headers
 
-  private val base: Envelope =
-    Envelope(
-      id = WireGenerators.force(com.worxbend.kernel.event.EventId("event-1")),
-      source = WireGenerators.force(com.worxbend.kernel.event.Source("/sensors/kitchen")),
-      eventType = WireGenerators.force(com.worxbend.kernel.event.EventType("com.worxbend.iot.telemetry")),
-      time = Some(java.time.OffsetDateTime.of(2024, 1, 1, 17, 31, 0, 0, java.time.ZoneOffset.UTC)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Empty
-    )
+  private val base: Envelope = WireGenerators.sampleEnvelope
+
+  /** A binary-mode carrier holding the four required attributes, then `extra` in order. */
+  private def binaryHeaders(extra: (String, String)*): Headers =
+    val headers: Headers = RecordHeaders()
+    val required = Seq("ce_specversion" -> "1.0", "ce_id" -> "a", "ce_source" -> "/x", "ce_type" -> "com.example.a")
+    (required ++ extra).foreach((name, value) => CloudEventHeaders.put(headers, name, value))
+    headers
