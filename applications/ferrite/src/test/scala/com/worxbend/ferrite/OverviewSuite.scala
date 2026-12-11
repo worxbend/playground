@@ -274,7 +274,7 @@ final class OverviewSuite extends FunSuite:
     // merely that the escape function was called.
     val hostile = "</script><img src=x onerror=alert(1)>"
     val bar = com.worxbend.ferrite.web.view.Bar(
-      start = "2026-08-01T00:00:00Z",
+      start = java.time.OffsetDateTime.parse("2026-08-01T00:00:00Z"),
       startLabel = "00:00",
       count = 1L,
       countLabel = "1",

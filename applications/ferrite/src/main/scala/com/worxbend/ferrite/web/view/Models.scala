@@ -22,7 +22,7 @@
 package com.worxbend.ferrite.web.view
 
 import io.circe.Json
-import java.time.Instant
+import java.time.OffsetDateTime
 
 /** The view model: flat, primitive-typed records and nothing else (ADR §8.4).
   *
@@ -78,7 +78,7 @@ final case class EventRow(
   * trade.
   */
 final case class Bar(
-  start: String,
+  start: OffsetDateTime,
   startLabel: String,
   count: Long,
   countLabel: String,
@@ -136,7 +136,7 @@ final case class Histogram(
     * without a transform — and a transform is where a chart quietly starts disagreeing with the table beside it.
     */
   def series: Json =
-    val seconds = bars.map(bar => Json.fromLong(Instant.parse(bar.start).getEpochSecond))
+    val seconds = bars.map(bar => Json.fromLong(bar.start.toEpochSecond))
     val counts = bars.map(bar => Json.fromLong(bar.count))
     // The error overlay, present only when every bucket carries one. A partially populated series would draw a line
     // that dips to nothing where the data is merely absent, which is the most misleading thing a chart can do.
@@ -153,10 +153,7 @@ final case class Histogram(
       // Taken from the spacing of the first two starts, which is the width because the repositories emit a gap-free
       // generate_series skeleton; 0 for fewer than two buckets, which app.js answers with a fixed fallback.
       "widthSeconds" -> Json.fromLong(
-        if bars.sizeIs >= 2 then
-          Instant.parse(bars(1).start).getEpochSecond -
-            Instant.parse(bars.head.start).getEpochSecond
-        else 0L
+        if bars.sizeIs >= 2 then bars(1).start.toEpochSecond - bars.head.start.toEpochSecond else 0L
       )
     )
 

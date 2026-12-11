@@ -165,7 +165,7 @@ object Presenter:
     val bars = points.map { point =>
       val height = Format.visiblePercent(point.count, peak)
       Bar(
-        start = Rfc3339.render(point.start),
+        start = point.start,
         startLabel = Format.bucket(point.start),
         count = point.count,
         countLabel = Format.count(point.count),
@@ -434,7 +434,7 @@ object Presenter:
     val widen = widenSuggestion(query, outcome)
     if !hasFilter then
       Emptiness(
-        headline = "No events in the last 24 hours", // SearchService.DefaultWindow
+        headline = s"No events in the last ${SearchService.DefaultWindow.toHours} hours",
         explanation =
           "Nothing has been ingested in the default window. If devices are publishing, check that cobalt is " +
             "consuming and that its consumer-group lag is not growing.",

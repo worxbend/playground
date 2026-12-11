@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 /** The bounded `shape` tag on [[Meters.SearchQueryDuration]].
   *
   * **Why not "which filter families were used".** That is the obvious reading of "shape", and it is a cardinality trap:
-  * [[Filter]] has fourteen leaves, so the set of families present has 2^14 values. Nothing in the UI would produce most
+  * [[Filter]] has twelve leaves, so the set of families present has 2^12 values. Nothing in the UI would produce most
   * of them, which is exactly why the mistake survives review — it is bounded in practice and unbounded in principle,
   * and the day someone builds a filter programmatically it stops being bounded in practice too.
   *
@@ -46,8 +46,9 @@ import java.util.concurrent.TimeUnit
   *   - `attrs` — everything else: type, source, device, room, person, severity, tags, extensions. All btree or GIN
   *     equality, all cheap, and not worth telling apart from each other in a latency panel.
   *
-  * Sixteen possible values, plus `none`. Closed by construction rather than by a filter in [[Telemetry]], which is the
-  * stronger guarantee: a cap drops values silently once it engages, whereas this cannot mint a seventeenth.
+  * Fifteen combinations plus `none` — sixteen values in all. Closed by construction rather than by a filter in
+  * [[Telemetry]], which is the stronger guarantee: a cap drops values silently once it engages, whereas this cannot
+  * mint a seventeenth.
   */
 object SearchShape:
 
@@ -57,20 +58,35 @@ object SearchShape:
     */
   val Unfiltered: String = "none"
 
-  val Time: String = "time"
-  val Text: String = "text"
-  val Payload: String = "payload"
-  val Attrs: String = "attrs"
+  val Time: String = Token.Time.tag
+  val Text: String = Token.Text.tag
+  val Payload: String = Token.Payload.tag
+  val Attrs: String = Token.Attrs.tag
 
-  /** Tokens in a fixed order, so `time+text` and `text+time` cannot both exist. */
-  private val Order: Vector[String] = Vector(Time, Text, Payload, Attrs)
+  /** The four plan-changing decisions, declared in tag order so `time+text` and `text+time` cannot both exist. An enum
+    * rather than strings so the tag set is closed in the type, not only in the comment above.
+    */
+  private enum Token(val tag: String):
+    case Time extends Token("time")
+    case Text extends Token("text")
+    case Payload extends Token("payload")
+    case Attrs extends Token("attrs")
+
+  private val Order: Vector[Token] = Token.values.toVector
+
+  /** Every leaf lands in exactly one token; `attrs` is the remainder by definition, which is why it is the default. */
+  private def tokenOf(leaf: Filter): Token = leaf match
+    case _: Filter.Occurred                              => Token.Time
+    case _: Filter.FullText                              => Token.Text
+    case _: (Filter.PayloadContains | Filter.PayloadCmp) => Token.Payload
+    case _                                               => Token.Attrs
 
   /** Every value [[of]] can return. Enumerated so a panel author knows the whole set up front and a property test can
     * assert no input escapes it.
     */
   val all: Set[String] =
     val subsets = (0 until (1 << Order.size)).map { mask =>
-      Order.zipWithIndex.collect { case (token, index) if (mask & (1 << index)) != 0 => token }.mkString("+")
+      Order.zipWithIndex.collect { case (token, index) if (mask & (1 << index)) != 0 => token.tag }.mkString("+")
     }
     subsets.toSet.map(shape => if shape.isEmpty then Unfiltered else shape)
 
@@ -82,16 +98,9 @@ object SearchShape:
     */
   def of(filter: Option[Filter]): String =
     val leaves = filter.toVector.flatMap(Filter.leaves)
-    val tokens = Order.filter(token => leaves.exists(matches(token, _)))
-    if tokens.isEmpty then Unfiltered else tokens.mkString("+")
-
-  private def matches(token: String, leaf: Filter): Boolean = (token, leaf) match
-    case (Time, _: Filter.Occurred)                                                                   => true
-    case (Text, _: Filter.FullText)                                                                   => true
-    case (Payload, _: (Filter.PayloadContains | Filter.PayloadCmp))                                   => true
-    case (Attrs, _: (Filter.Occurred | Filter.FullText | Filter.PayloadContains | Filter.PayloadCmp)) => false
-    case (Attrs, _)                                                                                   => true
-    case _                                                                                            => false
+    val present = leaves.map(tokenOf).toSet
+    val tokens = Order.filter(present)
+    if tokens.isEmpty then Unfiltered else tokens.map(_.tag).mkString("+")
 
 /** ferrite's search metrics, in the shared vocabulary of `modules/observability`.
   *
