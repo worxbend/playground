@@ -127,6 +127,15 @@ object CobaltApp extends StrictLogging:
     def closeOpened(): Unit = teardown.foreach(_.run())
 
     try
+      // Boot fails here, before any pool, migration, partition DDL or group join, not on the first authenticated
+      // request: a misconfigured replica crash-loops without ever joining the consumer group or committing an offset.
+      // Every way a verifier can be misconfigured — an unknown algorithm, an HMAC algorithm with no secret, an RSA
+      // algorithm with an unparseable key — is a sentence naming the field. There is no path through this that starts
+      // the listener with the /admin routes open.
+      val verifier = JwtVerifier
+        .from(config.auth)
+        .fold(problem => throw IllegalStateException(s"cobalt auth configuration is unusable: $problem"), identity)
+
       // `hikaricp.connections.*` on the same registry every other cobalt meter uses. On the write side the reading that
       // matters is `pending`: a consumer whose batch inserts are queueing for a connection has a lag problem the Kafka
       // meters will report and the database meters will explain.
@@ -254,12 +263,6 @@ object CobaltApp extends StrictLogging:
       val poller = Probes.start(probes, config.lag.refreshInterval)
       closePoller.arm(poller.close())
 
-      // Boot fails here, not on the first authenticated request. Every way a verifier can be misconfigured — an unknown
-      // algorithm, an HMAC algorithm with no secret, an RSA algorithm with an unparseable key — is a sentence naming the
-      // field. There is no path through this that starts the listener with the /admin routes open.
-      val verifier = JwtVerifier
-        .from(config.auth)
-        .fold(problem => throw IllegalStateException(s"cobalt auth configuration is unusable: $problem"), identity)
       val auth = AdminAuth(verifier, config.auth)
       val routes = CobaltRoutes(
         AdminHandlers(
