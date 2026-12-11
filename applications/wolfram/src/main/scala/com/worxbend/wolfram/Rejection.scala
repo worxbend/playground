@@ -30,10 +30,10 @@ import com.worxbend.observability.Meters
   * carries only the sentence, so the status and the tag get re-derived at the catch site — and drift the moment a
   * fourth rejection kind is added. Here the three live on one case and the compiler checks the match.
   *
-  * **`reason` is drawn from [[Meters.Reasons]] and nothing else.** That closed set is the shared vocabulary of ADR §7.1
-  * and it deliberately has fewer values than this enum has cases: `InvalidAttributes` and `ImplausibleTime` are
-  * different sentences for a client but the same actionable category for an operator, and minting a per-case tag value
-  * would fork the `ingest.events.rejected` dashboard away from cobalt's `consume.records.poison`.
+  * **`reason` is drawn from [[Meters.Reasons]] and nothing else.** That closed set is ADR §7.1's vocabulary of
+  * operator-actionable categories, and it deliberately has fewer values than this enum has cases: `InvalidAttributes`
+  * and `ImplausibleTime` are different sentences for a client but the same actionable category for an operator, and
+  * minting a per-case tag value would split one category across two `ingest.events.rejected` series.
   *
   * `BrokerUnavailable` is tagged [[Meters.Reasons.Unpersistable]] for the same reason: it is the closest member of the
   * closed set (the event could not be made durable), and adding a `broker-unavailable` value here would mean adding it

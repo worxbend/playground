@@ -275,10 +275,15 @@ object Meters:
       */
     val UnknownType: String = "unknown-type"
 
-    /** Payload exceeded the configured byte ceiling. */
+    /** wolfram refused the request for size: an event over the per-event byte ceiling, or a batch over its element
+      * ceiling.
+      */
     val TooLarge: String = "too-large"
 
-    /** The record could not be persisted after retries and went to the DLQ. */
+    /** The event could not be made durable. On `consume.records.poison`, cobalt dead-lettered a decoded record the
+      * database refused with a data error. On `ingest.events.rejected`, wolfram's broker did not acknowledge the event,
+      * or wolfram shed load in front of it.
+      */
     val Unpersistable: String = "unpersistable"
 
   // --- wolfram: ingestion ------------------------------------------------------------------------------------------
@@ -466,6 +471,8 @@ object Meters:
     * The number that decides whether `max-event-bytes` is set anywhere near reality. A p99 pressed against the ceiling
     * means producers are being refused; a p99 at a hundredth of it means the ceiling is protecting nothing and the
     * broker's own limit is the real constraint.
+    *
+    * Single-event requests only: `events:batchCreate` elements are counted by [[IngestBatchEvents]], not sized here.
     */
   val IngestPayloadBytes: String = "ingest.payload.bytes"
 
@@ -484,6 +491,8 @@ object Meters:
     * fleet drifting toward the time clamp's boundary is a fleet about to be rejected wholesale — and the rejection
     * arrives as `ingest.events.rejected{reason=invalid-attributes}` with no hint that a clock is the cause. Watching
     * the p99 of this instead gives weeks of warning.
+    *
+    * Single-event requests only: a producer that only uses `events:batchCreate` is invisible here.
     */
   val IngestTimeSkew: String = "ingest.time.skew"
 

@@ -32,8 +32,8 @@ package com.worxbend.eventing
   * **`reason` is separate from `detail` because one is a metric tag and the other is not.** ADR §7 specifies
   * `consume.records.poison{reason}`; tagging that counter with a parser message would mint a Prometheus timeseries per
   * distinct malformed record, which is the unbounded-cardinality failure §7.1 calls the most likely way to take
-  * Prometheus down. `reason` is drawn from this closed set of four; `detail` goes to the log line and the DLQ payload,
-  * where cardinality costs nothing.
+  * Prometheus down. A decode failure's `reason` is drawn from this closed set of four; `detail` goes to the log line
+  * and the DLQ payload, where cardinality costs nothing.
   */
 enum DecodeFailure(val reason: String, val detail: String):
 
@@ -51,6 +51,10 @@ enum DecodeFailure(val reason: String, val detail: String):
   /** A well-formed CloudEvent this build's domain model rejects — an unsupported `specversion`, an `id` that is blank,
     * a `source` that is not a URI-reference. Distinct from the "malformed" cases because it means the *producer* and
     * this build disagree about validity, not that the bytes are damaged.
+    *
+    * cobalt also files a decoded record Postgres refused under this case, so that the DLQ record stays inside this
+    * closed set. The metric tells the two apart: that path counts `consume.records.poison{reason=unpersistable}`, not
+    * `reason=unconvertible`.
     */
   case Unconvertible(cause: String) extends DecodeFailure("unconvertible", cause)
 

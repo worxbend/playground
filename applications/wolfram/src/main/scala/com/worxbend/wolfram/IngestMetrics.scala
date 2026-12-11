@@ -97,6 +97,9 @@ final class IngestMetrics(registry: MeterRegistry):
     * `ingest.events.rejected{reason=too-large}`, and mixing refused bodies into the size distribution would make the
     * p99 a statement about attackers rather than about producers.
     *
+    * Recorded for **single-event** requests only. An `events:batchCreate` element counts toward `ingest.batch.events`
+    * and is measured for neither size nor skew, so a fleet that only batches leaves both summaries empty.
+    *
     * The skew's sign is a tag rather than a negative value: Micrometer's summaries reject negatives, and folding the
     * sign away would make a fleet uniformly ten seconds fast look identical to one where half the devices are fast and
     * half are slow — which need different responses.
