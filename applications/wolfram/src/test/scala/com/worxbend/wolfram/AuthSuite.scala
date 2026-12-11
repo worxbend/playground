@@ -111,7 +111,8 @@ final class AuthSuite extends FunSuite:
       .fold(fail(_), identity)
     assert(tolerant.verify(Some(justExpired)).isRight, "30s of leeway should cover a 10s-old expiry")
     val longGone = Tokens.signed(expiresAt = Some(Fixtures.now.minusSeconds(600)))
-    assert(tolerant.verify(Some(longGone)).isLeft, "leeway is a skew tolerance, not an amnesty")
+    val refusal = refusalOf(tolerant.verify(Some(longGone)))
+    assert(refusal.detail.toLowerCase.contains("expired"), s"leeway is a skew tolerance, not an amnesty: $refusal")
 
   test("a token with no subject is refused — a principal with no identity is not one"):
     val anonymous = pdi.jwt.JwtCirce.encode(
@@ -138,11 +139,16 @@ final class AuthSuite extends FunSuite:
       .fold(fail(_), identity)
     val matching = Tokens.signed(issuer = Some(Tokens.Issuer), audience = Some(Set(Tokens.Audience)))
     assert(strict.verify(Some(matching)).isRight)
-    assert(strict.verify(Some(Tokens.signed())).isLeft, "a token with no iss must fail an issuer check")
-    assert(
-      strict.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test")))).isLeft,
-      "a token from another issuer must fail"
+    // Both refused tokens carry the configured audience, so the refusal cannot be the audience check's.
+    val audience = Some(Set(Tokens.Audience))
+    val tokens = List(
+      Tokens.signed(audience = audience),
+      Tokens.signed(issuer = Some("https://elsewhere.test"), audience = audience)
     )
+    tokens.foreach: token =>
+      val problem = refusalOf(strict.verify(Some(token)))
+      assertUnauthenticated(problem)
+      assert(problem.detail.contains("issuer"), problem.detail)
     // The same token sails through the default configuration, which checks neither.
     assert(verifier.verify(Some(Tokens.signed(issuer = Some("https://elsewhere.test")))).isRight)
 

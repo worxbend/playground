@@ -117,13 +117,13 @@ final class HttpBindingSuite extends FunSuite:
     val body = Fixtures.batchBody(Fixtures.structuredBody(id = "a"), """{"specversion":"1.0"}""")
     val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
     assertEquals(results.size, 2)
-    assert(results(0).isRight, results(0).toString)
+    assertEquals(results(0).map(event => event.id: String), Right("a"))
     assertEquals(results(1).left.map(_.reason), Left("invalid-attributes"))
 
   test("a batch element that is not a JSON object is malformed, not invalid-attributes"):
     val body = Fixtures.batchBody(Fixtures.structuredBody(id = "a"), "42")
     val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
-    assert(results(0).isRight, results(0).toString)
+    assertEquals(results(0).map(event => event.id: String), Right("a"))
     assertEquals(results(1).left.map(_.reason), Left("malformed"))
 
   test("a batch that is not a JSON array fails as a whole"):

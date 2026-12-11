@@ -174,7 +174,7 @@ final class KafkaEventPublisherSuite extends FunSuite:
     val result = Await.result(pending, 5.seconds)
     assert(result.left.exists(_.reason == Meters.Reasons.Unpersistable), result.toString)
     assert(result.left.exists(_.detail.contains("no leader")), result.toString)
-    assert(!h.publisher.brokerReachable)
+    assertEquals(h.health.evidence, BrokerHealth.Evidence.Unreachable(Fixtures.now, "no leader for partition"))
     assertEquals(timerCount(h, Meters.Outcomes.Failure), 1L)
 
   test("a full sender queue sheds the request rather than buffering in front of the broker"):
@@ -183,7 +183,7 @@ final class KafkaEventPublisherSuite extends FunSuite:
     val result = publish(h)
     assert(result.left.exists(_.reason == Meters.Reasons.Unpersistable), result.toString)
     assert(result.left.exists(_.detail.contains("queue is full")), result.toString)
-    assert(!h.publisher.brokerReachable)
+    assertEquals(h.health.evidence, BrokerHealth.Evidence.Unreachable(Fixtures.now, "publish queue full"))
     assertEquals(h.producer.history.size, 0)
 
   test("readiness starts pessimistic; only real evidence makes it positive"):
