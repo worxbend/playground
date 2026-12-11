@@ -262,12 +262,13 @@ object PostgresEventRepository:
   /** `count(*)` bounded by a cap.
     *
     * `SELECT 1` inside the subquery rather than `count(*)` outside a `LIMIT`: the `LIMIT` is what stops the scan, and
-    * it can only stop a scan that is producing rows.
+    * it can only stop a scan that is producing rows. The `LIMIT` is bound as a `Long` so a cap of `Int.MaxValue` does
+    * not wrap to a negative limit.
     */
   private[persistence] def countSql(filter: Option[Filter], cap: Int): Frag =
     Sql.lit("SELECT count(*) FROM (SELECT 1 FROM events.cloud_event") ++
       FilterSql.whereOf(filter) ++
-      Sql.lit(" LIMIT ") ++ Sql.bind(cap + 1) ++ Sql.lit(") AS bounded")
+      Sql.lit(" LIMIT ") ++ Sql.bind(cap.toLong + 1L) ++ Sql.lit(") AS bounded")
 
   /** The idempotent insert.
     *

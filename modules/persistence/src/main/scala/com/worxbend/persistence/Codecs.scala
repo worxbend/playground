@@ -38,7 +38,7 @@ import java.sql.Types
   * jsonb-ness of the storage stops at the edge of `persistence` and swapping Magnum out (ADR §12.4 budgets for it) does
   * not ripple into the domain.
   */
-object Codecs:
+private[persistence] object Codecs:
 
   /** `jsonb` ⇄ circe `Json`.
     *

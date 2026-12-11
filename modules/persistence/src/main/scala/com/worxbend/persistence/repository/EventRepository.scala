@@ -201,13 +201,11 @@ final case class HistogramRequest private (
 
 object HistogramRequest:
 
-  /** The middle of ADR §6.3's 60–120 bar range: enough bars to show shape, few enough that each is wider than a pixel.
+  /** The top of ADR §6.3's 60–120 bar range: enough bars to show shape, few enough that each is wider than a pixel.
     *
-    * [[widthFor]] does not use it. It picks the finest [[Ladder]] rung that stays within [[MaxBuckets]], so the count
-    * it produces depends on where the window falls between rungs. This is a reference value, not a knob.
+    * A ceiling, not a target: [[widthFor]] picks the finest [[Ladder]] rung that stays within it, so the count it
+    * produces depends on where the window falls between rungs.
     */
-  val TargetBuckets: Int = 90
-
   val MaxBuckets: Int = 120
 
   /** A fixed ladder rather than a width computed from the span and rounded.

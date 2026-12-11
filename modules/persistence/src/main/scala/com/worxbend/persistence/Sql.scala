@@ -52,7 +52,7 @@ import scala.compiletime.error
   * is function composition on that position — no fragment needs to know its own offset, and a deeply nested filter
   * binds its parameters in exactly the order its text mentions them.
   */
-object Sql:
+private[persistence] object Sql:
 
   /** The identity of [[++]]: no text, no parameters, no position advance. */
   val empty: Frag = Frag("", Vector.empty, (_, pos) => pos)

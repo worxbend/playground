@@ -65,14 +65,6 @@ final class AuthMetrics(registry: MeterRegistry, service: String):
     */
   def scopeMissing(): Unit = record(Meters.Outcomes.Failure, Meters.AuthReasons.ScopeMissing)
 
-  /** Records a refusal whose category the caller already knows.
-    *
-    * `reason` must be a [[Meters.AuthReasons]] constant. The parameter is a `String` for compatibility, so the type
-    * does not enforce the closed set; passing anything else, above all request-derived text, breaks the bounded-label
-    * guarantee this class exists for. Prefer a named method such as [[scopeMissing]].
-    */
-  def refusedAs(reason: String): Unit = record(Meters.Outcomes.Failure, reason)
-
   private def record(outcome: String, reason: String): Unit =
     registry
       .counter(

@@ -37,7 +37,7 @@ import scala.concurrent.duration.FiniteDuration
   * Pure functions returning `String`, so a unit test asserts on the exact statement — including the `+00` offsets,
   * whose absence is invisible until a month boundary — without a database.
   */
-object PartitionDdl:
+private[persistence] object PartitionDdl:
 
   /** The `reloptions` `V1__events.sql` sets on every leaf.
     *

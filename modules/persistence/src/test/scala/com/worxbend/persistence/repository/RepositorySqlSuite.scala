@@ -156,7 +156,11 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
   test("the bounded count limits the inner scan rather than counting the whole table"):
     val frag = PostgresEventRepository.countSql(None, 10000)
     assert(frag.sqlString.contains("SELECT count(*) FROM (SELECT 1 FROM"), frag.sqlString)
-    assertEquals(frag.params.toVector, Vector[Any](10001))
+    assertEquals(frag.params.toVector, Vector[Any](10001L))
+
+  test("the bounded count's limit does not wrap negative at the largest cap"):
+    val frag = PostgresEventRepository.countSql(None, Int.MaxValue)
+    assertEquals(frag.params.toVector, Vector[Any](Int.MaxValue.toLong + 1L))
 
   test("the histogram binds its window and its width, and joins the skeleton to the counts"):
     val request = force(HistogramRequest.of(None, at, at.plusHours(24)))

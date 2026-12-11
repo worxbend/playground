@@ -55,7 +55,7 @@ import io.circe.Json
   *     on that collision alone; the escape is what makes the indexable spelling available, so the warning is reconciled
   *     here rather than obeyed literally.
   */
-object FilterSql:
+private[persistence] object FilterSql:
 
   /** The text-search configuration for `search_doc`. `simple`, never `english`: the corpus is device ids, MQTT topics
     * and reverse-DNS type names, which English stemming mangles. Must equal the configuration the `search_doc`
