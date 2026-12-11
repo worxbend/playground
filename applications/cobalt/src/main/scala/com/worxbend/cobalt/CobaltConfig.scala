@@ -87,7 +87,12 @@ final case class ConsumerConfig(
   commitParallelism: Int,
   drainTimeout: FiniteDuration,
   properties: Map[String, String]
-)
+):
+
+  /** The settings for a cobalt client outside the consumer stream. The typed `bootstrapServers` goes last so it wins
+    * over `properties`, for the same reason it does on the consumer.
+    */
+  def clientProperties: Map[String, String] = properties ++ Map("bootstrap.servers" -> bootstrapServers)
 
 object ConsumerConfig:
 

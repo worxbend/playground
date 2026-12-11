@@ -111,9 +111,8 @@ object KafkaDeadLetterPublisher:
     * accident; it must tolerate threads parked in `send`.
     */
   def start(config: ConsumerConfig, blocking: ExecutionContext): KafkaDeadLetterPublisher =
-    val settings = config.properties ++ Map("bootstrap.servers" -> config.bootstrapServers)
     KafkaDeadLetterPublisher(
-      KafkaCodecs.producer(settings),
+      KafkaCodecs.producer(config.clientProperties),
       config.dlqTopic,
       java.time.Duration.ofMillis(config.drainTimeout.toMillis),
       blocking

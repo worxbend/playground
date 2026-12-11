@@ -267,7 +267,7 @@ object KafkaDeadLetterStore:
     * request is allowed to touch.
     */
   def start(consumer: ConsumerConfig, replay: ReplayConfig): KafkaDeadLetterStore =
-    val common = consumer.properties ++ Map("bootstrap.servers" -> consumer.bootstrapServers)
+    val common = consumer.clientProperties
     val reader = KafkaConsumer[String, Array[Byte]](
       (common ++ Map(
         "client.id" -> s"${consumer.groupId}-dlq-reader",

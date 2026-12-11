@@ -60,11 +60,6 @@ object CobaltApiDocs:
     */
   val ApiVersion: String = "1.0.0"
 
-  /** Where the UI and the document live. `/docs` is the human entry point, matching wolfram. */
-  val DocsPath: String = "/docs"
-  val JsonPath: String = "/openapi.json"
-  val YamlPath: String = "/openapi.yaml"
-
   private val Description: String =
     """cobalt consumes CloudEvents from Kafka and writes them to PostgreSQL. It has **no business HTTP API** and
       |never will: events arrive over Kafka, and an HTTP write path would be a second, unordered, uncommitted way
