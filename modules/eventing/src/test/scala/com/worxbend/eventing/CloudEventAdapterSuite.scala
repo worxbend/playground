@@ -54,7 +54,8 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
 
   property("a spec-invalid extension name is a Left, never a thrown builder exception"):
     forAll(WireGenerators.genUnrepresentableEnvelope): envelope =>
-      CloudEventAdapter.toCloudEvent(envelope).isLeft
+      val expected = CloudEventAdapter.invalidExtensionMessage(CloudEventAdapter.invalidExtensionNames(envelope))
+      assertEquals(CloudEventAdapter.toCloudEvent(envelope).left.toOption, Some(expected))
 
   property("canonical never invents or drops an extension with a valid name"):
     forAll(WireGenerators.genRawEnvelope): envelope =>
@@ -138,7 +139,10 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
     val envelope = base.copy(extensions = Map("tenant-id" -> AttrValue.Text("acme")))
     intercept[io.cloudevents.rw.CloudEventRWException]:
       io.cloudevents.core.builder.CloudEventBuilder.v1().withExtension("tenant-id", "acme")
-    assert(CloudEventAdapter.toCloudEvent(envelope).isLeft)
+    assertEquals(
+      CloudEventAdapter.toCloudEvent(envelope).left.toOption,
+      Some(CloudEventAdapter.invalidExtensionMessage(Set("tenant-id")))
+    )
 
   private def force[A](result: Either[String, A]): A = WireGenerators.force(result)
 

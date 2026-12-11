@@ -22,6 +22,7 @@
 package com.worxbend.eventing
 
 import com.worxbend.kernel.event.AttrValue
+import com.worxbend.kernel.event.Binary
 import com.worxbend.kernel.event.ContentType
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Payload
@@ -32,6 +33,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Optional
 import munit.ScalaCheckSuite
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.header.Headers
 import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.record.TimestampType
@@ -151,12 +153,13 @@ class ContentModeSuite extends ScalaCheckSuite:
     val _ = CloudEventHeaders.put(headers, "ce_specversion", "1.0")
     val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.kept")
     val _ = CloudEventHeaders.put(headers, "content-type", "application/json")
-    assert(ContentMode.write(ContentMode.Binary, envelope, headers).isLeft)
+    val refusal = Left(CloudEventAdapter.invalidExtensionMessage(Set("Tenant-Id")))
+    assertEquals(ContentMode.write(ContentMode.Binary, envelope, headers), refusal)
     assertEquals(CloudEventHeaders.get(headers, "ce_specversion"), Some("1.0"))
     assertEquals(CloudEventHeaders.get(headers, "ce_type"), Some("com.example.kept"))
     assertEquals(CloudEventHeaders.get(headers, "content-type"), Some("application/json"))
     assertEquals(ContentMode.of(headers), Some(ContentMode.Binary))
-    assert(KafkaCodecs.producerRecord(Topics.CloudEvents, envelope).isLeft)
+    assertEquals(KafkaCodecs.producerRecord(Topics.CloudEvents, envelope).map(_ => ()), refusal)
 
   test("a record with no CloudEvents headers at all decodes to UnknownEncoding, not an exception"):
     val decoded = ContentMode.read(RecordHeaders(), Some("hello".getBytes(UTF_8)))
@@ -194,9 +197,10 @@ class ContentModeSuite extends ScalaCheckSuite:
     val _ = CloudEventHeaders.put(headers, "ce_id", "a")
     val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
     val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    ContentMode.read(headers, Some(malformedUtf8Json)).map(_.payload) match
-      case Right(Payload.Opaque(_, _)) => ()
-      case other                       => fail(s"expected an opaque payload, got $other")
+    assertEquals(
+      ContentMode.read(headers, Some(malformedUtf8Json)).map(_.payload),
+      Right(Payload.Opaque(Binary.copyOf(malformedUtf8Json), ContentType.OctetStream))
+    )
 
   test("a structured body that is not UTF-8 is MalformedStructured"):
     val headers = RecordHeaders()
@@ -222,9 +226,10 @@ class ContentModeSuite extends ScalaCheckSuite:
     val _ = CloudEventHeaders.put(headers, "ce_id", "a")
     val _ = CloudEventHeaders.put(headers, "ce_source", "/x")
     val _ = CloudEventHeaders.put(headers, "ce_type", "com.example.a")
-    ContentMode.read(headers, Some(bytes)).map(_.payload) match
-      case Right(Payload.Opaque(_, _)) => ()
-      case other                       => fail(s"expected an opaque payload, got $other")
+    assertEquals(
+      ContentMode.read(headers, Some(bytes)).map(_.payload),
+      Right(Payload.Opaque(Binary.copyOf(bytes), ContentType.OctetStream))
+    )
 
   test("a structured record whose value is not JSON decodes to MalformedStructured"):
     val headers = RecordHeaders()
@@ -298,6 +303,23 @@ class ContentModeSuite extends ScalaCheckSuite:
     val deserializer = KafkaCodecs.envelopeDeserializer
     val decoded = deserializer.deserialize(Topics.CloudEvents, RecordHeaders(), Array[Byte](0, 1, 2))
     assertEquals(decoded.left.map(_.reason), Left("unknown-encoding"))
+
+  test("the two-argument serializer refuses loudly, since binary-mode attributes need the headers"):
+    val thrown = intercept[SerializationException]:
+      KafkaCodecs.envelopeSerializer().serialize(Topics.CloudEvents, base)
+    assertEquals(
+      thrown.getMessage,
+      s"CloudEvents serialization for topic '${Topics.CloudEvents}' needs the record headers; use a client that calls " +
+        "serialize(topic, headers, data)"
+    )
+
+  test("the two-argument deserializer is UnknownEncoding, never a throw"):
+    val decoded = KafkaCodecs.envelopeDeserializer.deserialize(Topics.CloudEvents, Array[Byte](1))
+    assertEquals(decoded.left.map(_.reason), Left("unknown-encoding"))
+
+  test("the serializer maps a null envelope to a null value, as Kafka's tombstone contract expects"):
+    val serializer = KafkaCodecs.envelopeSerializer()
+    assertEquals(serializer.serialize(Topics.CloudEvents, RecordHeaders(), null), null)
 
   test("decoding a consumed record never throws, whatever is in it"):
     val record = ConsumerRecord[String, Array[Byte]](
