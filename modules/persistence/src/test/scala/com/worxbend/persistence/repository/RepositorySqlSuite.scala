@@ -21,7 +21,6 @@
 
 package com.worxbend.persistence.repository
 
-import com.augustnagro.magnum.Frag
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.EventId
 import com.worxbend.kernel.event.EventType
@@ -30,7 +29,6 @@ import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.Filters
 import com.worxbend.persistence.Filters.force
-import com.worxbend.persistence.Recording
 import com.worxbend.persistence.SqlText
 import com.worxbend.persistence.search.Cursor
 import com.worxbend.persistence.search.SortDirection
@@ -54,19 +52,6 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
   private val at = OffsetDateTime.parse("2026-07-15T12:00:00Z")
   private val request = force(SearchRequest.first(Some(filter), SortDirection.Newest, 50))
 
-  private def wellFormed(frag: Frag): Unit =
-    assertEquals(
-      SqlText.placeholders(frag.sqlString),
-      frag.params.size,
-      s"placeholder/parameter mismatch in: ${frag.sqlString}"
-    )
-    val (next, bindings) = Recording.bind(frag)
-    assertEquals(bindings.positions, (1 to frag.params.size).toVector, frag.sqlString)
-    assertEquals(next, frag.params.size + 1, frag.sqlString)
-    assert(SqlText.balanced(frag.sqlString), frag.sqlString)
-    assert(!frag.sqlString.contains('\''), frag.sqlString)
-    assert(!frag.sqlString.contains(';'), frag.sqlString)
-
   test("every read statement names the table it reads"):
     Vector(
       PostgresEventRepository.searchSql(request),
@@ -86,7 +71,7 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
       PostgresEventRepository.findSql(EventRef(at, UUID.randomUUID())),
       PostgresEventRepository.countSql(None, 10000),
       PostgresEventRepository.insertSql(NewEvent.of(at, Json.obj("id" -> Json.fromString("x"))))
-    ).foreach(wellFormed)
+    ).zipWithIndex.foreach((frag, index) => SqlText.assertWellFormed(frag, s"statement $index"))
 
   property("a search statement stays well formed for any filter and any cursor"):
     forAll(Filters.genNested): generated =>
@@ -96,7 +81,7 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
         Filters.force(SearchRequest.first(Some(generated), SortDirection.Newest, 10)).fingerprint
       )
       val paged = force(SearchRequest.of(Some(generated), SortDirection.Newest, 10, Some(cursor.encode)))
-      wellFormed(PostgresEventRepository.searchSql(paged))
+      SqlText.assertWellFormed(PostgresEventRepository.searchSql(paged), s"search for $generated")
 
   test("the keyset predicate is a row-value comparison, not two independent column seeks"):
     // `a < x AND b < y` is a different predicate: it skips every row with a smaller timestamp but a larger uid, which

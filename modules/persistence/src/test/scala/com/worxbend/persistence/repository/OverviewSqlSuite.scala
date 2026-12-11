@@ -23,6 +23,7 @@ package com.worxbend.persistence.repository
 
 import com.augustnagro.magnum.Frag
 import com.worxbend.persistence.Recording
+import com.worxbend.persistence.SqlText
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import munit.FunSuite
@@ -78,7 +79,7 @@ final class OverviewSqlSuite extends FunSuite:
     // parameter list produces plausible wrong numbers rather than an error, which on a dashboard is the worst kind.
     requests.foreach: candidate =>
       statements(candidate).foreach: (name, frag) =>
-        assertEquals(frag.sqlString.count(_ == '?'), frag.params.size, s"$name: ${frag.sqlString}")
+        SqlText.assertWellFormed(frag, name)
         assertEquals(Recording.bind(frag)._2.all.size, frag.params.size, s"$name wrote a different number of values")
 
   test("no statement contains a quote character, so nothing was rendered into it"):

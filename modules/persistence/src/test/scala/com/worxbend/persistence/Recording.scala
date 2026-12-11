@@ -162,3 +162,19 @@ object SqlText:
           case ')' => loop(index + 1, depth - 1)
           case _   => loop(index + 1, depth)
     loop(0, 0)
+
+  /** Asserts every structural invariant a compiled statement must hold, in one place.
+    *
+    * The placeholder count, the writer's positions, balanced parentheses and the absence of quotes and terminators are
+    * one contract. Each suite re-deriving its own subset is how a suite ends up counting `?` naively and passing on
+    * `@??` because both sides count the same wrong thing.
+    */
+  def assertWellFormed(frag: Frag, clue: String)(using munit.Location): Unit =
+    val sql = frag.sqlString
+    munit.Assertions.assertEquals(placeholders(sql), frag.params.size, s"$clue: placeholder/parameter mismatch in: $sql")
+    val (next, bindings) = Recording.bind(frag)
+    munit.Assertions.assertEquals(bindings.positions, (1 to frag.params.size).toVector, s"$clue: $sql")
+    munit.Assertions.assertEquals(next, frag.params.size + 1, s"$clue: $sql")
+    munit.Assertions.assert(balanced(sql), s"$clue: $sql")
+    munit.Assertions.assert(!sql.contains('\''), s"$clue: $sql")
+    munit.Assertions.assert(!sql.contains(';'), s"$clue: $sql")

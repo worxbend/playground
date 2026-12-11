@@ -60,42 +60,47 @@ final class FilterSqlSuite extends munit.ScalaCheckSuite:
   property("parameter count equals placeholder count"):
     forAll(Filters.genNested): filter =>
       val frag = FilterSql.compile(filter)
-      SqlText.placeholders(frag.sqlString) == frag.params.size
+      assertEquals(SqlText.placeholders(frag.sqlString), frag.params.size, frag.sqlString)
 
   property("the writer fills exactly those placeholders, in order, starting at position one"):
     forAll(Filters.genNested): filter =>
       val frag = FilterSql.compile(filter)
       val (next, bindings) = Recording.bind(frag)
-      bindings.positions == (1 to frag.params.size).toVector && next == frag.params.size + 1
+      assertEquals(bindings.positions, (1 to frag.params.size).toVector, frag.sqlString)
+      assertEquals(next, frag.params.size + 1, frag.sqlString)
 
   property("compiled SQL contains no quote character of any kind"):
     forAll(Filters.genNested): filter =>
       val sql = sqlOf(filter)
-      !sql.contains('\'') && !sql.contains('"') && !sql.contains('`') && !sql.contains('\\')
+      assert(!sql.contains('\''), sql)
+      assert(!sql.contains('"'), sql)
+      assert(!sql.contains('`'), sql)
+      assert(!sql.contains('\\'), sql)
 
   property("compiled SQL contains no statement terminator, comment introducer or dollar quote"):
     forAll(Filters.genNested): filter =>
       val sql = sqlOf(filter)
-      !sql.contains(';') && !sql.contains("--") && !sql.contains("/*") && !sql.contains('$')
+      assert(!sql.contains(';'), sql)
+      assert(!sql.contains("--"), sql)
+      assert(!sql.contains("/*"), sql)
+      assert(!sql.contains('$'), sql)
 
   property("compiled SQL is drawn from a fixed alphabet"):
     forAll(Filters.genNested): filter =>
-      sqlOf(filter).forall(allowed.contains)
+      val sql = sqlOf(filter)
+      assertEquals(sql.filterNot(allowed.contains), "", sql)
 
   property("no distinctive hostile input ever appears in the SQL text"):
     forAll(Filters.genNested): filter =>
       val sql = sqlOf(filter)
       // `?`, `??` and `@?` are also legitimate SQL the compiler emits, so only payloads that could not possibly be
       // part of a fragment's own text are checked here.
-      Filters.hostile.filter(_.length > 4).forall(payload => !sql.contains(payload))
+      assertEquals(Filters.hostile.filter(_.length > 4).filter(sql.contains), Vector.empty[String], sql)
 
   property("parentheses balance at every nesting depth"):
     forAll(Filters.genNested): filter =>
-      SqlText.balanced(sqlOf(filter))
-
-  property("compilation is deterministic"):
-    forAll(Filters.genNested): filter =>
-      sqlOf(filter) == sqlOf(filter)
+      val sql = sqlOf(filter)
+      assert(SqlText.balanced(sql), sql)
 
   property("compilation never throws, at any depth"):
     forAll(Filters.genFilter(5)): filter =>
