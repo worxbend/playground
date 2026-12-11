@@ -50,9 +50,8 @@ object HttpMetrics:
 
   /** The route template a request matched, e.g. `/v1/events:batchCreate`.
     *
-    * Tapir's own rendering, not a reconstruction. It is the *template* and never the concrete path, which is what keeps
-    * the `uri` tag bounded by the number of endpoints rather than by the number of requests — the single likeliest way
-    * to take Prometheus down in this system (ADR §7.1).
+    * Tapir's own rendering, not a reconstruction. It is the *template* and never the concrete path; see the object
+    * comment for why.
     */
   private[wolfram] def route(endpoint: AnyEndpoint): String = endpoint.showPathTemplate(showQueryParam = None)
 

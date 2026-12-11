@@ -82,8 +82,8 @@ final class BrokerHealth private (private val state: AtomicReference[BrokerHealt
   /** Records that a real interaction with the broker failed at `at`, and why. */
   def markUnreachable(at: Instant, cause: String): Unit = state.set(BrokerHealth.Evidence.Unreachable(at, cause))
 
-  /** The most recent evidence, cause included. Exposed for tests and diagnostics; readiness itself reports only
-    * [[reachable]].
+  /** The most recent evidence, cause included. Exposed for tests; no production path reads it, so the recorded cause is
+    * not surfaced. Readiness reports only [[reachable]].
     */
   def evidence: BrokerHealth.Evidence = state.get()
 

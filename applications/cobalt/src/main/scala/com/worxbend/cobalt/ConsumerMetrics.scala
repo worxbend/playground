@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
   * whose value is that each meter's tag set is fixed in exactly one place — Micrometer happily registers the same name
   * twice with different tags, and Prometheus then renders two unrelated series.
   *
-  * **`persisted` and `duplicate` deliberately do not partition the batch.** The idempotent insert reports one number,
+  * **`persisted` and `duplicates` deliberately do not partition the batch.** The idempotent insert reports one number,
   * "rows the database actually wrote", and there is no way to attribute the shortfall to a particular `type` from a
   * single `ON CONFLICT DO NOTHING` batch. So [[persisted]] counts records the database took responsibility for — which
   * is every record in a successful batch, new or already present — tagged by type, and [[duplicates]] separately counts

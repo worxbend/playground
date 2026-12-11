@@ -77,11 +77,10 @@ object Endpoints:
   /** Explicit schemas for every wire type, and explicit descriptions on the fields that need one.
     *
     * **Derived by name rather than by `sttp.tapir.generic.auto`.** Auto-derivation is a wildcard `given` that searches
-    * for a schema for *any* type it meets, and when it fails it fails deep inside the search — the error for
-    * `BatchCreateResponse` was a page of `Mirror.Sum` internals about `List`, naming neither the field nor the type
-    * actually at fault. Naming each derivation makes a missing schema a one-line error at the type that is missing it.
-    * It also makes the document's field descriptions a thing that exists in source rather than a thing that would be
-    * nice to add later.
+    * for a schema for *any* type it meets, and when it fails it fails deep inside the search, with an error about
+    * `Mirror.Sum` internals that names neither the field nor the type actually at fault. Naming each derivation makes a
+    * missing schema a one-line error at the type that is missing it. It also makes the document's field descriptions a
+    * thing that exists in source rather than a thing that would be nice to add later.
     */
   given Schema[Destination] = Schema
     .derived[Destination]
@@ -319,7 +318,8 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
   ): PartialServerEndpoint[Option[String], Principal, I, ApiError, O, Any, Future] =
     description.serverSecurityLogicPure: token =>
       // Counted here rather than inside the verifier: the verifier is a pure decision function and a metric is an
-      // effect, so the composition root is where the two meet. It also means one counting site for three endpoints.
+      // effect, so the binding that applies security to every route is where the two meet. It also means one counting
+      // site for three endpoints.
       val decision = verifier.verify(token, Some(JwtVerifier.PublishScope))
       decision match
         case Right(_) if !verifier.enabled  => auth.disabled()

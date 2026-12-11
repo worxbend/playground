@@ -42,10 +42,10 @@ import scala.compiletime.error
   * identifiers, `RollupRefresh` and `AdvisoryLock` run literal maintenance and lock statements, and `CheckpointStore`
   * binds its values through Magnum's `sql` interpolator.
   *
-  * A `String & Singleton` bound alone was tried first and is **not** sufficient: a stable `val` holding a request
-  * parameter has a singleton type and would have been accepted. The bound is still present — it is what stops the
-  * literal type being widened away before `constValueOpt` sees it — but the constant check is what enforces the rule.
-  * The only remaining escape hatch is `asInstanceOf`, which the ADR already bans by review.
+  * A `String & Singleton` bound alone is **not** sufficient: a stable `val` holding a request parameter has a singleton
+  * type and would be accepted. The bound is still present — it is what stops the literal type being widened away before
+  * `constValueOpt` sees it — but the constant check is what enforces the rule. The only remaining escape hatch is
+  * `asInstanceOf`, which the ADR already bans by review.
   *
   * `++` is associative in the parameter positions as well as in the text, which is what makes arbitrary AND/OR/NOT
   * nesting work. Magnum's `FragWriter.write(ps, pos): Int` returns the *next* free position, so composing two writers

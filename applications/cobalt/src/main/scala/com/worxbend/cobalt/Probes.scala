@@ -30,11 +30,11 @@ import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
 
-/** The background poller behind both the lag gauge and the readiness probe.
+/** The background poller behind the lag gauge, the readiness probe and the supervisor and DLQ gauges.
   *
-  * One timer thread doing both, on purpose: the two questions have the same period, the same failure modes, and the
-  * same consequence when the answer is "no". Splitting them would give two schedules to keep in sync and a window in
-  * which the gauge says the broker is fine while readiness says it is not.
+  * One timer thread doing all three, on purpose: lag and readiness have the same period, the same failure modes, and
+  * the same consequence when the answer is "no". Splitting them would give two schedules to keep in sync and a window
+  * in which the gauge says the broker is fine while readiness says it is not.
   *
   * **A failure here is recorded, never thrown.** An exception escaping a `ScheduledExecutorService` task silently
   * cancels all subsequent runs — the gauge would freeze at its last value and readiness would freeze at its last
@@ -49,8 +49,8 @@ final class Probes(
   supervisorReadings: () => Unit
 ) extends StrictLogging:
 
-  /** One round: broker reachability, lag, then database reachability. Public so a test — and the composition root's
-    * first synchronous probe — can run it without a scheduler.
+  /** One round: broker reachability, lag, database reachability, then the supervisor and DLQ gauges. Public so a test —
+    * and the composition root's first synchronous probe — can run it without a scheduler.
     */
   def probe(): Unit =
     probeBroker()
