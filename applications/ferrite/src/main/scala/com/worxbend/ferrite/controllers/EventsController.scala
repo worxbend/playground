@@ -94,8 +94,7 @@ final class EventsController @Inject() (cc: ControllerComponents, service: Searc
       case Left(reason) => rejected(query, reason, request)
       case Right(page)  =>
         val rows = page.rows.map(Presenter.row(_, now, query))
-        val more = page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
-        Ok(views.html.fragments.rows(rows, more)).varyOnHx
+        Ok(views.html.fragments.rows(rows, Presenter.moreUrl(page, query))).varyOnHx
     }
 
   /** A navigation or a filter change: the whole results region, as a page or as a fragment. */

@@ -41,6 +41,7 @@ import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.Facets
 import com.worxbend.persistence.repository.FacetValue
 import com.worxbend.persistence.repository.HistogramBucket
+import com.worxbend.persistence.repository.SearchPage
 import com.worxbend.persistence.search.SortDirection
 import io.circe.Json
 import java.time.OffsetDateTime
@@ -387,13 +388,19 @@ object Presenter extends StrictLogging:
       statusLabel =
         if rows.isEmpty then "No events match this search"
         else s"Showing ${Format.count(rows.size.toLong)} of $total events",
-      moreUrl = outcome.page.nextCursor.map(cursor => Urls.events(query.continuation(cursor))),
+      moreUrl = moreUrl(outcome.page, query),
       emptiness = Option.when(rows.isEmpty)(emptiness(query, outcome)),
       sortUrl = Urls.events(flippedSort(query, toggle.flipped)),
       sortAria = toggle.aria,
       sortLabel = toggle.label,
       order = SearchQuery.sortLabel(query.sort)
     )
+
+  /** The infinite-scroll sentinel's URL, or none on the last page. Shared by the first page and every continuation so
+    * the two cannot disagree about where the next page lives.
+    */
+  def moreUrl(page: SearchPage, query: SearchQuery): Option[String] =
+    page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
 
   /** The sort control for the current order: the order it flips to, the `aria-sort` of the current one, and the button
     * text. One match, so adding a direction is a compile error here rather than a silent `else` branch.

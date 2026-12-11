@@ -25,7 +25,6 @@ import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchExecutionContext
 import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Telemetry
-import com.worxbend.observability.TelemetryConfig
 import com.worxbend.persistence.Database
 import com.worxbend.persistence.DatabaseConfig
 import com.worxbend.persistence.repository.EventRepository
@@ -182,7 +181,7 @@ final class TelemetryProvider @Inject() (lifecycle: ApplicationLifecycle) extend
   val ServiceName: String = "ferrite"
 
   private lazy val telemetry: Telemetry =
-    val started = Telemetry.start(TelemetryConfig.fromEnv(ServiceName))
+    val started = Telemetry.start(ServiceName)
     val _ = lifecycle.addStopHook(() => Future.successful(started.close()))
     started
 
