@@ -22,8 +22,10 @@
 package com.worxbend.cobalt
 
 import com.worxbend.kernel.event.Topics
+import java.time.ZoneOffset
 import java.util.concurrent.TimeoutException
 import munit.FunSuite
+import org.apache.kafka.common.TopicPartition
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -145,6 +147,34 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     assertEquals(json.hcursor.get[Long]("committed").toOption, Some(100L))
     assertEquals(json.hcursor.get[Long]("stored").toOption, Some(140L))
     assertEquals(json.hcursor.get[Long]("lag").toOption, Some(100L))
+
+  test("lag is defined only where the committed and end offsets are both known"):
+    // A missing committed offset is unknown lag, not the whole log; a total over no known lag is null, not zero.
+    val snapshot = ConsumerSupervisor.Snapshot.initial(java.time.Clock.fixed(java.time.Instant.EPOCH, ZoneOffset.UTC))
+    val known = TopicPartition("t", 0)
+    val uncommitted = TopicPartition("t", 1)
+    val storedOnly = TopicPartition("t", 2)
+    val status = ConsumerSupervisor.assemble(
+      snapshot,
+      "g",
+      "t",
+      kafka = Map(
+        known -> ConsumerSupervisor.BrokerPosition(Some(90L), Some(100L)),
+        uncommitted -> ConsumerSupervisor.BrokerPosition(None, Some(50L))
+      ),
+      stored = Map(storedOnly -> 7L)
+    )
+    assertEquals(status.positions.map(p => p.partition -> p.lag), List(0 -> Some(10L), 1 -> None, 2 -> None))
+    assertEquals(status.positions.last.stored, Some(7L))
+    assertEquals(status.totalLag, Some(10L))
+    val unknown = ConsumerSupervisor.assemble(
+      snapshot,
+      "g",
+      "t",
+      Map(uncommitted -> ConsumerSupervisor.BrokerPosition(None, Some(50L))),
+      Map.empty
+    )
+    assertEquals(unknown.totalLag, None)
 
   // --- the lifecycle, driven against a scripted handle --------------------------------------------------------
 

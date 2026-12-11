@@ -54,7 +54,7 @@ import scala.concurrent.Future
 final class EventConsumer private (
   control: AtomicReference[Consumer.Control],
   draining: AtomicBoolean,
-  val streamCompletion: Future[Done]
+  streamCompletion: Future[Done]
 )(using ec: ExecutionContext)
     extends ConsumerHandle,
       StrictLogging:

@@ -90,7 +90,7 @@ final class ConsumerSupervisor(
   factory: ConsumerFactory,
   offsets: AdminOffsets,
   checkpoints: CheckpointStore,
-  val groupId: String,
+  groupId: String,
   val topic: String,
   clock: Clock = Clock.systemUTC()
 )(using ExecutionContext)
@@ -135,36 +135,7 @@ final class ConsumerSupervisor(
     for
       storedOffsets <- stored
       kafka <- reading
-    yield
-      val partitions = (kafka.keySet ++ storedOffsets.keySet).toList.sortBy(p => (p.topic, p.partition))
-      val positions = partitions.map: partition =>
-        val ConsumerSupervisor.BrokerPosition(committed, end) =
-          kafka.getOrElse(partition, ConsumerSupervisor.BrokerPosition.Unknown)
-        PartitionPosition(
-          topic = partition.topic,
-          partition = partition.partition,
-          committed = committed,
-          stored = storedOffsets.get(partition),
-          endOffset = end,
-          // Lag needs both numbers. A partition with an end offset and no committed offset has *unknown* lag, not the
-          // whole log's worth — reporting the latter is how an idle group looks like an emergency.
-          lag =
-            for
-              c <- committed
-              e <- end
-            yield ConsumerLag.lag(c, e)
-        )
-      ConsumerStatus(
-        state = snapshot.state,
-        since = snapshot.since,
-        generation = snapshot.generation,
-        groupId = groupId,
-        topic = topic,
-        lastError = snapshot.lastError,
-        restarts = snapshot.restarts,
-        positions = positions,
-        totalLag = Option.when(positions.exists(_.lag.isDefined))(positions.flatMap(_.lag).sum)
-      )
+    yield ConsumerSupervisor.assemble(snapshot, groupId, topic, kafka, storedOffsets)
 
   /** Starts the stream if it is not already running. Idempotent. */
   def start(): Future[LifecycleResult] = command(Meters.Commands.Start):
@@ -454,9 +425,9 @@ object ConsumerSupervisor:
   /** One partition's broker-side offsets. Either can be absent: a group that never committed, or an admin read that
     * timed out for that partition. Named so `committed` and `end` cannot be swapped silently at the destructuring site.
     */
-  final private case class BrokerPosition(committed: Option[Long], end: Option[Long])
+  final private[cobalt] case class BrokerPosition(committed: Option[Long], end: Option[Long])
 
-  private object BrokerPosition:
+  private[cobalt] object BrokerPosition:
     val Unknown: BrokerPosition = BrokerPosition(None, None)
 
   /** The supervisor's whole mutable state, as one immutable value behind one reference.
@@ -465,7 +436,7 @@ object ConsumerSupervisor:
     * a *consistent* view, where five separate atomics would let it observe `state = running` alongside the previous
     * generation's error.
     */
-  final case class Snapshot(
+  final private[cobalt] case class Snapshot(
     state: RunState,
     since: Instant,
     generation: Int,
@@ -474,15 +445,55 @@ object ConsumerSupervisor:
     handle: Option[ConsumerHandle]
   )
 
-  object Snapshot:
+  private[cobalt] object Snapshot:
     def initial(clock: Clock): Snapshot = Snapshot(RunState.Stopped, clock.instant(), 0, 0, None, None)
+
+  /** Merges the lifecycle snapshot with the broker's and the checkpoint table's offsets, per partition.
+    *
+    * Pure and kept out of [[ConsumerSupervisor.status]]'s I/O fan-out, so the lag rules are testable without fakes.
+    */
+  private[cobalt] def assemble(
+    snapshot: Snapshot,
+    groupId: String,
+    topic: String,
+    kafka: Map[TopicPartition, BrokerPosition],
+    stored: Map[TopicPartition, Long]
+  ): ConsumerStatus =
+    val partitions = (kafka.keySet ++ stored.keySet).toList.sortBy(p => (p.topic, p.partition))
+    val positions = partitions.map: partition =>
+      val BrokerPosition(committed, end) = kafka.getOrElse(partition, BrokerPosition.Unknown)
+      PartitionPosition(
+        topic = partition.topic,
+        partition = partition.partition,
+        committed = committed,
+        stored = stored.get(partition),
+        endOffset = end,
+        // Lag needs both numbers. A partition with an end offset and no committed offset has *unknown* lag, not the
+        // whole log's worth — reporting the latter is how an idle group looks like an emergency.
+        lag =
+          for
+            c <- committed
+            e <- end
+          yield ConsumerLag.lag(c, e)
+      )
+    ConsumerStatus(
+      state = snapshot.state,
+      since = snapshot.since,
+      generation = snapshot.generation,
+      groupId = groupId,
+      topic = topic,
+      lastError = snapshot.lastError,
+      restarts = snapshot.restarts,
+      positions = positions,
+      totalLag = Option.when(positions.exists(_.lag.isDefined))(positions.flatMap(_.lag).sum)
+    )
 
   /** Runs a best-effort call, logging rather than propagating.
     *
     * Used for every Kafka round trip on the status path. The state machine's answer is always available and is the more
     * important half; an admin timeout must degrade the response, not fail it.
     */
-  private[cobalt] def quietly[A](logger: Logger, what: String)(act: => A): Option[A] =
+  private def quietly[A](logger: Logger, what: String)(act: => A): Option[A] =
     try Some(act)
     catch
       case NonFatal(error) =>
