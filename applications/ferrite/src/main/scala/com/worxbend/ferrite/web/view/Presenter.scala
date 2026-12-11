@@ -98,9 +98,9 @@ object Presenter extends StrictLogging:
   /** One row of a list, and the list it belongs to.
     *
     * `search` is not decoration: the detail page reconstructs "Back to results" from its own query string, so the
-    * drill-down link is the only thing that can carry the filter across. It was `at=` alone, so every drill-down
-    * silently landed the operator back on an unfiltered list. A required parameter rather than a defaulted one — a
-    * default here is exactly the shape the bug had.
+    * drill-down link is the only thing that can carry the filter across. A link carrying `at=` alone would silently
+    * land the operator back on an unfiltered list. It is a required parameter rather than a defaulted one, so no caller
+    * can leave the search behind by omission.
     */
   def row(summary: EventSummary, now: OffsetDateTime, search: SearchQuery): EventRow =
     EventRow(

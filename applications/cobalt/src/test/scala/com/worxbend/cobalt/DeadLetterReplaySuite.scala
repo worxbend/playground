@@ -95,8 +95,8 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     )
 
   test("a filtered request reads to the ceiling; an unfiltered one only reads its page"):
-    // The bound and the filter have to agree about which comes first. Filtering after the bound is exactly why
-    // ?reason=unconvertible could only ever match inside the newest `limit` records, and answered "none" otherwise.
+    // The bound and the filter have to agree about which comes first. Bounding a filtered read by `limit` would let
+    // ?reason=unconvertible match only inside the newest `limit` records, and answer "none" otherwise.
     val filtered = ReplayRequest(ReplayScope.Recent(20, Some("unconvertible")), dryRun = true)
     val page = ReplayRequest(ReplayScope.Recent(20, None), dryRun = true)
     assertEquals(filtered.fetchLimit(MaxRecords), MaxRecords)

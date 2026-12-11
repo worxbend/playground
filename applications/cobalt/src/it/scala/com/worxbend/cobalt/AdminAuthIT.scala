@@ -28,9 +28,9 @@ import scala.concurrent.duration.DurationInt
 
 /** The admin surface behind a real socket, with and without a credential.
   *
-  * **This is the test that fails without the fix.** Before it,
-  * `POST /admin/consumer:restart?target=latest&dryRun=false` answered 200 to an anonymous caller and permanently
-  * skipped every unconsumed event; `GET /admin/dlq/records` returned event payloads to anybody who could reach the
+  * **This fails if any admin route is served without its guard.** Unguarded,
+  * `POST /admin/consumer:restart?target=latest&dryRun=false` would answer 200 to an anonymous caller and permanently
+  * skip every unconsumed event, and `GET /admin/dlq/records` would return event payloads to anybody who could reach the
   * port. Every assertion below is one of those routes.
   *
   * `AdminAccessSuite` proves the *declaration* in [[AdminRoutes.Access]] covers every route Cask serves. This drives

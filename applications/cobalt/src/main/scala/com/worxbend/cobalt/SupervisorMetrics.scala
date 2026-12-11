@@ -112,12 +112,11 @@ final class SupervisorMetrics(
 
 /** The supervisor's readings, taken together on the probe's tick.
   *
-  * **This type exists so that a registered gauge cannot go unwritten.** `dlq.depth` shipped registered and with no
-  * writer at all: `/metrics` reported a flat `0` while the DLQ filled, the dashboard panel stayed at zero, and
-  * `docs/operations.md` told the operator that gauge was how you check whether a fix worked. Nothing in the code said
-  * the wiring was missing, because a gauge with no writer looks exactly like a gauge reporting good news. Both readings
-  * now live behind one method with one caller, and `SupervisorMetricsSuite` asserts that a single [[tick]] leaves no
-  * registered gauge unread — which is the assertion whose absence let that ship.
+  * **This type exists so that a registered gauge cannot go unwritten.** A gauge with no writer looks exactly like a
+  * gauge reporting good news: an unwired `dlq.depth` would report a flat `0` while the DLQ fills, and the gauge
+  * `docs/operations.md` tells the operator to check after a fix would confirm a fix that did nothing. So every reading
+  * is written by one method with one caller, and `SupervisorMetricsSuite` asserts that a single [[tick]] leaves no
+  * registered gauge unread.
   *
   * **Each reading is taken independently and neither can take the other down.** They come from different systems and
   * the moment one of them fails is precisely the moment somebody is reading the other.
@@ -125,9 +124,9 @@ final class SupervisorMetrics(
   * @param budget
   *   the bound on [[ConsumerSupervisor.status]], and **it has to be able to contain the calls it wraps**. `status` is a
   *   checkpoint read running concurrently with three sequential admin round trips — see
-  *   [[ConsumerSupervisor.statusBudget]]. A budget of one request timeout expires before the call it wraps can possibly
-  *   return, so under a slow broker every tick threw and both gauges froze — the failure the poller was introduced to
-  *   prevent, reintroduced one layer up.
+  *   [[ConsumerSupervisor.statusBudget]]. A budget smaller than the calls it wraps, such as one request timeout,
+  *   expires before they can return, so under a slow broker every tick would throw and both gauges would freeze — the
+  *   failure the poller exists to prevent, one layer up.
   */
 final class SupervisorProbe(
   metrics: SupervisorMetrics,

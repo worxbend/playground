@@ -27,9 +27,9 @@ import munit.FunSuite
 
 /** Token verification for the admin surface.
   *
-  * **Before this suite existed, so did the bug it is about: `/admin` had no credential check of any kind.** Anyone who
-  * could reach the port could `POST /admin/consumer:restart?target=latest&dryRun=false` and skip every unconsumed event
-  * permanently, or read every dead letter's payload. Each refusal below is one way back into that state.
+  * **Every refusal below keeps `/admin` from accepting a caller it cannot verify.** Without a credential check, anyone
+  * who could reach the port could `POST /admin/consumer:restart?target=latest&dryRun=false` and skip every unconsumed
+  * event permanently, or read every dead letter's payload. Each refusal below is one way back into that state.
   *
   * This is also the conformance suite for the shared verifier `docs/services/cobalt.md` records as pending: if
   * [[JwtVerifier]] is ever replaced by a promoted version of wolfram's, these are the properties the replacement has to

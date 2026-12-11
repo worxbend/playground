@@ -152,12 +152,12 @@ final case class ReplayRequest(scope: ReplayScope, dryRun: Boolean):
 
   /** How many DLQ records the store must **read** to answer this. Bounded before any I/O happens, in every shape.
     *
-    * **Not the same as [[size]], and conflating them was a bug.** A reason filter can only match inside the window that
-    * was read, so a filtered request has to read to the configured ceiling rather than to its page size: with a DLQ
-    * holding two hundred newer `malformed-binary` records in front of four thousand `unconvertible` ones,
-    * `?reason=unconvertible&limit=20` read twenty records, matched none, and answered 200 with an empty list — which an
-    * operator reads as "there are none". A named set is bounded by the ceiling for the same reason: the refs may name
-    * records that are not the newest.
+    * **Not the same as [[size]].** A reason filter can only match inside the window that was read, so a filtered
+    * request reads to the configured ceiling rather than to its page size. Conflating the two would make a filtered
+    * request read only `limit` records and answer an empty 200: with a DLQ holding two hundred newer `malformed-binary`
+    * records in front of four thousand `unconvertible` ones, `?reason=unconvertible&limit=20` would match none of the
+    * twenty it read — which an operator reads as "there are none". A named set is bounded by the ceiling for the same
+    * reason: the refs may name records that are not the newest.
     */
   def fetchLimit(maxRecords: Int): Int = scope match
     case ReplayScope.Recent(limit, None) => limit

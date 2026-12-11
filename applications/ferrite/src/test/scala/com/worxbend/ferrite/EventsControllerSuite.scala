@@ -220,9 +220,9 @@ final class EventsControllerSuite extends FunSuite:
     assertEquals(restored.sort, com.worxbend.persistence.search.SortDirection.Oldest)
 
   test("a repository failure is rendered like every other response, not swapped in as a whole document"):
-    // A 2 s statement timeout or an exhausted pool used to propagate out of the action, so Play's error handler
-    // answered with a full <html> 500 carrying no Vary — which htmx then spliced inside <section id="results">,
-    // and which a shared proxy may cache against the un-varied URL.
+    // A 2 s statement timeout or an exhausted pool that escaped the action would reach Play's error handler, which
+    // answers with a full <html> 500 carrying no Vary — which htmx would splice inside <section id="results">, and
+    // which a shared proxy may cache against the un-varied URL.
     val controller = Fixtures.controller(Fixtures.FailingRepository())
     val fragment = Helpers.call(controller.list, get(Urls.events("v=1"), Hx.RequestHeader -> "true"))
     assertEquals(status(fragment), Status.SERVICE_UNAVAILABLE)

@@ -183,7 +183,7 @@ object OverviewPresenter:
     * Severity is the case that forces the `Option`: the filter grammar has only `SeverityAtLeast` (ADR §6.1), so the
     * rollup's own `'none'` placeholder for events that carried no severity has no expressible search. The guard is
     * [[com.worxbend.ferrite.search.SearchQuery.severityAtLeast]] and not a local `Severity.parse`, because the search
-    * facet panel needs the same one and having written it twice is how that panel came to be shipped without it.
+    * facet panel needs the same one, and a second copy is one that can be left out or drift.
     */
   def link(dimension: RollupDimension, value: String, base: SearchQuery): Option[String] = dimension match
     case RollupDimension.Severity                      => base.severityAtLeast(value)

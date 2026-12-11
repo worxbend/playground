@@ -243,7 +243,7 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     // Kafka alters offsets for any topic that exists, so without this the operator gets 200 and "committed": true
     // while the group's offsets for its own topic are untouched — the consumer resumes exactly where it was, onto the
     // poison record the seek was meant to skip, and the pipeline wedges again while the seek is believed to have
-    // worked. `ReplaySkip.ForeignTopic` is the same check on the DLQ's side; this path shipped without it.
+    // worked. `ReplaySkip.ForeignTopic` is the same check on the DLQ's side.
     Fixtures.withSupervisor(Fixtures.factoryOf(Fixtures.ScriptedHandle())): supervisor =>
       val _ = supervisor.start()
 

@@ -31,10 +31,10 @@ final class MetersSuite extends munit.FunSuite:
 
   /** Every meter name in the vocabulary, discovered rather than listed.
     *
-    * **This used to be a hand-written list, and it was wrong.** Three meters had been added to `Meters` without being
-    * added here — `consume.batch.latency`, `dlq.replay.operations`, `dlq.replay.records` — so the naming and collision
-    * invariants below silently did not cover them. A list that must be kept in step with a set of constants is a list
-    * that drifts, and the drift is invisible: the suite stays green, because it is still checking the names it knows.
+    * **Discovered so that a meter added to `Meters` is covered without anyone remembering to list it.** A hand-written
+    * list must be kept in step with a set of constants, and when it drifts the drift is invisible: the naming and
+    * collision invariants below silently skip the unlisted meters, and the suite stays green because it is still
+    * checking the names it knows.
     *
     * Reflection is the wrong tool almost everywhere and the right one here. `Meters` is a flat object of `String`
     * constants with no companion structure to fold over, and the alternative — a macro, or restructuring the vocabulary

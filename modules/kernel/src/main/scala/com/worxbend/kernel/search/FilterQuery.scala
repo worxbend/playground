@@ -177,12 +177,12 @@ object FilterQuery:
 
   /** Rejects a conjunction that wants to put two leaves in one slot.
     *
-    * **Without this, [[encode]] silently widened the filter.** `And(TypeIn(a), TypeIn(b))` — an intersection, and one
-    * `Filter.and` builds without complaint — rendered as `type=a&type=b`, which [[decode]] reads as the *union*
-    * `TypeIn(a, b)`. The link then showed results the filter it was made from excludes, which is precisely the failure
-    * this codec's totality rules exist to prevent. The single-valued slots failed differently and just as badly:
-    * `And(SeverityAtLeast(Warn), SeverityAtLeast(Error))` produced `severity=…&severity=…`, a link [[decode]] rejects
-    * as [[FilterError.Repeated]] — an unopenable permalink.
+    * **Without this, [[encode]] would silently widen the filter.** `And(TypeIn(a), TypeIn(b))` — an intersection, and
+    * one `Filter.and` builds without complaint — would render as `type=a&type=b`, which [[decode]] reads as the *union*
+    * `TypeIn(a, b)`. The link would then show results the filter it was made from excludes, which is precisely the
+    * failure this codec's totality rules exist to prevent. The single-valued slots would fail differently and just as
+    * badly: `And(SeverityAtLeast(Warn), SeverityAtLeast(Error))` would produce `severity=…&severity=…`, a link
+    * [[decode]] rejects as [[FilterError.Repeated]] — an unopenable permalink.
     *
     * Reporting it as [[FilterError.NotPermalinkable]] puts it on the path ADR §6.3 already defines for `Or` and `Not`:
     * a content-hashed saved search, which stores the AST and does not have to flatten it.
@@ -208,8 +208,8 @@ object FilterQuery:
     * **A present-but-empty parameter is absent, not invalid.** `?v=1&q=kitchen&from=&severity=` is not a malformed
     * link: it is what a browser sends when a `<form method="get">` is submitted, because a form serialises every named
     * control it has and spells "the user left this one alone" as the empty string. Reading `from=` as a timestamp that
-    * failed to parse turned every search launched from a filter bar into a 400 with problems the user could not act on
-    * — the boxes they were being told to fix were already empty. Answering it here rather than in the form is not a
+    * failed to parse would turn every search launched from a filter bar into a 400 with problems the user could not act
+    * on — the boxes they were being told to fix are already empty. Answering it here rather than in the form is not a
     * preference: only a `disabled` control is left out of a submit, so a bar that must work with JavaScript off cannot
     * omit its empty fields.
     *
@@ -225,9 +225,9 @@ object FilterQuery:
     * **The drop is scoped to the value, never to the key.** "No leaf accepts the empty string" justifies ignoring what
     * an empty parameter *says*; it justifies nothing about whether the parameter should be here at all. `?v=1&sevrity=`
     * is a typo, and a typo whose value happens to be empty is still a typo — so [[FilterError.UnknownParameter]] is
-    * decided over every well-formed pair, before emptiness is considered. Folding the two together would have made a
+    * decided over every well-formed pair, before emptiness is considered. Folding the two together would make a
     * misspelled filter vanish in silence and hand back a *wider* result set that looks exactly like a correct one: the
-    * precise failure ADR §6.3 forbids, reintroduced by the fix that was meant to honour it.
+    * precise failure ADR §6.3 forbids.
     */
   def decode(queryString: String): Either[Vector[FilterError], Option[Filter]] =
     val fragments = queryString.stripPrefix("?").split('&').iterator.filter(_.nonEmpty).toVector
