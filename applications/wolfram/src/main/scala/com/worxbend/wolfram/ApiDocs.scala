@@ -80,7 +80,8 @@ object ApiDocs:
        |
        |### Errors
        |
-       |Every failure is the same envelope (AIP-193):
+       |Every failure the API's own logic produces is the same envelope (AIP-193); an unexpected server error
+       |or an unrouted method may arrive as Tapir's default response:
        |
        |```json
        |{ "error": { "code": 400, "message": "…", "status": "INVALID_ARGUMENT",

@@ -294,7 +294,7 @@ second metrics pipeline would double-count every meter.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `HTTP_HOST` / `HTTP_PORT` | `0.0.0.0` / `8080` | Admin listener only: `/metrics`, `/health/live`, `/health/ready`. There are no business endpoints. |
+| `HTTP_HOST` / `HTTP_PORT` | `0.0.0.0` / `8080` | The admin listener: `/metrics` and `/health/*` (open), the DLQ and consumer-lifecycle routes under `/admin` (JWT, `ADMIN_AUTH_*`), and `/openapi.*` and `/docs` (open). Some `/admin` routes are destructive. Route list: `docs/services/cobalt.md`. |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | |
 | `KAFKA_TOPIC` | `events.cloudevents.v1` | |
 | `KAFKA_DLQ_TOPIC` | `events.cloudevents.v1.dlq` | |
@@ -1129,6 +1129,10 @@ Ordered by operational blast radius.
     Accepted so the probe carries its own diagnosis. Keep cobalt's port off untrusted networks. ferrite serves
     `/health/ready` on the same port as the UI, so put a proxy rule in front of it that keeps `/health` and
     `/metrics` internal.
+22. **cobalt decodes query parameters before it checks the token.** Cask binds an `/admin` route's typed
+    parameters before the handler body, and the auth guard, run. A parameter that does not decode, or one the
+    route does not declare, is refused `400` whether or not the caller is authenticated. No handler runs either
+    way, but an unauthenticated probe sees `400`, not `401`, and Cask's error text describes the route's parameters.
 
 Fixed, and no longer listed: **credentials in a derived `toString`** (`DatabaseConfig` and both services'
 `AuthConfig` redact their password, secret and public key); **the supervisor probe's timeout computed in the composition root** (it is

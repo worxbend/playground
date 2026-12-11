@@ -116,6 +116,10 @@ them. A `crit` header is refused, per RFC 7515 §4.1.11. A missing or unverifiab
 `WWW-Authenticate: Bearer`; a verified token without the scope is `403`, because re-presenting the same token
 cannot help and a client that retries on a 401 loops forever.
 
+The guard runs inside the handler body, and Cask binds the typed query parameters before it calls that body. A
+parameter that does not decode (`limit=abc`) or that the route does not declare is refused `400` whether or not
+the request carries a token, and reaches no handler either way.
+
 Two scopes, because looking and acting are different risks. `admin:read` covers the `GET` routes — which disclose
 event payloads and the group's offsets. `admin:write` covers everything that changes the pipeline. **A token
 carrying `admin:write` also satisfies a read route:** the mutating routes already return the state the read routes

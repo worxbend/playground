@@ -55,6 +55,10 @@ final class CobaltRoutes(handlers: AdminHandlers, auth: AdminAuth) extends cask.
     * The refusal is produced before `answer` is evaluated: it is a by-name parameter, so an unauthenticated request
     * never reaches a Kafka admin client, a database or the DLQ consumer. That matters beyond authorisation — it is what
     * stops an unauthenticated caller costing the service a broker round trip per request.
+    *
+    * It does not run first, though: Cask binds the route's typed query parameters before it calls the method, so a
+    * parameter that does not decode, or one the route does not declare, is refused `400` before the guard is reached —
+    * authenticated or not. Still no handler runs.
     */
   private def guard(request: cask.Request, scope: AdminScope)(answer: => AdminReply): cask.Response[String] =
     CobaltRoutes.respond(auth.authorise(request.headers, scope).fold(identity, _ => answer))
