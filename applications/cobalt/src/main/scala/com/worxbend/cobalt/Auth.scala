@@ -552,9 +552,9 @@ object AdminAuth:
     headers.collectFirst {
       case (name, values) if name.equalsIgnoreCase(AuthorizationHeader) => values
     } match
-      case None                              => Right(None)
-      case Some(values) if values.isEmpty    => Right(None)
-      case Some(collection.Seq(single))      =>
+      case None                           => Right(None)
+      case Some(values) if values.isEmpty => Right(None)
+      case Some(collection.Seq(single))   =>
         val value = single.trim
         if value.regionMatches(true, 0, BearerPrefix, 0, BearerPrefix.length) then
           Right(Some(value.substring(BearerPrefix.length).trim))

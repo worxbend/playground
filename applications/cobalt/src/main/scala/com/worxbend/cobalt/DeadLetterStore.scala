@@ -175,8 +175,10 @@ final class KafkaDeadLetterStore(
     *
     * **Sequential by construction, for the same reason [[BatchProcessor]]'s dead-letter writes are.** Firing a fan-out
     * of produces at a broker that may itself be why these records died is how a poison batch becomes an outage; and a
-    * replay whose records are acknowledged one at a time is a replay whose partial failure has an exact boundary, which
-    * is what makes "published 37 of 50, stopped at ref X" a statement rather than a guess.
+    * replay whose records are acknowledged one at a time is a replay whose partial failure has a known boundary, which
+    * is what makes "published 37 of 50, stopped at ref X" a statement rather than a guess. The boundary is exact when
+    * the broker refuses the record; after a timeout the stopping ref may still land later, which is harmless because
+    * the `(source, id)` insert is idempotent.
     */
   def publish(record: ProducerRecord[String, Array[Byte]]): Unit = producerLock.synchronized:
     val _ = producer.send(record).get(closeTimeout.toMillis, TimeUnit.MILLISECONDS)
@@ -184,10 +186,12 @@ final class KafkaDeadLetterStore(
   def close(): Unit =
     consumerLock.synchronized:
       try consumer.close(closeTimeout)
-      catch case NonFatal(error) => logger.warn("closing the DLQ reader failed", error)
-    producerLock.synchronized:
-      try producer.close(closeTimeout)
-      catch case NonFatal(error) => logger.warn("closing the DLQ replay producer failed", error)
+      catch
+        case NonFatal(error) => logger.warn("closing the DLQ reader failed", error)
+    // No producerLock: KafkaProducer is thread-safe, and waiting behind a send stuck on a dead broker would push the
+    // close-resources phase past its budget. The stuck send then fails, which replay reports as a failed publish.
+    try producer.close(closeTimeout)
+    catch case NonFatal(error) => logger.warn("closing the DLQ replay producer failed", error)
 
   /** The partitions of the DLQ topic, or empty if the topic does not exist.
     *
