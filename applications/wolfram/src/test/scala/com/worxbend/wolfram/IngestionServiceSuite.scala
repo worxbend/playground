@@ -163,9 +163,10 @@ final class IngestionServiceSuite extends FunSuite:
 
     assertEquals(outcome.accepted, 2)
     assertEquals(outcome.rejected, 1)
-    assert(outcome.results(0).isRight)
-    assertEquals(outcome.results(1).left.map(_.reason), Left(Meters.Reasons.InvalidAttributes))
-    assert(outcome.results(2).isRight)
+    assertEquals(
+      outcome.results.map(_.map(receipt => receipt.accepted.envelope.id: String).left.map(_.reason)),
+      Vector(Right("a"), Left(Meters.Reasons.InvalidAttributes), Right("c"))
+    )
     assertEquals(h.publisher.published.map(e => e.id: String), Vector("a", "c"))
 
   test("a batch element with an implausible time is refused without taking the rest of the batch down"):
