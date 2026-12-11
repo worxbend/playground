@@ -180,7 +180,8 @@ object Envelope:
     )
 
   /** Parse structured-mode JSON text. The two failure modes — not JSON at all, and JSON that is not a CloudEvent — are
-    * collapsed into one message because every caller (wolfram's 400, cobalt's DLQ) treats them identically.
+    * collapsed into one message for callers that treat them alike (the eventing codec, hence cobalt's DLQ). A caller
+    * that must tell them apart, as wolfram's HTTP binding does, parses first and runs [[decoder]] itself.
     */
   def parse(text: String): Either[String, Envelope] =
     parser.parse(text).left.map(_.message).flatMap(json => decoder.decodeJson(json).left.map(_.message))

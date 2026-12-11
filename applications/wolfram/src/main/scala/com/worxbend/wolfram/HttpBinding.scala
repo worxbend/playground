@@ -113,10 +113,19 @@ object HttpBinding:
           )
         )
 
-  /** Structured mode: the body is the whole event. Straight to kernel's codec. */
+  /** Structured mode: the body is the whole event.
+    *
+    * Parsed here rather than through `Envelope.parse`, which folds a JSON syntax error into the same `String` as a
+    * missing attribute; splitting them back apart would mean matching the JSON parser's message text.
+    */
   def decodeStructured(body: Array[Byte]): Either[Rejection, Envelope] =
     if body.isEmpty then Left(Rejection.Malformed("structured-mode request has an empty body"))
-    else classify(Envelope.parse(String(body, UTF_8)))
+    else
+      parser
+        .parse(String(body, UTF_8))
+        .left
+        .map(failure => Rejection.Malformed(failure.message))
+        .flatMap(json => classify(Envelope.decoder.decodeJson(json).left.map(_.message)))
 
   /** Binary mode: attributes are headers, the body is the data, untouched.
     *
@@ -162,17 +171,16 @@ object HttpBinding:
           )
         .map(_.map(element => classify(Envelope.decoder.decodeJson(element).left.map(_.message))))
 
-  /** Splits a kernel decode failure into the two categories the API distinguishes.
+  /** Splits a kernel decoder failure on already-parsed JSON into the two categories the API distinguishes.
     *
-    * Kernel collapses "not JSON" and "not a CloudEvent" into one message because both of its callers treat them alike.
-    * An HTTP client does not: "your body is not JSON" and "your event is missing `id`" are fixed in different places,
-    * and the metric tags differ too. The split is done on kernel's own sentences, which are stable because they are
-    * asserted on in `modules/kernel`'s own tests.
+    * JSON that is not an object is the wrong shape of document, so [[Rejection.Malformed]]; anything else is an object
+    * with bad attributes. An HTTP client fixes those in different places, and the metric tags differ too. The test is
+    * on kernel's own sentence, stable because `modules/kernel`'s tests assert on it; JSON syntax errors never reach
+    * here, because every caller parses first.
     */
   private def classify(result: Either[String, Envelope]): Either[Rejection, Envelope] =
     result.left.map: message =>
-      if message.contains("must be a JSON object") || message.startsWith("expected") then
-        Rejection.Malformed(message)
+      if message.contains("must be a JSON object") then Rejection.Malformed(message)
       else Rejection.InvalidAttributes(message)
 
   /** The `data` / `data_base64` field for a binary-mode body, or none when the body is empty. */
