@@ -146,7 +146,7 @@ final case class SearchQuery(
 object SearchQuery:
 
   val LimitKey: String = "limit"
-  val CursorKey: String = "cursor"
+  private val CursorKey: String = "cursor"
   val SortKey: String = "sort"
 
   /** Filter-side parameter names this layer also has to name, because the filter bar binds inputs to them and the
@@ -167,7 +167,7 @@ object SearchQuery:
   /** Parameters this layer consumes. Everything else belongs to the kernel's filter codec. */
   private val ControlKeys: Set[String] = Set(LimitKey, CursorKey, SortKey)
 
-  val DefaultSort: SortDirection = SortDirection.Newest
+  private val DefaultSort: SortDirection = SortDirection.Newest
 
   /** A severity as a permalink value reads it: the prefix is optional and the aliases the database folds are accepted,
     * exactly as `FilterQuery` does it. Canonical or nothing — the caller gets a `Severity` and cannot re-emit the

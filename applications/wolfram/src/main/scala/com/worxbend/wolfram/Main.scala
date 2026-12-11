@@ -80,7 +80,7 @@ object WolframApp:
   val ShutdownTimeoutSeconds: Long = 10L
 
   /** How long to wait for the listener to bind before declaring the boot failed. */
-  val BindTimeout: Duration = 30.seconds
+  private val BindTimeout: Duration = 30.seconds
 
   // Vert.x's own event loop must not run application logic: the Kafka publisher hands blocking work to its own thread,
   // but response encoding and future callbacks still need somewhere to run, and borrowing the loop for them would

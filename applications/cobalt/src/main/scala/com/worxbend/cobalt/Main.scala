@@ -331,7 +331,7 @@ object CobaltApp extends StrictLogging:
   /** The admin client's settings. Only what it needs: this client exists for lag and reachability, and every extra
     * property is another way for a monitoring path to fail differently from the data path.
     */
-  def adminProperties(config: CobaltConfig): Map[String, AnyRef] =
+  private def adminProperties(config: CobaltConfig): Map[String, AnyRef] =
     Map[String, AnyRef](
       "bootstrap.servers" -> config.consumer.bootstrapServers,
       "client.id" -> s"${config.consumer.groupId}-lag",

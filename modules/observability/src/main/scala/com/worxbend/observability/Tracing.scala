@@ -66,7 +66,7 @@ final class Tracing private (
 ) extends AutoCloseable:
 
   /** The configured propagator. W3C `traceparent`/`tracestate` in every deployment — see [[Tracing.autoConfigured]]. */
-  def propagator: TextMapPropagator = openTelemetry.getPropagators.getTextMapPropagator
+  private[observability] def propagator: TextMapPropagator = openTelemetry.getPropagators.getTextMapPropagator
 
   /** Runs `body` inside a new span, ending it exactly once and on every path.
     *

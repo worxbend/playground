@@ -381,5 +381,5 @@ final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: Au
 object IngestApi:
 
   /** Flattens Tapir's header list into the case-insensitive map the binding works with. */
-  def headerMap(headers: List[Header]): Map[String, String] =
+  private def headerMap(headers: List[Header]): Map[String, String] =
     HttpBinding.normalise(headers.map(header => header.name -> header.value))

@@ -574,5 +574,5 @@ object AdminAuth:
       Seq("www-authenticate" -> s"""Bearer realm="cobalt-admin", error="invalid_token"""")
     )
 
-  def forbidden(cause: String): AdminReply =
+  private def forbidden(cause: String): AdminReply =
     AdminRoutes.error(403, cause)

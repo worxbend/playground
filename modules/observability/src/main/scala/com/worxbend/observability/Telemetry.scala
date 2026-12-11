@@ -75,7 +75,7 @@ import scala.util.control.NonFatal
   */
 final class Telemetry private (
   val config: TelemetryConfig,
-  val prometheusRegistry: PrometheusRegistry,
+  private[observability] val prometheusRegistry: PrometheusRegistry,
   val registry: PrometheusMeterRegistry,
   val tracing: Tracing,
   private val binders: List[AutoCloseable]
