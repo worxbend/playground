@@ -379,17 +379,8 @@ object Presenter extends StrictLogging:
     * The parameter name is carried separately from the message so the filter bar can attach `aria-describedby` to the
     * exact input, which is the difference between a screen-reader user hearing "invalid" and hearing which box to fix.
     */
-  def problems(errors: Vector[FilterError]): Vector[Problem] = errors.map { error =>
-    val parameter = error match
-      case FilterError.Invalid(name, _)       => name
-      case FilterError.Repeated(name)         => name
-      case FilterError.UnknownParameter(name) => name
-      case FilterError.Malformed(fragment, _) => fragment
-      case FilterError.MissingVersion         => SearchQuery.VersionKey
-      case FilterError.UnsupportedVersion(_)  => SearchQuery.VersionKey
-      case FilterError.NotPermalinkable(_)    => ""
-    Problem(parameter, error.message)
-  }
+  def problems(errors: Vector[FilterError]): Vector[Problem] =
+    errors.map(error => Problem(error.parameter, error.message))
 
   // ---------------------------------------------------------------------------------------------------------------
   // Results

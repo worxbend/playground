@@ -168,7 +168,12 @@ object FilterQuery:
   private def slotOf(leaf: Filter): Option[String] = leaf match
     case Filter.PayloadCmp(_, _, _)  => None
     case Filter.ExtensionEq(name, _) => Some(s"$ExtensionPrefix$name")
-    case other                       => Some(other.ordinal.toString)
+    case leaf @ (Filter.Occurred(_, _) | Filter.TypeIn(_) | Filter.SourceIn(_) | Filter.DeviceIn(_) |
+        Filter.RoomIn(_) | Filter.PersonIn(_) | Filter.SeverityAtLeast(_) | Filter.TagsAll(_) |
+        Filter.PayloadContains(_) | Filter.FullText(_)) =>
+      Some(leaf.ordinal.toString)
+    // Unreachable from encode: paramsOf refuses the connectives before oneLeafPerSlot asks for a slot.
+    case Filter.And(_) | Filter.Or(_) | Filter.Not(_) => None
 
   /** Rejects a conjunction that wants to put two leaves in one slot.
     *

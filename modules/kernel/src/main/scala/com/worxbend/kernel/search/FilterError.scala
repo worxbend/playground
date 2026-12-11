@@ -60,3 +60,14 @@ enum FilterError:
     case Invalid(name, reason)     => s"parameter '$name': $reason"
     case Malformed(fragment, why)  => s"malformed query fragment '$fragment': $why"
     case NotPermalinkable(reason)  => s"filter cannot be written as a permalink: $reason"
+
+  /** The query parameter this error is positioned on, so a form can attach it to one input. Empty for an error about
+    * the filter as a whole, which no single input caused.
+    */
+  def parameter: String = this match
+    case UnknownParameter(name)                 => name
+    case Repeated(name)                         => name
+    case Invalid(name, _)                       => name
+    case Malformed(fragment, _)                 => fragment
+    case MissingVersion | UnsupportedVersion(_) => FilterQuery.Keys.Version
+    case NotPermalinkable(_)                    => ""
