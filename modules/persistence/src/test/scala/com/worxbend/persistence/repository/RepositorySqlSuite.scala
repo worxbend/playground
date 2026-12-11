@@ -189,8 +189,11 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
       extensions = Map.empty,
       payload = Payload.Structured(Json.obj())
     )
-    assert(NewEvent.from(untimed).isLeft)
-    assert(NewEvent.from(untimed.copy(time = Some(at))).isRight)
+    assertEquals(
+      NewEvent.from(untimed).map(_ => ()),
+      Left("event has no time attribute and cannot be assigned to a partition")
+    )
+    assertEquals(NewEvent.from(untimed.copy(time = Some(at))).map(_.occurredAt), Right(at))
 
   private def columnOf(dimension: FacetDimension): String = dimension match
     case FacetDimension.Type     => "ce_type"

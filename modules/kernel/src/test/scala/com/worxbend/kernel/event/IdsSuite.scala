@@ -23,8 +23,8 @@ package com.worxbend.kernel.event
 
 /** The context-attribute smart constructors.
   *
-  * The messages are pinned, not just the `Left`: an `isLeft` check stays green when a constructor rejects for the
-  * wrong reason, and "empty" versus "blank" is the one hint that tells a missing field from a padded one.
+  * The messages are pinned, not just the `Left`: an `isLeft` check stays green when a constructor rejects for the wrong
+  * reason, and "empty" versus "blank" is the one hint that tells a missing field from a padded one.
   */
 final class IdsSuite extends munit.FunSuite:
 
@@ -38,4 +38,7 @@ final class IdsSuite extends munit.FunSuite:
 
   test("a datacontenttype must be a media type, parameters allowed"):
     assertEquals(ContentType("json"), Left("datacontenttype 'json' is not a media type"))
-    assertEquals(ContentType("application/json; charset=utf-8").map(ct => ct: String), Right("application/json; charset=utf-8"))
+    assertEquals(
+      ContentType("application/json; charset=utf-8").map(ct => ct: String),
+      Right("application/json; charset=utf-8")
+    )

@@ -90,7 +90,8 @@ final class AdminRoutesSuite extends munit.FunSuite:
     val health = HealthChecks.create()
     health.broker.up()
     health.database.down("connection refused")
-    val json = parser.parse(Fixtures.withAdminHandlers(health)(_.ready()).body).toOption.get.hcursor
+    val body = Fixtures.withAdminHandlers(health)(_.ready()).body
+    val json = parser.parse(body).getOrElse(fail(s"the readiness body must be JSON, got: $body")).hcursor
     assertEquals(json.get[String]("status").toOption, Some("OUT_OF_SERVICE"))
     assertEquals(json.downField("dependencies").downField("kafka").get[String]("status").toOption, Some("UP"))
     assertEquals(

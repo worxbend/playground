@@ -67,8 +67,7 @@ final class RecordDecoderSuite extends munit.FunSuite:
 
   test("a record no content mode can read becomes a dead letter, not an exception"):
     val outcome = decoder().decodeRecord(Fixtures.malformedRecord(partition = 2, offset = 17L))
-    assert(outcome.isLeft, "a malformed record must decode to a Left")
-    val deadLetter = outcome.swap.toOption.get
+    val deadLetter = outcome.swap.getOrElse(fail(s"a malformed record must decode to a Left, got $outcome"))
     assertEquals(deadLetter.origin.partition, 2)
     assertEquals(deadLetter.origin.offset, 17L)
     assertEquals(deadLetter.source, Fixtures.source)

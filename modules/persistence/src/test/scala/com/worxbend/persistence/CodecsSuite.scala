@@ -46,7 +46,8 @@ final class CodecsSuite extends munit.FunSuite:
 
   test("reading jsonb yields circe Json, and a NULL column is Json.Null rather than an exception"):
     val rs = Recording.resultSet(Map(1 -> """{"a":[1,2],"b":null}"""))
-    assertEquals(Codecs.jsonb.readSingle(rs, 1), io.circe.parser.parse("""{"a":[1,2],"b":null}""").toOption.get)
+    val expected = io.circe.parser.parse("""{"a":[1,2],"b":null}""").fold(e => fail(e.message), identity)
+    assertEquals(Codecs.jsonb.readSingle(rs, 1), expected)
     assertEquals(Codecs.jsonb.readSingle(Recording.resultSet(Map.empty), 1), Json.Null)
 
   test("a column that is not JSON fails loudly rather than being swallowed"):
