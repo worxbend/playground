@@ -120,7 +120,8 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
       .withSource(URI("/x"))
       .withType("com.example.a")
       .build()
-    assert(CloudEventAdapter.toEnvelope(v03).isLeft)
+    val result = CloudEventAdapter.toEnvelope(v03)
+    assert(result.left.exists(_.contains("unsupported specversion '0.3'")), clue(result))
 
   test("media-type classification follows the essence, ignoring parameters"):
     assert(CloudEventAdapter.isJsonMediaType(force(ContentType("application/json; charset=utf-8"))))

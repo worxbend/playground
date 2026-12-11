@@ -297,7 +297,7 @@ class ContentModeSuite extends ScalaCheckSuite:
   test("the deserializer turns rubbish into a Left instead of throwing into the poll loop"):
     val deserializer = KafkaCodecs.envelopeDeserializer
     val decoded = deserializer.deserialize(Topics.CloudEvents, RecordHeaders(), Array[Byte](0, 1, 2))
-    assert(decoded.isLeft)
+    assertEquals(decoded.left.map(_.reason), Left("unknown-encoding"))
 
   test("decoding a consumed record never throws, whatever is in it"):
     val record = ConsumerRecord[String, Array[Byte]](

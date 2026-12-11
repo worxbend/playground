@@ -85,7 +85,7 @@ class CloudEventHeadersSuite extends FunSuite:
     val headers = RecordHeaders()
     val _ = CloudEventHeaders.put(headers, "k", "first")
     val _ = CloudEventHeaders.put(headers, "k", "second")
-    assertEquals(headers.headers("k").iterator.hasNext, true)
+    assertEquals(headers.toArray.count(_.key == "k"), 1)
     assertEquals(CloudEventHeaders.toMap(headers), Map("k" -> "second"))
 
   test("attribute and attributeOf are inverses over the ce_ prefix"):

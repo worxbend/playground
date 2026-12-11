@@ -189,7 +189,12 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
   test("a binary payload under a known type does not decode but does not throw"):
     val envelope = envelopeOf(EventTypes.Alarm, Some("x-1"), Json.obj())
       .copy(payload = Payload.Opaque(Binary.copyOf(Array[Byte](1, 2, 3)), ContentType.OctetStream))
-    assert(Observation.from(envelope).isInstanceOf[Observation.Unrecognised])
+    Observation.from(envelope) match
+      case Observation.Unrecognised(eventType, payload, reason) =>
+        assertEquals(eventType, envelope.eventType)
+        assertEquals(payload, envelope.payload)
+        assert(reason.isDefined, clue(reason))
+      case other => fail(s"expected Unrecognised with a reason, got $other")
 
   private val telemetryData = Json.obj(
     "metric" -> Json.fromString("temperature"),

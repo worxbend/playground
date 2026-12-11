@@ -22,6 +22,11 @@
 package com.worxbend.persistence.repository
 
 import com.augustnagro.magnum.Frag
+import com.worxbend.kernel.event.Envelope
+import com.worxbend.kernel.event.EventId
+import com.worxbend.kernel.event.EventType
+import com.worxbend.kernel.event.Payload
+import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.Filters
 import com.worxbend.persistence.Filters.force
@@ -30,6 +35,8 @@ import com.worxbend.persistence.SqlText
 import com.worxbend.persistence.search.Cursor
 import com.worxbend.persistence.search.SortDirection
 import io.circe.Json
+import java.nio.charset.StandardCharsets.UTF_8
+import java.security.MessageDigest
 import java.time.OffsetDateTime
 import java.util.UUID
 import org.scalacheck.Prop.forAll
@@ -177,6 +184,28 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
     val event = NewEvent.of(at, Json.obj("id" -> Json.fromString("x")))
     assertEquals(PostgresEventRepository.insertSql(event).params.toVector(1), event.canonical)
     assertEquals(event.canonical, event.raw.noSpaces)
+
+  test("the payload digest is SHA-256 over the canonical UTF-8 rendering"):
+    val raw = Json.obj("id" -> Json.fromString("x"), "note" -> Json.fromString("café"))
+    val event = NewEvent.of(at, raw)
+    val expected = MessageDigest.getInstance("SHA-256").digest(raw.noSpaces.getBytes(UTF_8)).toVector
+    assertEquals(event.canonical, raw.noSpaces)
+    assertEquals(event.payloadSha256.toVector, expected)
+
+  test("an envelope without a time is refused rather than filed in an invented partition"):
+    val untimed = Envelope(
+      id = force(EventId("untimed")),
+      source = force(Source("/gateways/1")),
+      eventType = force(EventType("com.worxbend.iot.telemetry")),
+      time = None,
+      subject = None,
+      dataContentType = None,
+      schema = None,
+      extensions = Map.empty,
+      payload = Payload.Structured(Json.obj())
+    )
+    assert(NewEvent.from(untimed).isLeft)
+    assert(NewEvent.from(untimed.copy(time = Some(at))).isRight)
 
   private def columnOf(dimension: FacetDimension): String = dimension match
     case FacetDimension.Type     => "ce_type"

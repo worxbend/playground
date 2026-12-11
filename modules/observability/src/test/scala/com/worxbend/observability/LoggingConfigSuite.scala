@@ -113,18 +113,26 @@ final class LoggingConfigSuite extends munit.FunSuite:
         Level.INFO,
         "persisted batch",
         null,
-        Array(LogContext.kv("count", 12))
+        Array(LogContext.kv("count", 12), LogContext.entries("topic" -> "t", "partition" -> 3))
       )
-      event.setMDCPropertyMap(Map(LogContext.TraceIdKey -> "0af7651916cd43dd8448eb211c80319c").asJava)
+      event.setMDCPropertyMap(
+        Map(
+          LogContext.TraceIdKey -> "0af7651916cd43dd8448eb211c80319c",
+          LogContext.SpanIdKey -> "b7ad6b7169203331"
+        ).asJava
+      )
 
       val line = String(encoder.encode(event), UTF_8)
       assertEquals(line.linesIterator.size, 1, "the encoder emitted more than one line per event")
       assert(line.contains(""""trace_id":"0af7651916cd43dd8448eb211c80319c""""), line)
+      assert(line.contains(""""span_id":"b7ad6b7169203331""""), line)
       assert(line.contains(""""message":"persisted batch""""), line)
       assert(line.contains(""""level":"INFO""""), line)
       assert(line.contains(""""logger":"com.worxbend.cobalt.Consumer""""), line)
       // Structured arguments are what make a log line queryable rather than merely greppable.
       assert(line.contains(""""count":12"""), line)
+      assert(line.contains(""""topic":"t""""), line)
+      assert(line.contains(""""partition":3"""), line)
       // Pinned field names: the encoder's defaults would add these, and a query written against one service must not
       // break because another shipped a different encoder version.
       assert(!line.contains("@version"), line)

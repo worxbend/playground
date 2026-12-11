@@ -131,13 +131,20 @@ final class CursorSuite extends munit.ScalaCheckSuite:
     val encoded = encode("1|2026-07-01T00:00:00Z|" + UUID.randomUUID() + "|")
     assert(malformed(encoded))
 
-  test("a fingerprint is stable across calls, so a cursor issued now still parses later"):
+  test("a fingerprint is pinned across releases, so a cursor issued by the last build still parses in this one"):
     val filter = force(Filter.typeIn(Vector("a")))
-    assertEquals(
-      Fingerprint.of(Some(filter), SortDirection.Newest): String,
-      Fingerprint.of(Some(filter), SortDirection.Newest): String
+    val pinned = Map(
+      (None, SortDirection.Newest) -> "ec9aa2340e29",
+      (Some(filter), SortDirection.Newest) -> "809080795a47",
+      (Some(filter), SortDirection.Oldest) -> "93e8c6195724"
     )
-    assertEquals((Fingerprint.of(Some(filter), SortDirection.Newest): String).length, Fingerprint.Length)
+    pinned.foreach:
+      case ((candidate, sort), expected) =>
+        assertEquals(
+          Fingerprint.of(candidate, sort): String,
+          expected,
+          s"fingerprint of ($candidate, $sort) changed: every cursor already issued for it is now refused"
+        )
 
   private def encode(payload: String): String =
     java.util.Base64.getUrlEncoder.withoutPadding
