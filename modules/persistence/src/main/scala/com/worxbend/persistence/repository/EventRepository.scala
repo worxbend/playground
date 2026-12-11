@@ -125,7 +125,7 @@ object SearchRequest:
   * the two being matched up by hand at the call site. It is spelled from `FilterQuery.Keys`, not derived from `label`,
   * which happens to agree today.
   */
-enum FacetDimension(val groupingMask: Int, val label: String, val filterKey: String):
+enum FacetDimension(private[repository] val groupingMask: Int, val label: String, val filterKey: String):
   case Type extends FacetDimension(31, "type", FilterQuery.Keys.Type)
   case Source extends FacetDimension(47, "source", FilterQuery.Keys.Source)
   case Device extends FacetDimension(55, "device", FilterQuery.Keys.Device)
@@ -136,11 +136,11 @@ enum FacetDimension(val groupingMask: Int, val label: String, val filterKey: Str
 object FacetDimension:
 
   /** The grand total row of the same `GROUPING SETS`, which is how the candidate count comes back for free. */
-  val TotalMask: Int = 63
+  private[repository] val TotalMask: Int = 63
 
   private val ByMask: Map[Int, FacetDimension] = values.iterator.map(d => d.groupingMask -> d).toMap
 
-  def fromMask(mask: Int): Option[FacetDimension] = ByMask.get(mask)
+  private[repository] def fromMask(mask: Int): Option[FacetDimension] = ByMask.get(mask)
 
 /** Facet counts, plus the honesty flag.
   *

@@ -7,7 +7,7 @@ plain `KafkaProducer`. Source: `applications/wolfram/`.
 flowchart TD
   REQ["POST /v1/events<br/>binary or structured"] --> SEC{"JwtVerifier<br/>bearer token"}
   SEC -->|refused| E401["401 / 403<br/>AIP-193 envelope"]
-  SEC -->|Principal| DEC["CloudEventAdapter<br/>decode both content modes"]
+  SEC -->|Principal| DEC["HttpBinding<br/>decode both content modes"]
   DEC -->|DecodeFailure| E400["400 invalid-argument"]
   DEC --> VAL["IngestionService<br/>validate + TimeClamp"]
   VAL -->|Rejection| E400

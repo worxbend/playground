@@ -56,7 +56,7 @@ interface is the cost the module imposes on everyone else, the functionality is 
 
 | Deep, here | Why |
 | --- | --- |
-| `CloudEventAdapter` | One call decodes a Kafka record in **either** content mode. Callers never learn that binary and structured modes exist. |
+| `KafkaCodecs` | One call decodes a Kafka record in **either** content mode. Callers never learn that binary and structured modes exist, nor see an `io.cloudevents` SDK type: the SDK adapter behind it, `CloudEventAdapter`, is `private[eventing]`. |
 | `FilterSql` | The entire search grammar becomes one parameterised `Frag`. Callers pass a `Filter`; SQL generation, parameter binding and index-friendliness are invisible. |
 | `Telemetry` | One registry, with cardinality caps and bucket ladders installed once. No call site remembers to bound a tag. |
 | `Cursor` | Keyset pagination plus a fingerprint that binds a cursor to its query. Callers get "next page" and cannot get "next page of a different query." |

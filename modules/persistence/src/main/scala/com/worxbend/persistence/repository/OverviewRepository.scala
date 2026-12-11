@@ -107,7 +107,7 @@ final case class OverviewRequest private (
   def lastBucketStart: OffsetDateTime = HistogramRequest.lastBucketStart(from, until, step.width)
 
   /** The interval literal both `generate_series` and `date_bin` are given, as a bind parameter and never as text. */
-  def interval: String = HistogramRequest.intervalLiteral(step.width)
+  private[repository] def interval: String = HistogramRequest.intervalLiteral(step.width)
 
 object OverviewRequest:
 

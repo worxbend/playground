@@ -199,8 +199,8 @@ reasons.
 **Binary on the main topic.** Brokers, single-message transforms and `kcat` route on `ce_type` / `ce_source` without
 deserialising anything. The payload is never re-encoded, so an event whose schema this build has never seen round-trips
 byte-identically. Binary data is not double-base64'd, and the records are smaller. The cost — extension attributes lose
-their CE type, because a header is bytes — is named explicitly by `CloudEventAdapter.binaryCanonical` rather than
-discovered later.
+their CE type, because a header is bytes — is named explicitly by `CloudEventAdapter.binaryCanonical` (internal to
+`modules/eventing`) rather than discovered later.
 
 **Structured on the DLQ.** A poison record is read by a human under time pressure with `kcat`, and reassembling an
 event from a dozen headers at that moment is exactly the wrong task. Self-containment also makes replay a copy rather

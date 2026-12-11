@@ -76,13 +76,13 @@ object KafkaTrace:
   val defaultPropagator: TextMapPropagator = W3CTraceContextPropagator.getInstance()
 
   /** Adapts Kafka's mutable `Headers` to OTel's write side. */
-  val setter: TextMapSetter[Headers] =
+  private val setter: TextMapSetter[Headers] =
     (carrier, key, value) =>
       if carrier != null && key != null && value != null then
         val _ = KafkaHeaderCarrier.put(carrier, key, value)
 
   /** Adapts Kafka's `Headers` to OTel's read side. `null` is the API's spelling of "absent", not an oversight. */
-  val getter: TextMapGetter[Headers] =
+  private val getter: TextMapGetter[Headers] =
     new TextMapGetter[Headers]:
       def keys(carrier: Headers): java.lang.Iterable[String] =
         if carrier == null then List.empty[String].asJava else KafkaHeaderCarrier.keys(carrier).toList.asJava

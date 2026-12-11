@@ -78,7 +78,7 @@ object Fingerprint:
   /** The way back in from a decoded cursor. Shape-checked rather than trusted, so a hand-mangled cursor fails here
     * rather than becoming a fingerprint that can never match anything.
     */
-  def parse(raw: String): Either[String, Fingerprint] =
+  private[search] def parse(raw: String): Either[String, Fingerprint] =
     if Pattern.matches(raw) then Right(raw) else Left(s"'$raw' is not a filter fingerprint")
 
 /** Why a cursor was refused. */
@@ -118,7 +118,7 @@ object Cursor:
   /** Bumped when the field layout changes. An old cursor then fails as [[CursorError.Malformed]] rather than being
     * reinterpreted under the new layout — an unversioned encoding is one that can never be evolved safely.
     */
-  val Version: String = "1"
+  private[search] val Version: String = "1"
 
   /** Not a character any field can contain: the version is fixed, RFC 3339 and UUID grammars exclude it, and the
     * fingerprint is hex. So splitting is unambiguous without escaping.

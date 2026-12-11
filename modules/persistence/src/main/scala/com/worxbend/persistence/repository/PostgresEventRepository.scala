@@ -193,7 +193,7 @@ object PostgresEventRepository:
   /** The `gid` a tag row carries.
     *
     * `grouping()` over six arguments returns 0–63, so a negative value cannot collide with a dimension mask or with
-    * [[FacetDimension.TotalMask]]. That is what lets the tag branch share a row type — and therefore a statement, and
+    * `FacetDimension.TotalMask`. That is what lets the tag branch share a row type — and therefore a statement, and
     * therefore a candidate set — with the dimensions.
     */
   private[repository] val TagGid: Int = -1
@@ -214,7 +214,7 @@ object PostgresEventRepository:
     *
     * The trailing `()` grouping set is the grand total, which is how the candidate count — and therefore the "was the
     * cap reached" flag — comes back without a third query. The argument order of `grouping(...)` is what
-    * [[FacetDimension.groupingMask]] encodes; changing one without the other relabels every facet.
+    * `FacetDimension.groupingMask` encodes; changing one without the other relabels every facet.
     *
     * Tags cannot join the `GROUP BY`: one row carries several, so they are counted over an `unnest` and arrive as a
     * `UNION ALL` branch. Its `NULL::text` padding is explicit rather than bare `NULL` so the branch's column types do
@@ -289,7 +289,7 @@ object PostgresEventRepository:
     * Byte-for-byte the same thing on the wire as `Codecs.jsonb` — `setObject(…, Types.OTHER)`, so the value travels as
     * an unknown-typed literal and the server coerces it at the `::jsonb` cast — and different in what it costs. That
     * codec takes an `io.circe.Json` and renders it at bind time, which on the insert path is the *second* rendering of
-    * that document: [[NewEvent.of]] already produced one to hash. Rendering a 1.5 KB CloudEvent measures at ~4.2 µs
+    * that document: `NewEvent.of` already produced one to hash. Rendering a 1.5 KB CloudEvent measures at ~4.2 µs
     * against ~0.9 µs for the SHA-256 over it, so this ran roughly half of the write path's per-record CPU for nothing.
     *
     * Reading is implemented because the interface requires it, not because anything calls it: this codec only ever

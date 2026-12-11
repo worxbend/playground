@@ -40,7 +40,7 @@ import scala.util.control.NonFatal
   *     Brokers, single-message transforms and `kcat` route on `ce_type` / `ce_source` without deserializing anything;
   *     the payload is never re-encoded, so an event whose schema this build has never seen round-trips
   *     byte-identically; and binary data is not double-base64'd. The cost — extension attributes lose their type,
-  *     because a header is bytes — is named and made explicit by [[CloudEventAdapter.binaryCanonical]] rather than
+  *     because a header is bytes — is named and made explicit by `CloudEventAdapter.binaryCanonical` rather than
   *     discovered later.
   *   - *Structured on the DLQ* puts the entire event, attributes and all, into the value as one self-contained
   *     `application/cloudevents+json` blob. A poison record is read by a human under time pressure with `kcat`, and

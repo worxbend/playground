@@ -80,7 +80,7 @@ import scala.util.control.NonFatal
   * returns a `Left` naming the offending keys — which is exactly the ingest-time validation ADR §4.3 asks for ("Reject;
   * never invent defaults") rather than a surprise `RuntimeException` inside a producer callback.
   */
-object CloudEventAdapter:
+private[eventing] object CloudEventAdapter:
 
   /** The media types whose payload is JSON text rather than opaque bytes.
     *

@@ -143,7 +143,7 @@ object NewEvent:
     * could never be recomputed from what was stored. Hashing `noSpaces` gives a digest that *can* be recomputed from
     * the stored row, which is what makes it useful for detecting silent corruption and cross-partition duplicates.
     */
-  def of(occurredAt: OffsetDateTime, raw: Json): NewEvent =
+  private[repository] def of(occurredAt: OffsetDateTime, raw: Json): NewEvent =
     val canonical = raw.noSpaces
     val digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(UTF_8))
     NewEvent(occurredAt, raw, canonical, IArray.unsafeFromArray(digest))

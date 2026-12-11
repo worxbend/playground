@@ -85,7 +85,7 @@ layer earlier.
 
 | Type | Kind | What it is |
 | --- | --- | --- |
-| `CloudEventAdapter` | object | `Envelope` ⇄ Kafka record, in both content modes. The one place the wire format lives. |
+| `CloudEventAdapter` | object, `private[eventing]` | `Envelope` ⇄ `io.cloudevents` SDK `CloudEvent`, in both content modes. Module-internal: applications reach the wire only through `ContentMode` and `KafkaCodecs`, so no SDK type crosses the module boundary. |
 | `ContentMode` | ADT | `Structured` (whole event as the JSON body) or `Binary` (attributes in headers, data as the body). Producers choose; consumers must accept both. |
 | `CloudEventHeaders` | object | The `ce_*` header names and their encoding. |
 | `KafkaCodecs` | object | Serializers and deserializers, so no service constructs one inline. |
