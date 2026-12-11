@@ -109,8 +109,8 @@ final case class TimeClamp(maxFutureSkew: FiniteDuration, maxPastSkew: FiniteDur
 
 object TimeClamp:
 
-  /** The window ADR §12.4 fixes: 24 h ahead, 90 d behind. Used when no configuration is supplied — notably by tests,
-    * which must exercise the documented window and not one invented in a fixture.
+  /** The window ADR §12.4 fixes: 24 h ahead, 90 d behind. Production reads configuration via [[from]]; this constant
+    * pins the ADR numbers so `TimeClampSuite` exercises the documented window and not one invented in a fixture.
     */
   val Default: TimeClamp = TimeClamp(24.hours, 90.days)
 

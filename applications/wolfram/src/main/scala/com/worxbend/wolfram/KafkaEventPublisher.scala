@@ -138,8 +138,9 @@ final class KafkaEventPublisher(
     * down so no new record is enqueued; `flush` blocks until everything already accepted is acknowledged — those are
     * in-flight produces whose client is still waiting, or was cut off when the server closed, and dropping them would
     * lose events that may already be durable on some brokers and turn successes into 503s; only then is the producer
-    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely. An
-    * `onClose` that throws still reaches the flush and close, so a failed executor stop cannot leak the producer.
+    * closed, with a bounded timeout so an unreachable broker cannot hold a rolling deploy open indefinitely. `flush`
+    * has no timeout of its own: each pending record is bounded by `delivery.timeout.ms`. An `onClose` that throws still
+    * reaches the flush and close, so a failed executor stop cannot leak the producer.
     */
   def close(): Unit =
     try onClose()
@@ -297,7 +298,8 @@ object KafkaEventPublisher:
   private def shutdown(executor: ExecutorService): Unit =
     executor.shutdown()
     // Whatever is still queued has already been promised to a client, so it is drained rather than discarded; the
-    // bound is short because `close` still has the producer's own flush timeout to spend after this.
+    // bound is short because the `flush` that follows can spend up to `delivery.timeout.ms`, then `close` its own
+    // `close-timeout`.
     val terminated =
       try executor.awaitTermination(5, TimeUnit.SECONDS)
       catch

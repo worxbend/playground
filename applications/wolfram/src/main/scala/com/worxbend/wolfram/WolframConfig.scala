@@ -53,8 +53,9 @@ object ServerConfig:
   *   ceiling on a single event's raw body. Kafka's own `message.max.bytes` would reject an oversize record too, but it
   *   would do so *after* the API had already accepted the request, turning a 413 into a 503.
   * @param maxBatchEvents
-  *   ceiling on the number of events in one `application/cloudevents-batch+json` document. A batch is published
-  *   event-by-event, so an unbounded batch is an unbounded number of in-flight sends from one request.
+  *   ceiling on the number of events in one `application/cloudevents-batch+json` document. A batch is published one
+  *   event at a time, so the cap bounds how long one request holds a publish slot: roughly one linger plus one ack per
+  *   element.
   * @param maxFutureSkew
   *   how far ahead of the ingest clock a `time` may be. ADR §12.4 fixes this at 24 h: enough for the worst plausible
   *   device clock drift, short enough that a garbage timestamp cannot create a partition years ahead.

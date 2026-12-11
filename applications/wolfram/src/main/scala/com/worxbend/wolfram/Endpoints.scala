@@ -93,8 +93,9 @@ object Endpoints:
   given Schema[ErrorInfo] = Schema
     .derived[ErrorInfo]
     .description(
-      "A machine-readable cause. `reason` is a closed vocabulary shared with the " +
-        "`ingest_events_rejected_total{reason}` metric; `metadata` carries the numbers so clients need not parse prose."
+      "A machine-readable cause. `reason` is a closed vocabulary: rejection reasons are shared with the " +
+        "`ingest_events_rejected_total{reason}` metric, authentication reasons are `scope-missing` or " +
+        "`credential-invalid`; `metadata` carries the numbers so clients need not parse prose."
     )
 
   given Schema[ErrorBody] = Schema
@@ -301,9 +302,9 @@ object Endpoints:
   /** Everything this API serves, for documentation and for routing. */
   val all: List[AnyEndpoint] = List(createEvent, batchCreateEvents, validateEvent)
 
-/** The endpoints bound to [[IngestionService]] and to the token verifier.
+/** The endpoints bound to [[IngestionService]], the token verifier and `AuthMetrics`.
   *
-  * A class rather than an object because both are constructor dependencies: wolfram has no global state, and a
+  * A class rather than an object because all three are constructor dependencies: wolfram has no global state, and a
   * singleton holding a Kafka producer would make the whole HTTP layer untestable and un-restartable.
   */
 final class IngestApi(service: IngestionService, verifier: JwtVerifier, auth: AuthMetrics)(using ExecutionContext):

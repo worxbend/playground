@@ -56,10 +56,12 @@ final case class Event(
 
 /** One machine-readable cause, in the shape of `google.rpc.ErrorInfo` (AIP-193).
   *
-  * **`reason` is the closed-set value a client may branch on**, and it is deliberately the same vocabulary as the
-  * `ingest.events.rejected{reason}` metric tag: an operator reading a dashboard and a client reading an error are then
-  * looking at the same word for the same condition. `metadata` carries the numbers — the limit that was exceeded, the
-  * window that was missed — because putting them only in the prose message forces clients to parse English.
+  * **`reason` is the closed-set value a client may branch on.** Rejection reasons are deliberately the same vocabulary
+  * as the `ingest.events.rejected{reason}` metric tag (`Meters.Reasons`): an operator reading a dashboard and a client
+  * reading an error are then looking at the same word for the same condition. Authentication reasons are
+  * `scope-missing` (`Meters.AuthReasons`) or `credential-invalid`. `metadata` carries the numbers — the limit that was
+  * exceeded, the window that was missed — because putting them only in the prose message forces clients to parse
+  * English.
   */
 final case class ErrorInfo(reason: String, domain: String, metadata: Map[String, String]) derives Codec.AsObject
 

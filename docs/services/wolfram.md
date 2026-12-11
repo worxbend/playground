@@ -378,12 +378,15 @@ acknowledgement.
 
 **Shutdown order** (`WolframApp.close`, run from a JVM shutdown hook): HTTP server → publisher → telemetry →
 Vert.x. The publisher itself shuts the sender queue down first (no new records), then `flush()`es — those are
-records a client is *already holding a 200 for*, and dropping them would make the API a liar — then closes the
-producer with a bounded timeout so an unreachable broker cannot hold a rolling deploy open. Telemetry closes after
-the drain, not before, so the drain is the one part of shutdown that still has metrics and spans. Each step is
-bounded at 10 s. If the sender queue cannot drain in 5 s the remaining tasks are abandoned and the count is
-written to **stderr** deliberately — records have been lost and the operator needs to know even if logging is
-already torn down.
+in-flight produces whose client is still waiting for the ack, or was cut off when the server closed, and dropping
+them would lose events that may already be durable — then closes the producer with a bounded timeout so an
+unreachable broker cannot hold a rolling deploy open. Telemetry closes after the drain, not before, so the drain is
+the one part of shutdown that still has metrics and spans. The bounds differ per step: server close and Vert.x close
+10 s each; the publisher 5 s for the prober and 5 s for the sender queue, then `flush()`, which has no timeout of its
+own and is bounded only by `delivery.timeout.ms` (`KAFKA_DELIVERY_TIMEOUT`), then `close` (`KAFKA_CLOSE_TIMEOUT`);
+telemetry by the tracer's exporter-drain bound. If the sender queue cannot drain in 5 s the remaining tasks are
+abandoned and the count is written to **stderr** deliberately — records have been lost and the operator needs to
+know even if logging is already torn down.
 
 ---
 

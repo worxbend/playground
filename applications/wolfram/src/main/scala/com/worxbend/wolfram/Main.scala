@@ -76,7 +76,9 @@ final class WolframApp private (
 
 object WolframApp:
 
-  /** Bound on each shutdown step, so an unresponsive dependency cannot hold a rolling deploy open. */
+  /** Bound on each Vert.x shutdown step (server close, Vert.x close), so an unresponsive dependency cannot hold a
+    * rolling deploy open. The publisher and telemetry carry their own bounds.
+    */
   private val ShutdownTimeoutSeconds: Long = 10L
 
   /** How long to wait for the listener to bind before declaring the boot failed. */
