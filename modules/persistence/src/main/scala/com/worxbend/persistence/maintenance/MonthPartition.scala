@@ -151,7 +151,7 @@ object MonthPartition:
   * is the part that is easy to get subtly wrong and cheap to test exhaustively, while `CREATE TABLE` needs a database
   * and a Docker daemon.
   */
-object PartitionCalendar:
+private[persistence] object PartitionCalendar:
 
   /** The months that must have a partition: the current one plus `monthsAhead` following it.
     *

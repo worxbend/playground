@@ -218,7 +218,7 @@ object HistogramRequest:
     * hours, so two charts of overlapping windows cannot be compared and no bar lines up with anything a human reads off
     * a clock.
     */
-  val Ladder: Vector[FiniteDuration] = Vector(
+  private[persistence] val Ladder: Vector[FiniteDuration] = Vector(
     1.second,
     5.seconds,
     15.seconds,
@@ -240,7 +240,7 @@ object HistogramRequest:
     * hold, which is a shade over 292 years. `FiniteDuration` is nanosecond-backed, so anything wider throws from its
     * own constructor — a bucket width is not the place to discover that.
     */
-  val MaxWidth: FiniteDuration =
+  private[persistence] val MaxWidth: FiniteDuration =
     val rung = Ladder.last.toSeconds
     ((Long.MaxValue / 1000000000L) / rung * rung).seconds
 
@@ -257,7 +257,7 @@ object HistogramRequest:
     * filter's timestamps: the cap is a property of the histogram, and a caller building a `HistogramRequest` from
     * `OffsetDateTime`s that never came from a URL must not be able to defeat it.
     */
-  def widthFor(from: OffsetDateTime, until: OffsetDateTime): FiniteDuration =
+  private[persistence] def widthFor(from: OffsetDateTime, until: OffsetDateTime): FiniteDuration =
     val span = math.max(1L, coveredSeconds(Duration.between(from, until)))
     Ladder.find(step => span / step.toSeconds <= MaxBuckets).getOrElse(beyondLadder(span))
 

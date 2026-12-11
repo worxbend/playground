@@ -66,7 +66,7 @@ final case class RefreshReport(rows: Long, concurrent: Boolean)
 final class RollupRefresh(dataSource: DataSource) extends StrictLogging:
 
   /** The lease. Distinct from the partition job's — see [[AdvisoryLock.Rollup]] for why they must not share one. */
-  val lock: AdvisoryLock = AdvisoryLock(dataSource, AdvisoryLock.Rollup)
+  private[persistence] val lock: AdvisoryLock = AdvisoryLock(dataSource, AdvisoryLock.Rollup)
 
   /** One refresh, under the advisory lock. `None` means another replica is already refreshing.
     *
@@ -120,10 +120,10 @@ object RollupRefresh:
   private val View: String = s"$Schema.$Name"
 
   /** Legal only because of `event_rollup_hourly_uk`. See the class Scaladoc. */
-  val RefreshConcurrently: String = s"REFRESH MATERIALIZED VIEW CONCURRENTLY $View"
+  private[persistence] val RefreshConcurrently: String = s"REFRESH MATERIALIZED VIEW CONCURRENTLY $View"
 
   /** The fallback for a view that has never held data, which `CONCURRENTLY` refuses to touch. */
-  val RefreshBlocking: String = s"REFRESH MATERIALIZED VIEW $View"
+  private[persistence] val RefreshBlocking: String = s"REFRESH MATERIALIZED VIEW $View"
 
   private val IsPopulated: String =
     "SELECT c.relispopulated FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +

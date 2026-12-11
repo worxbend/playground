@@ -43,7 +43,7 @@ import scala.util.control.NonFatal
   *   the ordinal within that namespace. Never reuse one for a different job — the reused number would make the new job
   *   and the old one mutually exclusive across a rolling deploy for no visible reason.
   */
-final case class LockKey(namespace: Int, job: Int)
+final private[persistence] case class LockKey(namespace: Int, job: Int)
 
 /** A non-blocking, session-scoped exclusive lease over one database.
   *
@@ -61,7 +61,7 @@ final case class LockKey(namespace: Int, job: Int)
   * behind on a *pooled* connection is not cleaned up until that physical connection is retired (`max-lifetime`, 25
   * minutes here), during which every replica skips every cycle and nothing looks broken.
   */
-final class AdvisoryLock(dataSource: DataSource, val key: LockKey) extends StrictLogging:
+final private[persistence] class AdvisoryLock(dataSource: DataSource, val key: LockKey) extends StrictLogging:
 
   /** Runs `body` under the lock on a dedicated connection, or returns `None` if another session holds it.
     *
@@ -96,7 +96,7 @@ final class AdvisoryLock(dataSource: DataSource, val key: LockKey) extends Stric
       statement.setInt(2, key.job)
       Using.resource(statement.executeQuery())(results => results.next() && results.getBoolean(1))
 
-object AdvisoryLock:
+private[persistence] object AdvisoryLock:
 
   /** This application's slice of the cluster-wide advisory-lock space. An arbitrary constant, fixed forever: changing
     * it during a rolling deploy would let the old and the new replicas run the same job at the same time, which is the

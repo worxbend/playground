@@ -69,7 +69,8 @@ final class AdvisoryLockSuite extends munit.FunSuite:
 
   test("a lock that was never acquired is never released"):
     // An unbalanced release is not harmless: PostgreSQL warns, and in a reentrant nesting it drops a lock the outer
-    // caller still holds.
+    // caller still holds. The exact List("acquire") also pins a single attempt: a try-lock that retried would be a
+    // blocking lock.
     val recorder = Recorder(granted = false)
     val _ = AdvisoryLock.guarded(() => recorder.acquire(), () => recorder.release())(())
     assertEquals(recorder.events.toList, List("acquire"))
@@ -84,11 +85,6 @@ final class AdvisoryLockSuite extends munit.FunSuite:
         throw IllegalStateException("the partition job failed")
     assertEquals(failure.getMessage, "the partition job failed")
     assertEquals(recorder.events.toList, List("acquire", "body", "release"))
-
-  test("acquisition is attempted exactly once — a try-lock that retried would be a blocking lock"):
-    val recorder = Recorder(granted = false)
-    val _ = AdvisoryLock.guarded(() => recorder.acquire(), () => recorder.release())(())
-    assertEquals(recorder.events.count(_ == "acquire"), 1)
 
   test("the two jobs take different keys, so a long refresh cannot lock out partition creation"):
     // A missing partition is a hard ingest failure; a stale rollup is a slightly old dashboard. Sharing one key would

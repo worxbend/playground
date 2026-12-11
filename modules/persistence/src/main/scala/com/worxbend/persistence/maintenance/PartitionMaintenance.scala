@@ -127,8 +127,8 @@ final case class PartitionReport(
   */
 final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy) extends StrictLogging:
 
-  /** The lease. Public so a caller can reason about (and a test can contend for) the exact lock this job takes. */
-  val lock: AdvisoryLock = AdvisoryLock(dataSource, AdvisoryLock.Partitions)
+  /** The lease. Visible to this module's tests so they can contend for this job's exact lock; not a caller hook. */
+  private[persistence] val lock: AdvisoryLock = AdvisoryLock(dataSource, AdvisoryLock.Partitions)
 
   /** One pass, under the advisory lock.
     *
@@ -295,7 +295,7 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
 object PartitionMaintenance:
 
   /** `duplicate_table` — the partition is already there. */
-  val DuplicateTable: String = "42P07"
+  private[persistence] val DuplicateTable: String = "42P07"
 
   /** `check_violation` — PostgreSQL's answer when the `DEFAULT` partition holds rows the new bound would claim. */
   private val CheckViolation: String = "23514"
