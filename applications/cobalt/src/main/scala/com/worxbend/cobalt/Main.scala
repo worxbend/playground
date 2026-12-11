@@ -271,13 +271,7 @@ object CobaltApp extends StrictLogging:
       )
       val adminServer = AdminServer(routes, config.server.host, config.server.port)
       bindAdmin(adminServer, shutdown, blockingIo)
-      logger.info(
-        if config.auth.enabled then
-          s"admin authentication: ${config.auth.algorithm}, scopes " +
-            s"${config.auth.scopeFor(AdminScope.Read).getOrElse("<any>")}/" +
-            s"${config.auth.scopeFor(AdminScope.Write).getOrElse("<any>")}"
-        else "admin authentication: DISABLED — /admin is open to anyone who can reach this port"
-      )
+      logger.info(config.auth.summary)
       CobaltApp(adminServer, supervisor, system)
     catch case NonFatal(error) => abortStart(openedSystem.get(), () => closeOpened(), error)
 

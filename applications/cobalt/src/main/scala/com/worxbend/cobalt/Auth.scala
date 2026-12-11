@@ -125,6 +125,16 @@ final case class AuthConfig(
 
   private def redact(value: Option[String]): String = value.fold("<unset>")(_ => "<redacted>")
 
+  /** The boot log line: what the admin surface verifies, or that it verifies nothing.
+    *
+    * Owned here rather than in `Main` so the wording of the disabled warning lives next to the flag it describes.
+    */
+  def summary: String =
+    if enabled then
+      s"admin authentication: $algorithm, scopes " +
+        s"${scopeFor(AdminScope.Read).getOrElse("<any>")}/${scopeFor(AdminScope.Write).getOrElse("<any>")}"
+    else "admin authentication: DISABLED — /admin is open to anyone who can reach this port"
+
   /** The scope one class of operation is configured with, or `None` when this deployment configured it away. */
   def scopeFor(scope: AdminScope): Option[String] =
     val configured = scope match
@@ -180,8 +190,7 @@ final case class AuthConfig(
   */
 final class JwtVerifier private (
   config: AuthConfig,
-  algorithm: JwsAlgorithm,
-  key: Either[Array[Byte], PublicKey],
+  keying: JwtVerifier.Keying,
   clock: Clock
 ):
 
@@ -191,19 +200,27 @@ final class JwtVerifier private (
     * because "you sent no Authorization header" and "your token is corrupt" are different things to be told.
     */
   def verify(token: Option[String], required: Set[String]): Either[AuthProblem, Principal] =
-    if !config.enabled then Right(JwtVerifier.Anonymous)
-    else
-      token.map(_.trim).filter(_.nonEmpty) match
-        case None         => Left(AuthProblem.Unauthenticated("no bearer token"))
-        case Some(bearer) =>
-          for
-            parts <- split(bearer)
-            _ <- checkHeader(parts.header)
-            _ <- checkSignature(parts)
-            claims <- decodeJson(parts.payload, "claims")
-            principal <- checkClaims(claims)
-            allowed <- authorise(principal, required)
-          yield allowed
+    keying match
+      case JwtVerifier.Keying.Disabled           => Right(JwtVerifier.Anonymous)
+      case JwtVerifier.Keying.Hmac(algorithm, _) => verifyBearer(token, required, algorithm)
+      case JwtVerifier.Keying.Rsa(algorithm, _)  => verifyBearer(token, required, algorithm)
+
+  private def verifyBearer(
+    token: Option[String],
+    required: Set[String],
+    algorithm: JwsAlgorithm
+  ): Either[AuthProblem, Principal] =
+    token.map(_.trim).filter(_.nonEmpty) match
+      case None         => Left(AuthProblem.Unauthenticated("no bearer token"))
+      case Some(bearer) =>
+        for
+          parts <- split(bearer)
+          _ <- checkHeader(parts.header, algorithm)
+          _ <- checkSignature(parts)
+          claims <- decodeJson(parts.payload, "claims")
+          principal <- checkClaims(claims)
+          allowed <- authorise(principal, required)
+        yield allowed
 
   /** Splits the compact serialisation, bounding the work before any of it happens.
     *
@@ -232,7 +249,7 @@ final class JwtVerifier private (
     * Adopting it is the `alg: none` family of attacks and the RSA-public-key-as-HMAC-secret confusion that follows from
     * letting a caller choose the algorithm's *family*. Comparison is case-sensitive because the JWS registry is.
     */
-  private def checkHeader(encoded: String): Either[AuthProblem, Unit] =
+  private def checkHeader(encoded: String, algorithm: JwsAlgorithm): Either[AuthProblem, Unit] =
     for
       json <- decodeJson(encoded, "header")
       cursor = json.hcursor
@@ -263,18 +280,20 @@ final class JwtVerifier private (
 
   private def compute(signed: Array[Byte], signature: Array[Byte]): Either[AuthProblem, Boolean] =
     try
-      key match
-        case Left(secret) =>
+      keying match
+        case JwtVerifier.Keying.Hmac(algorithm, secret) =>
           val mac = Mac.getInstance(algorithm.jcaName)
           mac.init(SecretKeySpec(secret, algorithm.jcaName))
           // Constant-time. `sameElements` returns on the first differing byte, which is a byte-at-a-time oracle for
           // the expected MAC over enough requests — the one timing channel a verifier can actually be attacked through.
           Right(MessageDigest.isEqual(mac.doFinal(signed), signature))
-        case Right(publicKey) =>
+        case JwtVerifier.Keying.Rsa(algorithm, publicKey) =>
           val rsa = Signature.getInstance(algorithm.jcaName)
           rsa.initVerify(publicKey)
           rsa.update(signed)
           Right(rsa.verify(signature))
+        // Unreachable: `verify` answers a disabled verifier before any signature is read.
+        case JwtVerifier.Keying.Disabled => Left(unauthenticated("the signature could not be checked"))
     catch
       // The key is in scope here, so nothing about the failure is repeated to the caller beyond the fact of it.
       case NonFatal(_) => Left(unauthenticated("the signature could not be checked"))
@@ -379,6 +398,17 @@ object JwtVerifier:
   /** The largest bearer token this service will look at. See [[JwtVerifier.split]] for why it is checked first. */
   val MaxTokenChars: Int = 8192
 
+  /** The key material, paired with the one algorithm it is used with.
+    *
+    * One ADT rather than an algorithm field beside an `Either` of keys: the two fields could disagree (an RSA algorithm
+    * holding an HMAC secret), and a disabled verifier had to carry an invented HS256 key to fill them. Here every value
+    * is a pairing that `from` accepted, and "disabled" is a case rather than a fake key.
+    */
+  private enum Keying:
+    case Disabled
+    case Hmac(algorithm: JwsAlgorithm, secret: Array[Byte])
+    case Rsa(algorithm: JwsAlgorithm, key: PublicKey)
+
   private val byName: Map[String, JwsAlgorithm] = JwsAlgorithm.values.map(a => a.jwsName -> a).toMap
 
   /** The algorithm names this service accepts, for the error message and for a test to assert against. */
@@ -391,7 +421,7 @@ object JwtVerifier:
     *   the wall clock cannot be tested for expiry without sleeping.
     */
   def from(config: AuthConfig, clock: Clock = Clock.systemUTC()): Either[String, JwtVerifier] =
-    if !config.enabled then Right(new JwtVerifier(config, JwsAlgorithm.HS256, Left(Array.emptyByteArray), clock))
+    if !config.enabled then Right(new JwtVerifier(config, Keying.Disabled, clock))
     else
       byName.get(config.algorithm.trim.toUpperCase(Locale.ROOT)) match
         case None =>
@@ -412,7 +442,7 @@ object JwtVerifier:
                   s"${algorithm.jwsName} needs at least $MinimumSecretLength"
               )
             case Some(secret) =>
-              Right(new JwtVerifier(config, algorithm, Left(secret.getBytes(UTF_8)), clock))
+              Right(new JwtVerifier(config, Keying.Hmac(algorithm, secret.getBytes(UTF_8)), clock))
         case Some(algorithm) =>
           config.publicKey.map(_.trim).filter(_.nonEmpty) match
             case None =>
@@ -421,7 +451,7 @@ object JwtVerifier:
                   "set ADMIN_AUTH_PUBLIC_KEY"
               )
             case Some(pem) =>
-              parsePublicKey(pem).map(publicKey => new JwtVerifier(config, algorithm, Right(publicKey), clock))
+              parsePublicKey(pem).map(publicKey => new JwtVerifier(config, Keying.Rsa(algorithm, publicKey), clock))
 
   /** Reads an X.509 `SubjectPublicKeyInfo` PEM, with or without its armour and with any line wrapping.
     *
@@ -485,10 +515,10 @@ final class AdminAuth(verifier: JwtVerifier, config: AuthConfig):
     */
   def authorise(headers: Map[String, collection.Seq[String]], required: AdminScope): Either[AdminReply, Principal] =
     AdminAuth.bearerToken(headers) match
-      case Left(problem) => Left(AdminAuth.challenge(401, problem))
+      case Left(problem) => Left(AdminAuth.challenge(problem))
       case Right(token)  =>
         verifier.verify(token, config.acceptedScopes(required)).left.map {
-          case AuthProblem.Unauthenticated(cause) => AdminAuth.challenge(401, cause)
+          case AuthProblem.Unauthenticated(cause) => AdminAuth.challenge(cause)
           case AuthProblem.Forbidden(cause)       => AdminAuth.forbidden(cause)
         }
 
@@ -527,9 +557,9 @@ object AdminAuth:
   /** 401 with the challenge RFC 6750 §3 requires. A 401 without `WWW-Authenticate` is a protocol violation and, more
     * practically, the thing that stops `curl --oauth2-bearer` and every HTTP client library from retrying correctly.
     */
-  def challenge(status: Int, cause: String): AdminReply =
+  def challenge(cause: String): AdminReply =
     AdminReply(
-      status,
+      401,
       AdminRoutes.JsonContentType,
       AdminRoutes.errorBody(cause).noSpaces,
       Seq("www-authenticate" -> s"""Bearer realm="cobalt-admin", error="invalid_token"""")
