@@ -49,7 +49,7 @@ testable without rendering HTML.*
   whose sessions are `read-only = true` with `SET statement_timeout = '2s'`. `EventRepository.insertAll` is
   cobalt's half of the shared interface; wiring the write pool in here would give this service a capability
   nothing needs.
-- **Not a migrator.** ADR §1 assigns the Flyway migrations to this service's *repository module*, but nothing in
+- **Not a migrator.** ADR §1 (as amended) gives the migrations to cobalt, which runs them on boot; nothing in
   `applications/ferrite` calls `Migrations`. Three replicas starting together would race on the schema-history
   table, and a migration that fails halfway leaves a replica serving traffic against a schema it cannot describe.
   Migration is a deployment step; here it is cobalt's boot.

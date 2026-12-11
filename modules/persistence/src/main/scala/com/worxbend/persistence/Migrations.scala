@@ -48,10 +48,10 @@ final case class MigrationReport(
 
 /** Programmatic Flyway, callable from a service's startup and from a test.
   *
-  * **ferrite owns the migrations** (ADR §1) — cobalt and wolfram never run them, so there is exactly one writer of the
-  * schema and no ordering question at deploy time. The same entry point is reused by the `db-migrate` one-shot in
-  * compose, which runs the ferrite image in migrate mode rather than pulling the 380 MB `flyway/flyway` image for what
-  * is one JDBC call.
+  * **cobalt runs the migrations on boot** (ADR §1, as amended), before it reads or writes anything: it is the write
+  * side, so it is the service that must not start against a schema older than its own inserts. `migrate` is
+  * idempotent and Flyway's lock serialises concurrent replicas, so every cobalt replica calling it converges rather
+  * than conflicting. ferrite and wolfram never call it.
   *
   * Two configuration choices are load-bearing:
   *

@@ -56,11 +56,10 @@ trait Readiness:
 
 /** The connection pools, opened once at boot and closed on shutdown.
   *
-  * **ferrite never migrates.** ADR §1 assigns the Flyway migrations to this service's *repository module*, but running
-  * them is a deployment step, not something a web replica does on boot: three replicas starting together would race on
-  * the schema-history table, and a migration that fails halfway leaves a replica serving traffic against a schema it
-  * cannot describe. `modules/persistence` exposes `Migrations` for a deliberate operator-run job; nothing here calls
-  * it, and that is the whole of ferrite's relationship with DDL.
+  * **ferrite never migrates.** ADR §1 (as amended) gives the migrations to cobalt, which runs them on boot; nothing
+  * here calls `Migrations`, and that is the whole of ferrite's relationship with DDL. A web replica is the wrong place
+  * for it: three replicas starting together would race on the schema-history table, and a migration that fails halfway
+  * leaves a replica serving traffic against a schema it cannot describe.
   *
   * Opening eagerly is deliberate: `HikariPool.open` keeps Hikari's default `initializationFailTimeout`, so an
   * unreachable database fails at boot rather than on the first user request. A ferrite that starts without a database
