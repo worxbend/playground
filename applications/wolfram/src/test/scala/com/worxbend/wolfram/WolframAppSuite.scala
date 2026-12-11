@@ -31,9 +31,10 @@ import scala.concurrent.duration.DurationInt
 
 /** A failed start releases what it opened.
   *
-  * Telemetry is the last thing closed on every failure path, so seeing it closed proves the release ran rather than the
-  * exception escaping past it. Vert.x's threads are not daemons: a release that skipped it would leave this JVM
-  * running, which is the defect the bind test exists to catch.
+  * Seeing telemetry closed proves the release ran rather than the exception escaping past it. It does not prove Vert.x
+  * closed, because Vert.x closes after telemetry; a failed release is attached to the start error as a suppressed
+  * exception, so an empty suppressed list proves every release, Vert.x included, succeeded. Vert.x's threads are not
+  * daemons: a release that skipped it would leave this JVM running, which is the defect the bind test exists to catch.
   */
 final class WolframAppSuite extends FunSuite:
 
@@ -71,6 +72,8 @@ final class WolframAppSuite extends FunSuite:
     val closed = AtomicBoolean(false)
     val occupied = ServerSocket(0)
     try
-      val _ = intercept[Exception](WolframApp.start(config(occupied.getLocalPort), telemetry(closed)))
+      // Not BindException: on a native transport Vert.x surfaces Netty's NativeIoException instead.
+      val error = intercept[Exception](WolframApp.start(config(occupied.getLocalPort), telemetry(closed)))
       assert(closed.get(), "telemetry was left open")
+      assertEquals(error.getSuppressed.toList.map(_.getMessage), Nil, error.toString)
     finally occupied.close()

@@ -177,6 +177,9 @@ final class IngestionServiceSuite extends FunSuite:
       .fold(rejection => fail(rejection.message), identity)
     assertEquals(outcome.accepted, 1)
     assertEquals(outcome.rejected, 1)
+    assertEquals(outcome.results(0).left.map(_.reason), Left(Meters.Reasons.InvalidAttributes))
+    assert(outcome.results(1).isRight, outcome.toString)
+    assertEquals(h.publisher.published.map(e => e.id: String), Vector("b"))
 
   test("a batch with too many elements is refused as a whole"):
     val h = harness()

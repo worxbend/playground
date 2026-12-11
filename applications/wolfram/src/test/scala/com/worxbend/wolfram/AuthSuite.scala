@@ -215,7 +215,8 @@ final class AuthSuite extends FunSuite:
 
   test("an unparseable public key refuses to build"):
     val rsa = Tokens.config.copy(algorithm = "RS256", secret = None, publicKey = Some("not base64 at all !!!"))
-    assert(JwtVerifier.from(rsa).isLeft)
+    val problem = JwtVerifier.from(rsa).swap.getOrElse(fail("expected a failure"))
+    assert(problem.contains("is not a base64 X.509"), problem)
 
   test("an unknown algorithm refuses to build and names the ones that work"):
     val problem = JwtVerifier.from(Tokens.config.copy(algorithm = "HS999")).swap.getOrElse(fail("expected a failure"))

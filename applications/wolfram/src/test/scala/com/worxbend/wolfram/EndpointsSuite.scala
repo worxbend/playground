@@ -300,19 +300,22 @@ final class EndpointsSuite extends FunSuite:
 
   test("every failure renders the same envelope, whatever the status"):
     val cases = List(
-      post(single, Fixtures.structuredHeaders, "{ not json"),
-      post(single, Fixtures.structuredHeaders, """{"specversion":"1.0","id":"x"}"""),
-      post(single, Fixtures.structuredHeaders, "x" * (Fixtures.ingest.maxEventBytes.toInt + 1))
+      post(single, Fixtures.structuredHeaders, "{ not json") -> Meters.Reasons.Malformed,
+      post(single, Fixtures.structuredHeaders, """{"specversion":"1.0","id":"x"}""") ->
+        Meters.Reasons.InvalidAttributes,
+      post(single, Fixtures.structuredHeaders, "x" * (Fixtures.ingest.maxEventBytes.toInt + 1)) ->
+        Meters.Reasons.TooLarge
     )
-    cases.foreach: response =>
+    cases.foreach: (response, expectedReason) =>
       val error = json(response).hcursor.downField("error")
-      assert(error.get[Int]("code").toOption.contains(response.code.code), response.body.toString)
-      assert(error.get[String]("status").toOption.exists(_.nonEmpty), response.body.toString)
+      assertEquals(error.get[Int]("code").toOption, Some(response.code.code), response.body.toString)
+      // All three are INVALID_ARGUMENT, the oversized body included: `ApiModel.failure` maps TooLarge to it.
+      assertEquals(error.get[String]("status").toOption, Some("INVALID_ARGUMENT"), response.body.toString)
       assert(error.get[String]("message").toOption.exists(_.nonEmpty), response.body.toString)
       // `reason` is the same closed vocabulary as the Prometheus tag, which is what lets a client's error handling
       // and an operator's dashboard use the same word for the same condition.
       val reason = error.downField("details").downArray.get[String]("reason").toOption
-      assert(reason.exists(_.nonEmpty), response.body.toString)
+      assertEquals(reason, Some(expectedReason), response.body.toString)
 
   test("a created event carries its AIP-122 resource name"):
     val response = post(single, Fixtures.structuredHeaders, Fixtures.structuredBody())
