@@ -248,7 +248,7 @@ object CobaltApp extends StrictLogging:
         dataSource = pools.read.get(),
         health = health,
         validationTimeout = database.read.validationTimeout,
-        supervisorState = () => supervisorProbe.tick()
+        supervisorReadings = () => supervisorProbe.tick()
       )
       val poller = Probes.start(probes, config.lag.refreshInterval)
       closePoller.arm(poller.close())

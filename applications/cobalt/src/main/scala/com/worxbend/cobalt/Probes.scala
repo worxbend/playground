@@ -47,7 +47,7 @@ final class Probes(
   dataSource: DataSource,
   health: HealthChecks,
   validationTimeout: FiniteDuration,
-  supervisorState: () => Unit
+  supervisorReadings: () => Unit
 ) extends StrictLogging:
 
   /** One round: broker reachability, lag, then database reachability. Public so a test — and the composition root's
@@ -59,7 +59,7 @@ final class Probes(
     // The supervisor's gauges ride this tick rather than owning a scheduler: one schedule and one thread for every
     // reading that changes at this rate. They do not share lag's reads — `status` makes its own admin round trips,
     // separate from `probeBroker`'s, bounded by `ConsumerSupervisor.statusBudget`.
-    quietly("reading the supervisor state")(supervisorState())
+    quietly("reading the supervisor and DLQ readings")(supervisorReadings())
 
   /** Runs a best-effort reading, logging rather than propagating. A gauge that could not be read must not take the
     * probe's other two readings — broker and database reachability — down with it.

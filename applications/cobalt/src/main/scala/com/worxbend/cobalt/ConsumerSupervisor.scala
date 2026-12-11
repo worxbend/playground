@@ -21,6 +21,7 @@
 
 package com.worxbend.cobalt
 
+import com.typesafe.scalalogging.Logger
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Meters
@@ -29,6 +30,8 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.kafka.common.TopicPartition
+import org.apache.pekko.Done
+import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
@@ -135,7 +138,8 @@ final class ConsumerSupervisor(
     yield
       val partitions = (kafka.keySet ++ storedOffsets.keySet).toList.sortBy(p => (p.topic, p.partition))
       val positions = partitions.map: partition =>
-        val (committed, end) = kafka.getOrElse(partition, (None, None))
+        val ConsumerSupervisor.BrokerPosition(committed, end) =
+          kafka.getOrElse(partition, ConsumerSupervisor.BrokerPosition.Unknown)
         PartitionPosition(
           topic = partition.topic,
           partition = partition.partition,
@@ -256,7 +260,7 @@ final class ConsumerSupervisor(
         case SeekTarget.Stored =>
           // Blocking on the admin path only. The alternative — threading a Future through a synchronized transition —
           // would make the lock's scope a promise chain, which is how a lock stops meaning what it says.
-          val rows = scala.concurrent.Await.result(checkpoints.load(groupId), ConsumerSupervisor.StoreTimeout)
+          val rows = Await.result(checkpoints.load(groupId), ConsumerSupervisor.StoreTimeout)
           if rows.isEmpty then Left(s"no stored checkpoints for group '$groupId'; nothing to seek to")
           else Right(rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap)
     catch
@@ -303,13 +307,13 @@ final class ConsumerSupervisor(
   private def drain(into: RunState): Unit =
     transitionTo(RunState.Stopping)
     current.get().handle.foreach: handle =>
-      try scala.concurrent.Await.result(handle.drain(), ConsumerSupervisor.DrainTimeout)
+      try Await.result(handle.drain(), ConsumerSupervisor.DrainTimeout)
       catch
         case NonFatal(error) =>
           // drainAndShutdown closes the KafkaConsumer only after the stream finishes. A lock-stuck insert never
           // finishes, so the client stays open and a resume starts a second one. shutdown() closes it first.
           logger.warn(s"the consumer did not drain cleanly: ${Throwables.describe(error)}")
-          try scala.concurrent.Await.result(handle.shutdown(), ConsumerSupervisor.DrainTimeout)
+          try Await.result(handle.shutdown(), ConsumerSupervisor.DrainTimeout)
           catch
             case NonFatal(shutdownError) =>
               logger.warn(
@@ -375,12 +379,12 @@ final class ConsumerSupervisor(
       restarts = snapshot.restarts + 1
     )
 
-  /** Committed and end offsets in one pass, as `(committed, end)` per partition. */
-  private def readPositions(): Map[TopicPartition, (Option[Long], Option[Long])] =
+  /** Committed and end offsets in one pass, per partition. */
+  private def readPositions(): Map[TopicPartition, ConsumerSupervisor.BrokerPosition] =
     val committed = offsets.committed(groupId)
     val partitions = offsets.partitionsOf(topic) ++ committed.keySet
     val ends = offsets.logEnds(partitions)
-    partitions.iterator.map(p => p -> (committed.get(p), ends.get(p))).toMap
+    partitions.iterator.map(p => p -> ConsumerSupervisor.BrokerPosition(committed.get(p), ends.get(p))).toMap
 
 /** What a restart did. */
 final case class RestartOutcome(target: SeekTarget, offsets: List[SeekOffset], from: RunState)
@@ -391,11 +395,11 @@ final case class RestartOutcome(target: SeekTarget, offsets: List[SeekOffset], f
   * that needs no broker — which is the only way the pause/resume/failure transitions get covered at all.
   */
 trait ConsumerHandle:
-  def drain(): Future[org.apache.pekko.Done]
+  def drain(): Future[Done]
 
   /** Closes the Kafka client when [[drain]] does not finish. A finished drain has already closed it. */
-  def shutdown(): Future[org.apache.pekko.Done]
-  def completion: Future[org.apache.pekko.Done]
+  def shutdown(): Future[Done]
+  def completion: Future[Done]
 
 /** Makes a fresh stream. Called once per `start` or `resume`; a stream is not restartable once drained. */
 trait ConsumerFactory:
@@ -439,8 +443,16 @@ object ConsumerSupervisor:
     * [[StoreTimeout]] is the allowance for the checkpoint read: the bound the *seek* path puts on the same query,
     * borrowed here because the database offers no other number.
     */
-  def statusBudget(requestTimeout: FiniteDuration): FiniteDuration =
-    requestTimeout * StatusRoundTrips max StoreTimeout
+  def statusBudget(requestTimeout: FiniteDuration)
+    : FiniteDuration = (requestTimeout * StatusRoundTrips).max(StoreTimeout)
+
+  /** One partition's broker-side offsets. Either can be absent: a group that never committed, or an admin read that
+    * timed out for that partition. Named so `committed` and `end` cannot be swapped silently at the destructuring site.
+    */
+  final private case class BrokerPosition(committed: Option[Long], end: Option[Long])
+
+  private object BrokerPosition:
+    val Unknown: BrokerPosition = BrokerPosition(None, None)
 
   /** The supervisor's whole mutable state, as one immutable value behind one reference.
     *
@@ -465,7 +477,7 @@ object ConsumerSupervisor:
     * Used for every Kafka round trip on the status path. The state machine's answer is always available and is the more
     * important half; an admin timeout must degrade the response, not fail it.
     */
-  private[cobalt] def quietly[A](logger: com.typesafe.scalalogging.Logger, what: String)(act: => A): Option[A] =
+  private[cobalt] def quietly[A](logger: Logger, what: String)(act: => A): Option[A] =
     try Some(act)
     catch
       case NonFatal(error) =>
