@@ -62,7 +62,7 @@ final case class SearchQuery(
     * set of pairs by construction. Building the hidden fields from [[raw]] instead is what silently reset `sort` and
     * `limit` on every keystroke: `raw` is the *filter* half and never held a control at all.
     */
-  def fields: Vector[(String, String)] = fieldsOf(identity)
+  lazy val fields: Vector[(String, String)] = fieldsOf(identity)
 
   /** The one query-string builder. Everything the UI links to is `link` with a different edit.
     *
@@ -82,7 +82,7 @@ final case class SearchQuery(
     controls(versioned)
 
   /** The canonical, shareable form of "what I am looking at". */
-  def permalink: String = Query.render(fields)
+  lazy val permalink: String = Query.render(fields)
 
   /** The same query resumed from `next`. The cursor is appended after the controls, so it is always last and a
     * hand-truncated URL degrades to page one rather than to a different filter.

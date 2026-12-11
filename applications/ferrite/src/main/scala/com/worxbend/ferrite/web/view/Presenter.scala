@@ -208,20 +208,17 @@ object Presenter:
     * produce a URL the filter codec cannot express.
     */
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
+    val floor = query.severityFloor
     FacetSpecs.map { case FacetSpec(dimension, key, label) =>
-      val selected = Query.values(query.raw, key).toSet
+      val state = entryState(query, floor, dimension, key)
       val entries = source.dimensions.getOrElse(dimension, Vector.empty).map { value =>
-        val isSelected =
-          if dimension == FacetDimension.Severity then
-            // Both sides canonicalised, so `>=warning` in the URL recognises the `warn` entry it selected.
-            query.severityFloor.exists(floor => SearchQuery.parseSeverity(value.value).contains(floor))
-          else selected.contains(value.value)
+        val (isSelected, url) = state(value.value)
         FacetEntry(
           value = value.value,
           label = value.value,
           count = facetCount(value.count, source.capped),
           selected = isSelected,
-          url = facetLink(query, dimension, key, value.value, isSelected).map(Urls.events)
+          url = url.map(Urls.events)
         )
       }
       Facet(key = key, label = label, entries = entries)
@@ -253,23 +250,27 @@ object Presenter:
   private def facetCount(count: Long, capped: Boolean): String =
     if capped then s"${Format.count(count)}+" else Format.count(count)
 
-  /** The search one facet value stands for, or `None` when the grammar cannot express it.
+  /** Whether one facet value is selected, and the search it stands for — `None` when the grammar cannot express it.
     *
-    * Severity is the case that forces the `Option`, and the guard is
-    * [[com.worxbend.ferrite.search.SearchQuery.severityAtLeast]] — the same one [[OverviewPresenter.link]] uses,
-    * because it is the same fact about the same grammar and this panel is where a private second copy of it went
-    * missing.
+    * Decided once per dimension, because severity differs in both halves at once. Its selection compares canonicalised
+    * levels, so `>=warning` in the URL recognises the `warn` entry it selected; its link is the floor rather than a
+    * toggle, and the guard that forces the `Option` is [[com.worxbend.ferrite.search.SearchQuery.severityAtLeast]] —
+    * the same one [[OverviewPresenter.link]] uses, because it is the same fact about the same grammar and this panel is
+    * where a private second copy of it went missing.
     */
-  private def facetLink(
+  private def entryState(
     query: SearchQuery,
+    floor: Option[Severity],
     dimension: FacetDimension,
-    key: String,
-    value: String,
-    selected: Boolean
-  ): Option[String] =
-    if dimension != FacetDimension.Severity then Some(query.toggled(key, value))
-    else if selected then Some(query.withoutSeverity)
-    else query.severityAtLeast(value)
+    key: String
+  ): String => (Boolean, Option[String]) =
+    if dimension == FacetDimension.Severity then
+      value =>
+        val selected = floor.exists(level => SearchQuery.parseSeverity(value).contains(level))
+        (selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
+    else
+      val selected = Query.values(query.raw, key).toSet
+      value => (selected.contains(value), Some(query.toggled(key, value)))
 
   // ---------------------------------------------------------------------------------------------------------------
   // Filter bar
@@ -325,14 +326,14 @@ object Presenter:
     * "Any". A dropdown that shows "Any" for an applied filter is not merely wrong on screen: the next submit sends what
     * it is showing, which is how a filter the user never touched disappears.
     */
-  def severities(query: SearchQuery): Vector[SeverityOption] =
+  private def severities(query: SearchQuery): Vector[SeverityOption] =
     val floor = query.severityFloor
     SeverityOption("", "Any", floor.isEmpty) +:
       Severity.values.toVector.map { level =>
         SeverityOption(s"${SearchQuery.AtLeast}${level.label}", level.label, floor.contains(level))
       }
 
-  def chips(query: SearchQuery): Vector[Chip] =
+  private def chips(query: SearchQuery): Vector[Chip] =
     ChipKeys.flatMap(key =>
       Query.values(query.raw, key).map(value => Chip(key, value, Urls.events(query.without(key, value))))
     )

@@ -188,8 +188,9 @@ object OverviewPresenter:
     * facet panel needs the same one and having written it twice is how that panel came to be shipped without it.
     */
   def link(dimension: RollupDimension, value: String, base: SearchQuery): Option[String] = dimension match
-    case RollupDimension.Severity => base.severityAtLeast(value)
-    case _                        => Option.when(value.nonEmpty)(base.toggled(dimension.filterKey, value))
+    case RollupDimension.Severity                      => base.severityAtLeast(value)
+    case RollupDimension.Type | RollupDimension.Source =>
+      Option.when(value.nonEmpty)(base.toggled(dimension.filterKey, value))
 
   /** The window every link on the page carries.
     *
