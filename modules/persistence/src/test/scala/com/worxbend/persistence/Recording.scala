@@ -171,7 +171,11 @@ object SqlText:
     */
   def assertWellFormed(frag: Frag, clue: String)(using munit.Location): Unit =
     val sql = frag.sqlString
-    munit.Assertions.assertEquals(placeholders(sql), frag.params.size, s"$clue: placeholder/parameter mismatch in: $sql")
+    munit.Assertions.assertEquals(
+      placeholders(sql),
+      frag.params.size,
+      s"$clue: placeholder/parameter mismatch in: $sql"
+    )
     val (next, bindings) = Recording.bind(frag)
     munit.Assertions.assertEquals(bindings.positions, (1 to frag.params.size).toVector, s"$clue: $sql")
     munit.Assertions.assertEquals(next, frag.params.size + 1, s"$clue: $sql")

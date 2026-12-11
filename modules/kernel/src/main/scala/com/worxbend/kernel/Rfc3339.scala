@@ -69,6 +69,16 @@ object Rfc3339:
   def inRange(value: OffsetDateTime): Boolean =
     value.getYear >= MinYear && value.getYear <= MaxYear
 
+  /** Clamps to RFC 3339's first instant, so a caller stepping a window back past [[MinYear]] keeps it renderable. */
+  def atOrAfterMin(value: OffsetDateTime): OffsetDateTime =
+    val floor = OffsetDateTime.of(MinYear, 1, 1, 0, 0, 0, 0, value.getOffset)
+    if value.isBefore(floor) then floor else value
+
+  /** Clamps to RFC 3339's last instant, so a caller stepping a window past [[MaxYear]] keeps its links renderable. */
+  def atOrBeforeMax(value: OffsetDateTime): OffsetDateTime =
+    val ceiling = OffsetDateTime.of(MaxYear, 12, 31, 23, 59, 59, 999_999_999, value.getOffset)
+    if value.isAfter(ceiling) then ceiling else value
+
   private val formatter: DateTimeFormatter =
     DateTimeFormatterBuilder()
       .appendPattern("uuuu-MM-dd'T'HH:mm:ss")

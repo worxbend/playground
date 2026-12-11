@@ -120,7 +120,7 @@ final class PresentationSuite extends FunSuite:
 
   test("each bar narrows the search to its own half-open window"):
     val query = SearchQuery.parse("v=1&type=a").getOrElse(fail("query"))
-    val histogram = Presenter.histogram(Fixtures.buckets, 1.hour, now.minusHours(2), now, query)
+    val histogram = Presenter.histogram(Fixtures.buckets, 1.hour, TimeWindow(now.minusHours(2), now), query)
     assertEquals(histogram.bars.size, 3)
     assertEquals(histogram.empty, false)
     val first = histogram.bars.head
@@ -133,14 +133,14 @@ final class PresentationSuite extends FunSuite:
     val from = OffsetDateTime.parse("9999-12-31T12:00:00Z")
     val ceiling = OffsetDateTime.parse("9999-12-31T23:59:59.999999999Z")
     val late = Vector(HistogramBucket(from, 1L), HistogramBucket(from.plusHours(6), 2L))
-    val bars = Presenter.histogram(late, 6.hours, from, ceiling, query).bars
+    val bars = Presenter.histogram(late, 6.hours, TimeWindow(from, ceiling), query).bars
     val ends = bars.flatMap(bar => Query.parse(bar.url.dropWhile(_ != '?').drop(1)).toMap.get("until"))
     assertEquals(ends, Vector("9999-12-31T18:00:00Z", "9999-12-31T23:59:59.999999999Z"))
 
   test("an all-zero window is flagged rather than drawn as 90 invisible bars"):
     val query = SearchQuery.parse("").getOrElse(fail("query"))
     val flat = Fixtures.buckets.map(_.copy(count = 0L))
-    assertEquals(Presenter.histogram(flat, 1.hour, now.minusHours(2), now, query).empty, true)
+    assertEquals(Presenter.histogram(flat, 1.hour, TimeWindow(now.minusHours(2), now), query).empty, true)
 
   // -------------------------------------------------------------------------------------------------- facets
 

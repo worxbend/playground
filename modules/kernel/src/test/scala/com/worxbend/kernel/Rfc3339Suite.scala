@@ -75,6 +75,16 @@ final class Rfc3339Suite extends munit.ScalaCheckSuite:
     assert(!Rfc3339.inRange(OffsetDateTime.MAX))
     assert(!Rfc3339.inRange(OffsetDateTime.MIN))
 
+  test("atOrAfterMin clamps below year 0000 to its first instant and leaves an in-range value alone"):
+    val first = OffsetDateTime.parse("0000-01-01T00:00:00Z")
+    assertEquals(Rfc3339.atOrAfterMin(first.minusSeconds(1)), first)
+    assertEquals(Rfc3339.atOrAfterMin(first), first)
+
+  test("atOrBeforeMax clamps past year 9999 to its last instant and leaves an in-range value alone"):
+    val last = OffsetDateTime.parse("9999-12-31T23:59:59.999999999Z")
+    assertEquals(Rfc3339.atOrBeforeMax(last.plusNanos(1)), last)
+    assertEquals(Rfc3339.atOrBeforeMax(last), last)
+
   test("render refuses an expanded year and a non-zero offset second"):
     intercept[IllegalArgumentException](Rfc3339.render(OffsetDateTime.parse("+10000-01-01T00:00:00Z")))
     intercept[IllegalArgumentException](

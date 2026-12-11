@@ -170,9 +170,9 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
       (from, until)
     }
     val (from, until) = bounds.getOrElse((None, None))
-    val start = from.getOrElse(atOrAfterMinYear(until.getOrElse(now).minusSeconds(DefaultWindow.toSeconds)))
+    val start = from.getOrElse(Rfc3339.atOrAfterMin(until.getOrElse(now).minusSeconds(DefaultWindow.toSeconds)))
     val end = until.getOrElse(
-      if start.isAfter(now) then atOrBeforeMaxYear(start.plusSeconds(DefaultWindow.toSeconds)) else now
+      if start.isAfter(now) then Rfc3339.atOrBeforeMax(start.plusSeconds(DefaultWindow.toSeconds)) else now
     )
     val endsNow = until.isEmpty && !start.isAfter(now)
     if start.isBefore(end) then TimeWindow(start, end, endsNow)
@@ -181,15 +181,6 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
 object SearchService:
 
   import scala.concurrent.duration.DurationInt
-
-  private def atOrAfterMinYear(value: OffsetDateTime): OffsetDateTime =
-    val floor = OffsetDateTime.of(Rfc3339.MinYear, 1, 1, 0, 0, 0, 0, value.getOffset)
-    if value.isBefore(floor) then floor else value
-
-  /** Clamps to RFC 3339's last instant. Shared with the histogram's bucket links, which step past the window. */
-  private[ferrite] def atOrBeforeMaxYear(value: OffsetDateTime): OffsetDateTime =
-    val ceiling = OffsetDateTime.of(Rfc3339.MaxYear, 12, 31, 23, 59, 59, 999_999_999, value.getOffset)
-    if value.isAfter(ceiling) then ceiling else value
 
   /** ADR §6.3: result totals are never `COUNT(*)`. At the cap the UI renders "10,000+", which is what Kibana and GitHub
     * ship and is honest — an exact total over a partitioned fact table is a full scan nobody reads the end of.

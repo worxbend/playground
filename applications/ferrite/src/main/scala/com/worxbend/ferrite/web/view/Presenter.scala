@@ -144,11 +144,10 @@ object Presenter:
   def histogram(
     buckets: Vector[HistogramBucket],
     width: FiniteDuration,
-    from: OffsetDateTime,
-    until: OffsetDateTime,
+    window: TimeWindow,
     query: SearchQuery
   ): Histogram =
-    chart(buckets.map(b => ChartPoint(b.bucket, b.count)), width, TimeWindow(from, until), query)
+    chart(buckets.map(b => ChartPoint(b.bucket, b.count)), width, window, query)
 
   /** One bucket of either chart, before it is scaled. `errors` is `None` for a series that has no error split — see
     * [[Bar.errors]].
@@ -193,7 +192,7 @@ object Presenter:
     * into year 10000 and throw from `Rfc3339.render`.
     */
   private[view] def bucketLink(query: SearchQuery, start: OffsetDateTime, width: FiniteDuration): String =
-    val end = SearchService.atOrBeforeMaxYear(start.plusSeconds(width.toSeconds))
+    val end = Rfc3339.atOrBeforeMax(start.plusSeconds(width.toSeconds))
     Urls.events(query.within(Rfc3339.render(start), Rfc3339.render(end)))
 
   /** The stylesheet class carrying a bar's height, on [[Format.quantisedPercent]]'s steps.
@@ -400,7 +399,7 @@ object Presenter:
     val total = Format.boundedCount(outcome.total, SearchService.TotalCap.toLong)
     Results(
       rows = rows,
-      histogram = histogram(outcome.histogram, outcome.bucketWidth, outcome.window.from, outcome.window.until, query),
+      histogram = histogram(outcome.histogram, outcome.bucketWidth, outcome.window, query),
       facets = facets(outcome.facets, query),
       totalLabel = total,
       totalIsExact = outcome.totalIsExact,
