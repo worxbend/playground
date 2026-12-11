@@ -183,6 +183,8 @@ final class BatchProcessor(
     val deadLetter = DeadLetter.of(pending.record, DecodeFailure.Unconvertible(detail), source)
     logger.error(s"record ${deadLetter.origin.dlqKey} is unpersistable and is being dead-lettered: $detail", error)
     deadLetters.publish(deadLetter).flatMap: _ =>
+      // The tag diverges from the record on purpose: the operator must tell a database refusal from a decode failure,
+      // while the DLQ record stays inside DecodeFailure's closed set.
       metrics.poison(Meters.Reasons.Unpersistable)
       write(Vector.empty, accounted)
 

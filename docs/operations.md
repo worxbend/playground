@@ -503,11 +503,13 @@ that file; below is what Prometheus actually serves. Tags listed are the ones th
 
 A panel author needs to know the whole set up front, because a value that never appears and a value that cannot
 appear look the same on a dashboard. Every set below is closed in the code — the call sites take their values from
-`Meters`, never from an exception message, and a value outside the set is a bug rather than a new label.
+`Meters` or from `DecodeFailure`'s closed enum, never from an exception message, and a value outside the set is a bug rather than a new label.
 
 | Tag | On | Values |
 | --- | --- | --- |
-| `reason` (`Reasons`) | `ingest_events_rejected_total`, `consume_records_poison_total`, `event_unrecognised_total` | `malformed`, `invalid-attributes`, `invalid-payload`, `unknown-type`, `too-large`, `unpersistable` |
+| `reason` (`Reasons`) | `ingest_events_rejected_total` | `malformed`, `invalid-attributes`, `too-large`, `unpersistable` |
+| `reason` (`Reasons`) | `event_unrecognised_total` | `unknown-type`, `invalid-payload` |
+| `reason` (`DecodeFailure` + `Reasons`) | `consume_records_poison_total` | `unknown-encoding`, `malformed-structured`, `malformed-binary`, `unconvertible`, `unpersistable` |
 | `reason` (`AuthReasons`) | `auth_decisions_total` | `absent`, `malformed`, `bad-signature`, `expired`, `not-yet-valid`, `wrong-audience`, `scope-missing`, `accepted`, `disabled` |
 | `outcome` (`Outcomes`) | produce, batch write, maintenance, lifecycle, replay | `success`, `failure`, `skipped` |
 | `command` (`Commands`) | `consume_lifecycle_commands_total` | `start`, `stop`, `pause`, `resume`, `restart`, `clear-checkpoints` |
@@ -842,19 +844,21 @@ Symptom: `sum(consume_group_lag)` rising.
 Symptom: `rate(consume_records_poison_total[15m]) > 0`.
 
 1. **Which reason?** `sum by (reason) (rate(consume_records_poison_total[15m]))`:
-   - `malformed` / `invalid-attributes` / `invalid-payload` — a producer is shipping events this build cannot
-     decode. Fix the producer; the events are recoverable from the DLQ.
-   - `unknown-type` — a `type` no consumer here recognises. Benign and transient during a rolling deploy; a
-     persistent rate means a producer shipped before its consumer.
+   - `unknown-encoding` / `malformed-structured` / `malformed-binary` — a producer defect: the record is not a
+     CloudEvent, or its JSON or binary headers are unreadable. `unknown-encoding` is most often a producer writing
+     to the wrong topic. Fix the producer; the events are recoverable from the DLQ.
+   - `unconvertible` — a readable CloudEvent whose attributes or payload this build's domain model rejects: the
+     producer and this build disagree about validity.
    - `unpersistable` — the database deterministically refused the row (SQLSTATE class 22 *data exception* or 23
      *integrity constraint*). **This is the class that includes a missing partition** — check §6.2 step 4 first,
-     because that cause dead-letters good events at full throughput.
+     because that cause dead-letters good events at full throughput. Its dead letters carry `reason`
+     `unconvertible`, so filter the DLQ by that value, not by `unpersistable`.
 2. **Read the dead letters.** cobalt serves them back on its admin port. They are structured-mode CloudEvents
    keyed `topic/partition/offset`, carrying the origin coordinates, the `reason` and a human `detail`:
 
    ```bash
    curl -s localhost:8082/admin/dlq | jq                                  # depth per partition
-   curl -s 'localhost:8082/admin/dlq/records?limit=20&reason=malformed' | jq '.records[]'
+   curl -s 'localhost:8082/admin/dlq/records?limit=20&reason=unconvertible' | jq '.records[]'
    ```
 
    The listing is bounded on purpose — an unbounded one is a way to OOM the service that is supposed to be telling
@@ -879,8 +883,8 @@ Symptom: `rate(consume_records_poison_total[15m]) > 0`.
    read what it says it would do:
 
    ```bash
-   curl -sX POST 'localhost:8082/admin/dlq:replay?limit=50&reason=malformed' | jq              # plan
-   curl -sX POST 'localhost:8082/admin/dlq:replay?limit=50&reason=malformed&dryRun=false' | jq # commit
+   curl -sX POST 'localhost:8082/admin/dlq:replay?limit=50&reason=unconvertible' | jq              # plan
+   curl -sX POST 'localhost:8082/admin/dlq:replay?limit=50&reason=unconvertible&dryRun=false' | jq # commit
    ```
 
    Watch `dlq_replay_records_total{outcome}` beside `consume_records_poison_total`: a replay whose records come

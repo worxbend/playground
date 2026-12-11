@@ -240,6 +240,9 @@ object Meters:
     *
     * The rule this encodes: a rejection reason is a *category the operator can act on*, not a diagnostic. The
     * diagnostic belongs on the log line (via [[LogContext.kv]]), where cardinality costs nothing.
+    *
+    * Not the whole vocabulary of `consume.records.poison`: a decode failure is tagged with
+    * `com.worxbend.eventing.DecodeFailure`'s own closed set, and only a database refusal adds [[Unpersistable]].
     */
   object Reasons:
     /** The bytes were not valid CloudEvents JSON / the binary headers were incomplete. */

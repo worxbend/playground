@@ -311,7 +311,8 @@ object CobaltApiDocs:
         "limit"
       ).default(0).description("Bounded by `REPLAY_MAX_RECORDS`; an over-limit request is refused, never clamped."))
       .in(query[String]("reason").default("").description(
-        "Filter by rejection reason — the same closed vocabulary as `consume_records_poison_total{reason}`."
+        "Filter by the dead letter's `reason` — `DecodeFailure`'s closed vocabulary. An unpersistable record is " +
+          "stored as `unconvertible`, though `consume_records_poison_total` counts it as `unpersistable`."
       ))
       .out(jsonBody[Json])
       .name("listDeadLetters")
