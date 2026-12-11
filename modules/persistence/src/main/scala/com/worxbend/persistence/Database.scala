@@ -114,7 +114,7 @@ object HikariPool:
     // The data source starts its pool in its constructor; a failed reflective lookup after that must not leak it.
     val source = HikariDataSource(config)
     try HikariPool(source)
-    catch case error: Throwable => Database.preserving(error)(source.close())
+    catch case error: Throwable => Throwables.preserving(error)(source.close())
 
   /** `HikariDataSource.getConnection` cannot take a timeout. The pool object that can is not part of the public type. */
   private def checkoutsOf(source: HikariDataSource): com.zaxxer.hikari.pool.HikariPool =
@@ -142,7 +142,7 @@ final class Database private (val read: HikariPool, val write: HikariPool) exten
     // Close the write pool even when the read pool throws, and keep the read failure: a throwing write.close()
     // used to replace it.
     try read.close()
-    catch case error: Throwable => Database.preserving(error)(write.close())
+    catch case error: Throwable => Throwables.preserving(error)(write.close())
     write.close()
 
 object Database:
@@ -157,9 +157,5 @@ object Database:
     val read = HikariPool.open(config, config.read, metrics)
     val write =
       try HikariPool.open(config, config.write, metrics)
-      catch case error: Throwable => Database.preserving(error)(read.close())
+      catch case error: Throwable => Throwables.preserving(error)(read.close())
     Database(read, write)
-
-  /** Runs `cleanup`, attaching its failure to `primary`, which still escapes; see [[Throwables.preserving]]. */
-  private[persistence] def preserving(primary: Throwable)(cleanup: => Unit): Nothing =
-    Throwables.preserving(primary)(cleanup)

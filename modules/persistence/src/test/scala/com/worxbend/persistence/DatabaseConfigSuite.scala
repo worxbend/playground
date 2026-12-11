@@ -87,10 +87,3 @@ final class DatabaseConfigSuite extends munit.FunSuite:
     assert(rendered.contains("observatory"), rendered)
     // And interpolation goes through the same method, which is the case that actually bites.
     assert(!s"failed to open $config".contains("hunter2-do-not-log-me"))
-
-  test("a second pool failure stays suppressed on the first"):
-    val first = new IllegalStateException("write pool")
-    val second = new IllegalStateException("read pool")
-    val thrown = intercept[IllegalStateException](Database.preserving(first)(throw second))
-    assert(thrown eq first)
-    assertEquals(thrown.getSuppressed.toSeq, Seq(second))

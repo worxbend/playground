@@ -73,11 +73,7 @@ final class AdvisoryLock(dataSource: DataSource, val key: LockKey) extends Stric
     Using.resource(dataSource.getConnection): connection =>
       AdvisoryLock.guarded(() => acquire(connection), () => release(connection))(body(connection))
 
-  private def acquire(connection: Connection): Boolean =
-    Using.resource(connection.prepareStatement("SELECT pg_try_advisory_lock(?, ?)")): statement =>
-      statement.setInt(1, key.namespace)
-      statement.setInt(2, key.job)
-      Using.resource(statement.executeQuery())(results => results.next() && results.getBoolean(1))
+  private def acquire(connection: Connection): Boolean = call(connection, "SELECT pg_try_advisory_lock(?, ?)")
 
   /** Best-effort, and logged rather than raised.
     *
@@ -88,15 +84,17 @@ final class AdvisoryLock(dataSource: DataSource, val key: LockKey) extends Stric
     */
   private def release(connection: Connection): Unit =
     try
-      val released =
-        Using.resource(connection.prepareStatement("SELECT pg_advisory_unlock(?, ?)")): statement =>
-          statement.setInt(1, key.namespace)
-          statement.setInt(2, key.job)
-          Using.resource(statement.executeQuery())(results => results.next() && results.getBoolean(1))
+      val released = call(connection, "SELECT pg_advisory_unlock(?, ?)")
       if !released then logger.warn(s"advisory lock $key was not held at release; another session may have taken it")
     catch
       case NonFatal(error) =>
         logger.warn(s"releasing advisory lock $key failed; it expires with the session", error)
+
+  private def call(connection: Connection, sql: String): Boolean =
+    Using.resource(connection.prepareStatement(sql)): statement =>
+      statement.setInt(1, key.namespace)
+      statement.setInt(2, key.job)
+      Using.resource(statement.executeQuery())(results => results.next() && results.getBoolean(1))
 
 object AdvisoryLock:
 
