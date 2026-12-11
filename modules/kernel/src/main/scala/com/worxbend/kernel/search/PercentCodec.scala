@@ -53,7 +53,7 @@ object PercentCodec:
   /** Unescaped on the way out. Beyond the unreserved set of RFC 3986 it keeps `:`, `/`, `@` and `*`, which appear in
     * every CloudEvents `source` and cannot change how a query string parses.
     */
-  val Safe: Set[Char] = (('A' to 'Z') ++ ('a' to 'z') ++ ('0' to '9')).toSet ++
+  private[search] val Safe: Set[Char] = (('A' to 'Z') ++ ('a' to 'z') ++ ('0' to '9')).toSet ++
     Set('-', '.', '_', '~', ':', '/', '@', '*')
 
   def encode(raw: String): String =

@@ -32,8 +32,7 @@ import scala.util.Try
   * the load-bearing ones: codec round-trip properties, `(source, id)` deduplication and DLQ replay identity. A defect
   * there is silent, so the representation is wrapped instead.
   *
-  * `toIArray` gives back the ADR's view for consumers that want it. The array is copied on the way in and on the way
-  * out, which is the price of immutability that actually holds.
+  * Every array is copied on the way in and on the way out, which is the price of immutability that actually holds.
   */
 final class Binary private (private val repr: Array[Byte]):
 
@@ -50,7 +49,7 @@ final class Binary private (private val repr: Array[Byte]):
     java.util.Arrays.copyOf(repr, math.min(math.max(limit, 0), repr.length))
 
   /** The ADR's `IArray[Byte]` view. */
-  def toIArray: IArray[Byte] = IArray.unsafeFromArray(repr.clone())
+  private[kernel] def toIArray: IArray[Byte] = IArray.unsafeFromArray(repr.clone())
 
   /** RFC 4648 §4 base64 with padding — the encoding CloudEvents JSON Format 1.0 mandates for `data_base64`. */
   def base64: String = Base64.getEncoder.encodeToString(repr)
@@ -71,7 +70,7 @@ object Binary:
   /** Copies, so a later mutation of `bytes` cannot retroactively change a stored event. */
   def copyOf(bytes: Array[Byte]): Binary = new Binary(bytes.clone())
 
-  def from(bytes: IArray[Byte]): Binary = new Binary(IArray.genericWrapArray(bytes).toArray)
+  private[kernel] def from(bytes: IArray[Byte]): Binary = new Binary(IArray.genericWrapArray(bytes).toArray)
 
   /** Strict base64: `Base64.getDecoder` rejects trailing garbage, which is what we want for a wire format. The throw is
     * converted here so decoding an event is never an exception at the call site.

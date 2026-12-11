@@ -91,7 +91,7 @@ final case class Envelope(
         .toMap
     val cleanPayload = payload match
       case Payload.Opaque(bytes, _) => Payload.Opaque(bytes, dataContentType.getOrElse(ContentType.OctetStream))
-      case other                    => other
+      case other @ (Payload.Structured(_) | Payload.Empty) => other
     copy(extensions = cleanExtensions, payload = cleanPayload)
 
   /** Structured-mode JSON. */
@@ -221,7 +221,7 @@ object Envelope:
       case (None, Some(json)) =>
         json.asString
           .toRight(fail(cursor, "data_base64 must be a JSON string"))
-          .flatMap(text => Binary.fromBase64(text).left.map(message => fail(cursor, message)))
+          .flatMap(refine(cursor, Binary.fromBase64))
           .map(bytes => Payload.Opaque(bytes, contentType.getOrElse(ContentType.OctetStream)))
       case (None, None) =>
         Right(Payload.Empty)
