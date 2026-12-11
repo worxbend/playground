@@ -223,6 +223,29 @@ final class ConsumerStreamSuite extends munit.FunSuite, TelemetryFixture:
     assert(second.stopped.isCompleted, "the attempt that materialised after the drain kept consuming")
     assertEquals(attempts.get(), 2)
 
+  test("a drain that lands during a restart backoff shuts down the attempt that materialised after it"):
+    val attempts = AtomicInteger(0)
+    val draining = AtomicBoolean(false)
+    val late = StoppableControl()
+    val control = AtomicReference[Consumer.Control](Consumer.NoopControl)
+    val completion = Promise[Done]()
+    val consumer = EventConsumer(control, draining, completion.future)
+    val drained = Promise[Done]()
+    val attempt = () =>
+      if attempts.getAndIncrement() == 0 then
+        Source.failed[Done](RuntimeException("broker restarted")).mapMaterializedValue(_ => FakeControl("first"))
+      else
+        // The backoff window: the dead attempt's control is still current when the drain reads it.
+        drained.completeWith(consumer.drain())
+        Source.future(late.stopped.future).mapMaterializedValue(_ => late)
+
+    val settings = RestartSettings(10.millis, 50.millis, 0.0d).withMaxRestarts(3, 1.minute)
+    val _ =
+      completion.completeWith(ConsumerStream.restarting(settings, control, draining)(attempt).runWith(Sink.ignore))
+    val _ = Await.result(drained.future, Timeout)
+
+    assertEquals(late.shutdowns.get(), 1, "the late attempt was stopped but its client was never shut down")
+
   test("restart settings carry the ADR's bounds through unchanged"):
     val settings = ConsumerStream.restartSettings(RestartConfig(1.second, 30.seconds, 0.2d, 50, 10.minutes))
     assertEquals(settings.minBackoff, 1.second)
@@ -269,9 +292,12 @@ final class ConsumerStreamSuite extends munit.FunSuite, TelemetryFixture:
   /** A `Consumer.Control` whose source runs until `stop` is called, as a live Kafka source does. */
   final class StoppableControl extends Consumer.Control:
     val stopped: Promise[Done] = Promise()
+    val shutdowns: AtomicInteger = AtomicInteger(0)
     def stop(): Future[Done] =
       val _ = stopped.trySuccess(Done)
       stopped.future
-    def shutdown(): Future[Done] = stop()
+    def shutdown(): Future[Done] =
+      val _ = shutdowns.incrementAndGet()
+      stop()
     def isShutdown: Future[Done] = stopped.future
     def metrics: Future[Map[MetricName, Metric]] = Future.successful(Map.empty)

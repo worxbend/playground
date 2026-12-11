@@ -51,7 +51,7 @@ import scala.concurrent.Future
   * attempt; see that method for the failure mode a single capture produces. `draining` is shared with it for the same
   * reason: a drain issued during a restart backoff must still stop the attempt that has not materialised yet.
   */
-final class EventConsumer private (
+final class EventConsumer private[cobalt] (
   control: AtomicReference[Consumer.Control],
   draining: AtomicBoolean,
   streamCompletion: Future[Done]
@@ -64,7 +64,10 @@ final class EventConsumer private (
 
   /** Stops fetching, finishes what is in flight, commits it, then shuts the consumer down.
     *
-    * Reads the control at call time rather than at construction time — that is the entire point of the reference.
+    * Reads the control at call time rather than at construction time — that is the entire point of the reference. In a
+    * restart backoff that read still finds the dead attempt, and the attempt that materialises after it only stops
+    * itself, so the control is read again once the stream completes and shut down. Otherwise that late attempt's
+    * `KafkaConsumer` would outlive the drain and keep its partitions. Shutting down an already shut control is a no-op.
     */
   def drain(): Future[Done] =
     logger.info("draining the Kafka consumer before shutdown")
@@ -72,6 +75,7 @@ final class EventConsumer private (
     Consumer
       .DrainingControl((control.get(), streamCompletion))
       .drainAndShutdown()
+      .flatMap(_ => control.get().shutdown())
       .map: _ =>
         logger.info("the Kafka consumer drained cleanly")
         Done

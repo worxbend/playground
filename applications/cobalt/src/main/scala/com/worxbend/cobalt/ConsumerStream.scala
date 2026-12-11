@@ -109,8 +109,9 @@ object ConsumerStream:
     *
     * **`draining` closes the backoff window.** A drain that lands between a failure and the next attempt reads the dead
     * attempt's control and stops nothing, so the next attempt would consume on undrained; each attempt therefore stops
-    * itself on materialisation once `draining` is set. Setting the control before reading the flag, while the drain
-    * sets the flag before reading the control, means at least one side always sees the other.
+    * itself on materialisation once `draining` is set. `stop` leaves the client open, so `EventConsumer.drain` shuts
+    * that attempt down once the stream completes. Setting the control before reading the flag, while the drain sets the
+    * flag before reading the control, means at least one side always sees the other.
     */
   def restarting(
     settings: RestartSettings,
