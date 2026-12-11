@@ -41,8 +41,8 @@ enum Payload:
     * base64 form because Postgres `jsonb` has no byte type.
     */
   def isJson: Boolean = this match
-    case Structured(_) => true
-    case _             => false
+    case Structured(_)        => true
+    case Opaque(_, _) | Empty => false
 
 object Payload:
 

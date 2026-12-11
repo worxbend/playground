@@ -271,13 +271,8 @@ object NumOp:
   /** Exact match on the whole symbol — `FilterQuery` extracts the full operator run first, so `=>` is rejected rather
     * than read as `=`. `=` and `<>` are accepted as the spellings a human would actually type into a URL bar.
     */
-  def parse(raw: String): Option[NumOp] = raw match
-    case ">=" => Some(Gte)
-    case "<=" => Some(Lte)
-    case "==" => Some(Eq)
-    case "!=" => Some(Ne)
-    case "<>" => Some(Ne)
-    case ">"  => Some(Gt)
-    case "<"  => Some(Lt)
-    case "="  => Some(Eq)
-    case _    => None
+  def parse(raw: String): Option[NumOp] = BySymbol.get(raw)
+
+  private val Aliases: Map[String, NumOp] = Map("<>" -> Ne, "=" -> Eq)
+
+  private val BySymbol: Map[String, NumOp] = values.iterator.map(op => op.symbol -> op).toMap ++ Aliases

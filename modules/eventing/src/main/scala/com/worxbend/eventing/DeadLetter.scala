@@ -218,8 +218,8 @@ object DeadLetter:
       Left(s"not a dead letter: type is '${envelope.eventType}', expected '$EventTypeName'")
     else
       envelope.payload match
-        case Payload.Structured(json) => decoder.decodeJson(json).left.map(_.getMessage)
-        case _                        => Left("dead-letter event carries no JSON payload")
+        case Payload.Structured(json)             => decoder.decodeJson(json).left.map(_.getMessage)
+        case Payload.Opaque(_, _) | Payload.Empty => Left("dead-letter event carries no JSON payload")
 
   private def refine[A](cursor: HCursor, f: String => Either[String, A]): String => Decoder.Result[A] =
     raw => f(raw).left.map(message => DecodingFailure(message, cursor.history))

@@ -128,7 +128,7 @@ object Observation:
             case Left(failure) if failure.reason == DecodingFailure.Reason.MissingField => Left(AbsentIdentity)
             case Left(failure)                                                          => Left(failure.getMessage)
             case Right(raw)                                                             => Subject(raw)
-        case _ => Left(AbsentIdentity)
+        case Payload.Opaque(_, _) | Payload.Empty => Left(AbsentIdentity)
 
   private def unrecognised(envelope: Envelope, reason: Option[String]): Observation =
     Unrecognised(envelope.eventType, envelope.payload, reason)

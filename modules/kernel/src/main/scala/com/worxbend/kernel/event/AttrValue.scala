@@ -68,11 +68,11 @@ enum AttrValue:
     * makes that erasure explicit and testable instead of leaving it as a surprise in a round-trip property.
     */
   def canonical: AttrValue = this match
-    case Time(v)  => Text(Rfc3339.render(v))
-    case Ref(v)   => Text(v.toString)
-    case Bytes(v) => Text(v.base64)
-    case Other(v) => AttrValue.fromJson(v)
-    case scalar   => scalar
+    case Time(v)                               => Text(Rfc3339.render(v))
+    case Ref(v)                                => Text(v.toString)
+    case Bytes(v)                              => Text(v.base64)
+    case Other(v)                              => AttrValue.fromJson(v)
+    case scalar @ (Text(_) | Num(_) | Flag(_)) => scalar
 
 object AttrValue:
 

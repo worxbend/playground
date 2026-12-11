@@ -62,7 +62,7 @@ object Fingerprint:
     */
   val Length: Int = 12
 
-  private val Pattern = "^[0-9a-f]{12}$".r
+  private val Pattern = s"^[0-9a-f]{$Length}$$".r
 
   /** The filter's `toString` is the canonical form.
     *
@@ -135,8 +135,7 @@ object Cursor:
   def decode(encoded: String, expected: Fingerprint): Either[CursorError, Cursor] =
     for
       payload <- decodeBase64(encoded)
-      fields <- split(payload)
-      cursor <- parse(fields)
+      cursor <- parse(payload)
       checked <- if cursor.fingerprint == expected then Right(cursor) else Left(CursorError.FilterChanged)
     yield checked
 
@@ -144,21 +143,19 @@ object Cursor:
     Try(String(Base64.getUrlDecoder.decode(encoded), UTF_8)).toEither.left
       .map(_ => CursorError.Malformed("not base64url"))
 
-  private def split(payload: String): Either[CursorError, Vector[String]] =
+  private def parse(payload: String): Either[CursorError, Cursor] =
     // -1 keeps trailing empty fields, so a truncated cursor fails the field count instead of quietly shrinking.
-    val fields = payload.split("\\|", -1).toVector
-    if fields.sizeIs == Fields then Right(fields)
-    else Left(CursorError.Malformed(s"expected $Fields fields, found ${fields.size}"))
-
-  private def parse(fields: Vector[String]): Either[CursorError, Cursor] =
-    for
-      _ <-
-        if fields(0) == Version then Right(())
-        else Left(CursorError.Malformed(s"unsupported version '${fields(0)}'"))
-      occurredAt <- Rfc3339.parse(fields(1)).left.map(CursorError.Malformed.apply)
-      eventUid <- uuid(fields(2))
-      fingerprint <- Fingerprint.parse(fields(3)).left.map(CursorError.Malformed.apply)
-    yield Cursor(occurredAt, eventUid, fingerprint)
+    payload.split(java.util.regex.Pattern.quote(Separator), -1).toVector match
+      case Vector(version, at, uid, fp) =>
+        for
+          _ <-
+            if version == Version then Right(())
+            else Left(CursorError.Malformed(s"unsupported version '$version'"))
+          occurredAt <- Rfc3339.parse(at).left.map(CursorError.Malformed.apply)
+          eventUid <- uuid(uid)
+          fingerprint <- Fingerprint.parse(fp).left.map(CursorError.Malformed.apply)
+        yield Cursor(occurredAt, eventUid, fingerprint)
+      case other => Left(CursorError.Malformed(s"expected $Fields fields, found ${other.size}"))
 
   private def uuid(raw: String): Either[CursorError, UUID] =
     Try(UUID.fromString(raw)).toEither.left.map(_ => CursorError.Malformed(s"'$raw' is not a UUID"))
