@@ -27,14 +27,12 @@ import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
 import com.worxbend.ferrite.search.TimeWindow
 import com.worxbend.ferrite.web.Hx
-import com.worxbend.ferrite.web.MetricsFilter
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.view.Format
 import com.worxbend.ferrite.web.view.Presenter
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
-import com.worxbend.observability.Meters
 import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.SearchPage
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -299,9 +297,6 @@ final class PresentationSuite extends FunSuite:
     val laterNow = OffsetDateTime.now(ticking)
     val labels = Presenter.results(outcome, unfiltered, laterNow).emptiness.toVector.flatMap(_.suggestions.map(_.label))
     assertEquals(labels, Vector("Widen to the last 7 days"))
-
-  test("ferrite HTTP outcomes are the shared buckets — the boundaries are MetersSuite's"):
-    assertEquals(MetricsFilter.outcome(400), Meters.HttpOutcomes.of(400))
 
   test("the results view reports an approximate total honestly"):
     val query = SearchQuery.parse("").getOrElse(fail("query"))

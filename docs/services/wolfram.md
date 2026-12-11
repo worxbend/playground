@@ -72,7 +72,7 @@ expects. Concretely:
 | AIP | What it means here |
 | --- | --- |
 | 133 / 135 | The resource is `events`. Creating one is `POST /v1/events`, and the response **is the created resource**, not a bespoke receipt. |
-| 122 | Every response carries `name: "events/{event}"`. `{event}` is the percent-encoded CloudEvents `(source, id)` pair, because that pair and not `id` alone is what the spec makes unique. |
+| 122 | Every response carries `name: "events/{event}"`. `{event}` is the CloudEvents `(source, id)` pair, each form-encoded (`URLEncoder`: a space becomes `+`) and joined with `:`, because that pair and not `id` alone is what the spec makes unique. |
 | 136 | Operations that are not standard methods are **custom methods** and use a **colon**: `POST /v1/events:batchCreate`, `POST /v1/events:validate`. |
 | 185 | The `/v1` prefix is on the path, so a proxy can route on it and a browser can be pointed at it. |
 | 193 | Every failure the API's own logic produces is one `{"error": {code, message, status, details}}` envelope. No Tapir exception or reject handler is installed, so an unexpected server exception or an unrouted method gets Tapir's default response instead. |

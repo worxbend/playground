@@ -60,19 +60,12 @@ final class MetricsFilter @Inject() (telemetry: Telemetry)(using ec: ExecutionCo
           .tag(Meters.TagKeys.Method, request.method)
           .tag(Meters.TagKeys.Uri, RouteTemplate.of(request))
           .tag(Meters.TagKeys.Status, result.header.status.toString)
-          .tag(Meters.TagKeys.Outcome, MetricsFilter.outcome(result.header.status))
+          .tag(Meters.TagKeys.Outcome, Meters.HttpOutcomes.of(result.header.status))
           .register(telemetry.registry)
           .record(System.nanoTime() - started, TimeUnit.NANOSECONDS)
         result
       }
   }
-
-object MetricsFilter:
-
-  /** Micrometer's status-class outcome bucket, from [[Meters.HttpOutcomes]], so a 400 is `CLIENT_ERROR` here and in
-    * wolfram and one dashboard query reads both services.
-    */
-  private[ferrite] def outcome(status: Int): String = Meters.HttpOutcomes.of(status)
 
 /** Path to bounded route template.
   *

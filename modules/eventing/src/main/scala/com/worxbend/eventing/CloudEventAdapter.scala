@@ -221,7 +221,7 @@ object CloudEventAdapter:
     * Total, because [[canonical]] cannot fail. A present JSON media type that does not parse is not opaque; that
     * failure is [[decodePayload]]. The recovery here exists only so a total caller still gets bytes back.
     */
-  def payloadOf(data: Option[Array[Byte]], contentType: Option[ContentType]): Payload =
+  private[eventing] def payloadOf(data: Option[Array[Byte]], contentType: Option[ContentType]): Payload =
     decodePayload(data, contentType).getOrElse(
       Payload.Opaque(
         Binary.copyOf(data.getOrElse(Array.emptyByteArray)),

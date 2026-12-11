@@ -22,6 +22,8 @@
 package com.worxbend.wolfram
 
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.kernel.event.EventId
+import com.worxbend.kernel.event.Source
 import io.circe.Codec
 import sttp.model.StatusCode
 
@@ -36,8 +38,7 @@ final case class Destination(topic: String, partition: Int, offset: Long) derive
 /** One published event, as this API represents it.
   *
   * **`name` is the resource name and it comes first, per AIP-122.** `events/{event}`, where `{event}` is the
-  * percent-encoded CloudEvents `(source, id)` pair — that pair and not `id` alone is what the specification makes
-  * unique.
+  * form-encoded CloudEvents `(source, id)` pair — that pair and not `id` alone is what the specification makes unique.
   *
   * The identity is **echoed, never assigned**. CloudEvents makes `(source, id)` the producer's contract and the whole
   * downstream deduplication story — cobalt's `ON CONFLICT DO NOTHING` — depends on this service not touching it.
@@ -143,11 +144,14 @@ object ApiModel:
 
   /** The resource name for an event, per AIP-122: `events/{event}`.
     *
-    * The id segment is `source` and `id` percent-encoded and joined, because CloudEvents guarantees uniqueness only for
-    * the pair. Encoding rather than concatenating raw matters: a `source` is a URI-reference and routinely contains
-    * `/`, which would otherwise fabricate extra path segments and make the name unparseable.
+    * The id segment is `source` and `id` encoded and joined, because CloudEvents guarantees uniqueness only for the
+    * pair. Encoding rather than concatenating raw matters: a `source` is a URI-reference and routinely contains `/`,
+    * which would otherwise fabricate extra path segments and make the name unparseable.
+    *
+    * The encoding is `URLEncoder`'s form encoding, not RFC 3986 percent-encoding: a space becomes `+`, so a client
+    * splitting the name must decode each segment with a form decoder.
     */
-  def resourceName(source: String, id: String): String =
+  def resourceName(source: Source, id: EventId): String =
     def encode(value: String): String =
       java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)
     s"$Collection/${encode(source)}:${encode(id)}"

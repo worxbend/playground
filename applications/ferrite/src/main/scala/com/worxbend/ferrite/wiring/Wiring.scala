@@ -81,7 +81,7 @@ final class Databases @Inject() (
     * integration run can override `database.jdbc-url` with `GuiceApplicationBuilder.configure(...)` and have it
     * honoured — `ConfigSource.default` re-reads the classpath and would silently ignore the override.
     */
-  val config: DatabaseConfig =
+  private val config: DatabaseConfig =
     DatabaseConfig
       .load(ConfigSource.fromConfig(configuration.underlying))
       .fold(

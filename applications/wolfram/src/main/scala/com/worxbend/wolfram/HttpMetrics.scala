@@ -50,9 +50,6 @@ import sttp.tapir.server.metrics.Metric
   */
 object HttpMetrics:
 
-  /** Micrometer's conventional outcome bucket, shared with ferrite through [[Meters.HttpOutcomes]]. */
-  private[wolfram] def outcome(status: Int): String = Meters.HttpOutcomes.of(status)
-
   /** The route template a request matched, e.g. `/v1/events:batchCreate`.
     *
     * Tapir's own rendering, not a reconstruction. It is the *template* and never the concrete path, which is what keeps
@@ -74,7 +71,7 @@ object HttpMetrics:
           Meters.TagKeys.Status,
           status.toString,
           Meters.TagKeys.Outcome,
-          outcome(status)
+          Meters.HttpOutcomes.of(status)
         )
       )
       .record(nanos, TimeUnit.NANOSECONDS)

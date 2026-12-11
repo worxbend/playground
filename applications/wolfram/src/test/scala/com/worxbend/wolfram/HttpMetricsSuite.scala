@@ -39,9 +39,6 @@ final class HttpMetricsSuite extends FunSuite:
     assertEquals(HttpMetrics.route(Endpoints.batchCreateEvents), "/v1/events:batchCreate")
     assertEquals(HttpMetrics.route(Endpoints.validateEvent), "/v1/events:validate")
 
-  test("outcome buckets are the shared ones — the boundaries are MetersSuite's"):
-    assertEquals(HttpMetrics.outcome(400), Meters.HttpOutcomes.of(400))
-
   test("a recorded request lands on the shared meter name with the shared tag keys"):
     val registry = SimpleMeterRegistry()
     HttpMetrics.record(registry, "POST", "/events", 202, 1_000_000L)
