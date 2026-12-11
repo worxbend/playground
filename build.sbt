@@ -199,7 +199,7 @@ lazy val eventing = library("eventing")
   .dependsOn(kernel % "compile->compile;test->test")
   .settings(
     libraryDependencies ++= cloudEvents ++ Seq(kafkaClients),
-    libraryDependencies += "io.opentelemetry" % "opentelemetry-api" % Versions.OpenTelemetry,
+    libraryDependencies += otelApi,
     // Lets the trace-propagation test assert on a recorded span rather than on
     // the propagated header text alone.
     libraryDependencies += otelTesting,

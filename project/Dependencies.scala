@@ -119,6 +119,9 @@ object Dependencies:
 
   // --- modules/observability ---
 
+  // Declared before `observability` so object initialisation does not read it as null.
+  val otelApi: ModuleID = "io.opentelemetry" % "opentelemetry-api" % Versions.OpenTelemetry
+
   val observability: Seq[ModuleID] = Seq(
     "io.micrometer" % "micrometer-core" % Versions.Micrometer,
     // Package is io.micrometer.prometheusmetrics, NOT io.micrometer.prometheus.
@@ -126,7 +129,7 @@ object Dependencies:
     "io.micrometer" % "micrometer-java21" % Versions.Micrometer,
     "io.prometheus" % "prometheus-metrics-core" % Versions.PrometheusJava,
     "io.prometheus" % "prometheus-metrics-exposition-formats" % Versions.PrometheusJava,
-    "io.opentelemetry" % "opentelemetry-api" % Versions.OpenTelemetry,
+    otelApi,
     "io.opentelemetry" % "opentelemetry-sdk" % Versions.OpenTelemetry,
     "io.opentelemetry" % "opentelemetry-exporter-otlp" % Versions.OpenTelemetry,
     "io.opentelemetry" % "opentelemetry-sdk-extension-autoconfigure" % Versions.OpenTelemetry,
