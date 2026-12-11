@@ -65,7 +65,7 @@ object RecordOrigin:
       topic = record.topic,
       partition = record.partition,
       offset = record.offset,
-      timestamp = Option(record.timestamp).filter(_ >= 0L).map(_.longValue),
+      timestamp = Option.when(record.timestamp >= 0L)(record.timestamp),
       key = Option(record.key)
     )
 

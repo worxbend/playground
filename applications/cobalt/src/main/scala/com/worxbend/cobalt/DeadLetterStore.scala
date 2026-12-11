@@ -23,6 +23,7 @@ package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.KafkaCodecs
+import com.worxbend.eventing.RecordOrigin
 import java.time.Duration as JavaDuration
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.consumer.Consumer
@@ -161,11 +162,7 @@ final class KafkaDeadLetterStore(
         }.toMap
         val expected = partitions.iterator.map(p => latest.get(p).fold(0L)(_.longValue) - starts(p)).sum
         partitions.foreach(partition => consumer.seek(partition, starts(partition)))
-        drain(expected)
-          .map(read)
-          .sortBy(record => (record.timestamp.getOrElse(-1L), record.partition, record.offset))
-          .reverse
-          .take(limit)
+        drain(expected).sortBy(recencyKey)(using Ordering[(Long, Int, Long)].reverse).take(limit).map(read)
       finally consumer.assign(Set.empty[TopicPartition].asJava)
 
   /** One produce, acknowledged before the call returns.
@@ -216,12 +213,19 @@ final class KafkaDeadLetterStore(
           seen += 1
     collected.result()
 
+  /** Sorts raw records so only the `limit` kept are decoded, not `limit × partitions`. A missing timestamp sorts as
+    * oldest; `(partition, offset)` is unique, so the order is total and the kept set does not depend on poll order.
+    */
+  private def recencyKey(record: ConsumerRecord[String, Array[Byte]]): (Long, Int, Long) =
+    (if record.timestamp >= 0L then record.timestamp else -1L, record.partition, record.offset)
+
   private def read(record: ConsumerRecord[String, Array[Byte]]): DlqRecord =
+    val origin = RecordOrigin.of(record)
     DlqRecord(
-      partition = record.partition,
-      offset = record.offset,
-      timestamp = Option(record.timestamp).filter(_ >= 0L).map(_.longValue),
-      key = Option(record.key),
+      partition = origin.partition,
+      offset = origin.offset,
+      timestamp = origin.timestamp,
+      key = origin.key,
       entry = DeadLetterReplay.readDeadLetter(record.headers, Option(record.value))
     )
 
