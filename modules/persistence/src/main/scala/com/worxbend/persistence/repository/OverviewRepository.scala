@@ -72,6 +72,9 @@ object RollupTotals:
   * `filterKey` is the permalink parameter a web tier must use to turn a slice into a search. It lives here rather than
   * in the web tier so that a dimension added to the view arrives with the link it implies, instead of the two being
   * matched up by hand at the call site.
+  *
+  * `label` is a diagnostic name, read by test clues, not a heading: no main code renders it, and the headings a person
+  * reads belong to ferrite's presenters.
   */
 enum RollupDimension(val label: String, val filterKey: String):
   case Type extends RollupDimension("type", FilterQuery.Keys.Type)

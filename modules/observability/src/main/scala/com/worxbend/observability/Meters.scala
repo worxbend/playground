@@ -128,8 +128,8 @@ object Meters:
 
   /** Closed value set for [[TagKeys.Outcome]]. Never the exception class name.
     *
-    * Three values are emitted: [[Success]], [[Failure]] and [[Skipped]]. [[Duplicate]] is defined but never written,
-    * because a duplicate is not an outcome of a write — duplicates are counted on `consume.records.duplicate`.
+    * Three values are emitted: [[Success]], [[Failure]] and [[Skipped]]. [[Duplicate]] is defined but never written;
+    * [[Outcome.Duplicate]] says why.
     *
     * [[Skipped]] is the one that needs justifying. A replica that loses the race for a maintenance job's advisory lock
     * neither succeeded nor failed: folding it into `success` makes "every replica is doing the work" indistinguishable
@@ -150,6 +150,10 @@ object Meters:
   enum Outcome(val tag: String):
     case Success extends Outcome("success")
     case Failure extends Outcome("failure")
+
+    /** Defined but never written: a duplicate is not an outcome of a write — duplicates are counted on
+      * `consume.records.duplicate`.
+      */
     case Duplicate extends Outcome("duplicate")
     case Skipped extends Outcome("skipped")
 

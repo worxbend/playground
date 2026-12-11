@@ -165,9 +165,8 @@ object Observation:
       cursor
         .as[Int]
         .orElse:
-          cursor.as[String].flatMap { raw =>
+          cursor.as[String].flatMap: raw =>
             Decoding.refine(cursor, Severity.parse)(raw).map(_.rank)
-          }
 
   /** Test and tooling seam: the `(type, major)` pairs the registry currently answers for. The `event.unrecognised`
     * alert of ADR §4.2 is only meaningful against a known list.

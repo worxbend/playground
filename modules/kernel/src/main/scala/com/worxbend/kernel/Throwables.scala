@@ -26,10 +26,11 @@ import scala.util.control.NonFatal
 /** The rules for turning a caught exception into a sentence a log line, an HTTP body or a DLQ `detail` can carry.
   *
   * Kafka and JSON exceptions frequently carry a null or empty message (`TimeoutException` in particular). A `null` or a
-  * blank in an error body tells the reader nothing, while the class name at least says which failure it was. This is
-  * the one rule for describing a throwable, so no two services can disagree on whether an empty message counts. There
-  * are two variants: [[describe]] for the exception alone, and [[describeWithCause]] where the explanation is likely to
-  * sit one level down. [[preserving]] owns the related rule for cleanup that runs while a failure escapes.
+  * blank in an error body tells the reader nothing, while the class name at least says which failure it was. Code that
+  * describes a throwable through here inherits that fallback instead of re-deriving it. The two variants differ on one
+  * point: [[describe]], for the exception alone, keeps a whitespace-only message and falls back only on null or empty;
+  * [[describeWithCause]], where the explanation is likely to sit one level down, treats blank as absent. [[preserving]]
+  * owns the related rule for cleanup that runs while a failure escapes.
   */
 object Throwables:
 

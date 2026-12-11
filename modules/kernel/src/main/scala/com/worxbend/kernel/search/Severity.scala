@@ -61,7 +61,8 @@ object Severity:
   /** Every spelling [[parse]] accepts, canonical labels and aliases alike.
     *
     * Public so the integration tier can assert `events.severity_rank()` against all of them rather than against the
-    * eight canonical labels only — the aliases are exactly the half that drifted, and iterating `values` cannot see it.
+    * eight canonical labels only — the aliases are the half most likely to drift from the SQL function, and iterating
+    * `values` cannot see them.
     */
   val Spellings: Set[String] = ByLabel.keySet
 

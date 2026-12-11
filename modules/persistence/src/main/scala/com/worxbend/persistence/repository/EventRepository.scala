@@ -127,6 +127,9 @@ object SearchRequest:
   * [[RollupDimension.filterKey]] lives on its enum: a dimension added here arrives with the link it implies, instead of
   * the two being matched up by hand at the call site. It is spelled from `FilterQuery.Keys`, not derived from `label`,
   * which happens to agree today.
+  *
+  * `label` is a diagnostic name, read by test clues, not a heading: no main code renders it, and the headings a person
+  * reads belong to ferrite's presenters.
   */
 enum FacetDimension(private[repository] val groupingMask: Int, val label: String, val filterKey: String):
   case Type extends FacetDimension(31, "type", FilterQuery.Keys.Type)

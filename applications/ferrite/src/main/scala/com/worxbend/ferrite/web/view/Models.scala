@@ -24,13 +24,14 @@ package com.worxbend.ferrite.web.view
 import io.circe.Json
 import java.time.OffsetDateTime
 
-/** The view model: flat, primitive-typed records and nothing else (ADR §8.4).
+/** The view model: flat records whose template-facing fields are display-ready (ADR §8.4).
   *
   * Templates never see a domain entity, a repository row or a `Filter`. That is not ceremony — Twirl templates are the
   * one place in this build where the compiler's help is thinnest, and every piece of logic that leaks into them
   * (formatting a timestamp, deciding a colour, building a URL) becomes untestable and duplicated across the fragment
   * and the page that wraps it. Every decision is made in [[Presenter]], asserted by unit tests, and arrives here as a
-  * `String` the template only has to place.
+  * `String` the template only has to place. The typed exceptions — [[Bar]]'s `start`, `count` and `errors` — exist only
+  * to feed [[Histogram.series]], the JSON island that derives its own bucket width; no template reads them.
   *
   * The corollary: **no field in this package may contain markup**. Twirl escapes everything by default and nothing in
   * these templates uses `@Html` on a value derived from user input or from the database. A field that needed markup
