@@ -205,6 +205,11 @@ final case class FilterBar(
   severities: Vector[SeverityOption],
   hidden: Vector[(String, String)],
   chips: Vector[Chip],
+  /** The payload and extension predicates (`data.<path>`, `ext.<name>`), chipped like [[chips]] but kept apart from
+    * them: these names are invented by the user, so their chips are read off the hidden fields rather than from the
+    * presenter's fixed table of parameters.
+    */
+  predicates: Vector[Chip],
   problems: Vector[Problem],
   permalink: String,
   clearUrl: String
@@ -250,11 +255,13 @@ final case class Field(label: String, value: String)
 
 /** The decoded [[com.worxbend.kernel.event.Observation]].
   *
-  * `unrecognised` is not an error flag: ADR §4.2 makes `Unrecognised` the total fallback, so an event this build has
-  * never seen still renders — with its raw payload and, where there is one, the reason the registry could not refine
-  * it. The UI says so plainly instead of showing an empty panel.
+  * `reason` is present exactly when the event was not refined, and it is not an error: ADR §4.2 makes `Unrecognised`
+  * the total fallback, so an event this build has never seen still renders — with its raw payload and the reason the
+  * registry could not refine it. The UI says so plainly instead of showing an empty panel.
   */
-final case class ObservationView(kind: String, fields: Vector[Field], unrecognised: Boolean, reason: String)
+final case class ObservationView(kind: String, fields: Vector[Field], reason: Option[String]):
+
+  def unrecognised: Boolean = reason.isDefined
 
 /** The event detail page. */
 final case class Detail(

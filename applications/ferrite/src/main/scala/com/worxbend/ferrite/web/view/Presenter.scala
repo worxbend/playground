@@ -38,6 +38,7 @@ import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.EventSummary
 import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.Facets
+import com.worxbend.persistence.repository.FacetValue
 import com.worxbend.persistence.repository.HistogramBucket
 import com.worxbend.persistence.search.SortDirection
 import io.circe.Json
@@ -163,7 +164,7 @@ object Presenter:
   ): Histogram =
     val peak = points.map(_.count).maxOption.getOrElse(0L)
     val bars = points.map { point =>
-      val height = Format.heightPercent(point.count, peak)
+      val height = Format.visiblePercent(point.count, peak)
       Bar(
         start = Rfc3339.render(point.start),
         startLabel = Format.bucket(point.start),
@@ -210,18 +211,12 @@ object Presenter:
   def facets(source: Facets, query: SearchQuery): Vector[Facet] =
     val floor = query.severityFloor
     FacetSpecs.map { case FacetSpec(dimension, key, label) =>
-      val state = entryState(query, floor, dimension, key)
-      val entries = source.dimensions.getOrElse(dimension, Vector.empty).map { value =>
-        val (isSelected, url) = state(value.value)
-        FacetEntry(
-          value = value.value,
-          label = value.value,
-          count = facetCount(value.count, source.capped),
-          selected = isSelected,
-          url = url.map(Urls.events)
-        )
-      }
-      Facet(key = key, label = label, entries = entries)
+      val values = source.dimensions.getOrElse(dimension, Vector.empty)
+      Facet(
+        key = key,
+        label = label,
+        entries = entries(values, source.capped, entryState(query, floor, dimension, key))
+      )
     } :+ tagFacet(source, query)
 
   /** Tags are a facet, but not a *dimension*: they live in a `text[]` column and the repository counts them with a
@@ -229,20 +224,19 @@ object Presenter:
     * are rendered last because containment (`tags @> ?`) narrows harder than any single-value dimension.
     */
   private def tagFacet(source: Facets, query: SearchQuery): Facet =
-    val selected = Query.values(query.raw, TagKey).toSet
-    Facet(
-      key = TagKey,
-      label = "Tag",
-      entries = source.tags.map { value =>
-        FacetEntry(
-          value = value.value,
-          label = value.value,
-          count = facetCount(value.count, source.capped),
-          selected = selected.contains(value.value),
-          url = Some(Urls.events(query.toggled(TagKey, value.value)))
-        )
-      }
-    )
+    Facet(key = TagKey, label = "Tag", entries = entries(source.tags, source.capped, toggle(query, TagKey)))
+
+  private def entries(values: Vector[FacetValue], capped: Boolean, state: String => EntryState): Vector[FacetEntry] =
+    values.map { value =>
+      val EntryState(selected, url) = state(value.value)
+      FacetEntry(
+        value = value.value,
+        label = value.value,
+        count = facetCount(value.count, capped),
+        selected = selected,
+        url = url.map(Urls.events)
+      )
+    }
 
   /** Above the candidate cap every count is a lower bound, so it is rendered with a `+` and never as a number — ADR
     * §6.3 makes that honesty a product decision, not an implementation detail.
@@ -250,7 +244,10 @@ object Presenter:
   private def facetCount(count: Long, capped: Boolean): String =
     if capped then s"${Format.count(count)}+" else Format.count(count)
 
-  /** Whether one facet value is selected, and the search it stands for — `None` when the grammar cannot express it.
+  /** Whether one facet value is selected, and the search it stands for — `None` when the grammar cannot express it. */
+  final private case class EntryState(selected: Boolean, url: Option[String])
+
+  /** The [[EntryState]] of each value of one facet.
     *
     * Decided once per dimension, because severity differs in both halves at once. Its selection compares canonicalised
     * levels, so `>=warning` in the URL recognises the `warn` entry it selected; its link is the floor rather than a
@@ -263,14 +260,17 @@ object Presenter:
     floor: Option[Severity],
     dimension: FacetDimension,
     key: String
-  ): String => (Boolean, Option[String]) =
+  ): String => EntryState =
     if dimension == FacetDimension.Severity then
       value =>
         val selected = floor.exists(level => SearchQuery.parseSeverity(value).contains(level))
-        (selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
-    else
-      val selected = Query.values(query.raw, key).toSet
-      value => (selected.contains(value), Some(query.toggled(key, value)))
+        EntryState(selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
+    else toggle(query, key)
+
+  /** Set membership: a value is selected when the query carries it, and its link toggles it. Every facet but severity. */
+  private def toggle(query: SearchQuery, key: String): String => EntryState =
+    val selected = Query.values(query.raw, key).toSet
+    value => EntryState(selected.contains(value), Some(query.toggled(key, value)))
 
   // ---------------------------------------------------------------------------------------------------------------
   // Filter bar
@@ -304,6 +304,8 @@ object Presenter:
     */
   def filterBar(query: SearchQuery, errors: Vector[FilterError]): FilterBar =
     def first(key: String): String = Query.first(query.raw, key).getOrElse("")
+    val hidden = query.fields.filterNot((key, _) => BoundKeys(key))
+    val permalink = Urls.events(query.permalink)
 
     FilterBar(
       action = Urls.Events,
@@ -312,10 +314,11 @@ object Presenter:
       from = first(SearchQuery.FromKey),
       until = first(SearchQuery.UntilKey),
       severities = severities(query),
-      hidden = query.fields.filterNot((key, _) => BoundKeys(key)),
+      hidden = hidden,
       chips = chips(query),
+      predicates = predicateChips(hidden, permalink),
       problems = problems(errors),
-      permalink = Urls.events(query.permalink),
+      permalink = permalink,
       clearUrl = Urls.Events
     )
 
@@ -337,6 +340,31 @@ object Presenter:
     ChipKeys.flatMap(key =>
       Query.values(query.raw, key).map(value => Chip(key, value, Urls.events(query.without(key, value))))
     )
+
+  /** The payload and extension predicates, as dismissible chips.
+    *
+    * These two families are the only active filters with neither an input of their own nor a facet to click, so without
+    * a chip they are invisible: they travel through a form submit as hidden fields, and a user looking at a link
+    * somebody sent them has no way to see — let alone remove — the `data.temperature=>21` that is excluding most of the
+    * rows. An applied filter the user cannot see is the same defect as a dropped one, pointing the other way.
+    *
+    * `label` is the parameter name verbatim and `value` the raw text, rather than a prose rendering: the chip is then a
+    * legend for the URL, which is the thing the user is actually expected to edit and share. It also keeps the chip
+    * honest for a value the codec rejected — `data.temperature=warm` still shows what was typed.
+    *
+    * Not a [[ChipKeys]] entry, because their parameter names are invented by the user. `hidden` already carries exactly
+    * the pairs with no input, and `permalink` is this search as a URL, so removing one pair from it is the whole of the
+    * edit — the same `Query.remove` [[com.worxbend.ferrite.search.SearchQuery.without]] performs, applied to the
+    * rendered link.
+    */
+  private def predicateChips(hidden: Vector[(String, String)], permalink: String): Vector[Chip] =
+    val (path, queryString) = permalink.span(_ != '?')
+    val pairs = Query.parse(queryString)
+    hidden.collect {
+      case (key, value) if key.startsWith(SearchQuery.PathPrefix) || key.startsWith(SearchQuery.ExtensionPrefix) =>
+        val remaining = Query.render(Query.remove(pairs, key, value))
+        Chip(key, value, if remaining.isEmpty then path else s"$path?$remaining")
+    }
 
   /** Errors, positioned on the parameter that caused them.
     *
@@ -481,8 +509,7 @@ object Presenter:
     ObservationView(
       kind = "Undecodable",
       fields = Vector.empty,
-      unrecognised = true,
-      reason = "the stored JSON is not a CloudEvent this build can parse; the raw payload below is authoritative"
+      reason = Some("the stored JSON is not a CloudEvent this build can parse; the raw payload below is authoritative")
     )
 
   def observation(value: Observation): ObservationView = value match
@@ -495,29 +522,25 @@ object Presenter:
           Field("value", Format.metric(Some(reading))),
           Field("unit", unit)
         ),
-        unrecognised = false,
-        reason = ""
+        reason = None
       )
     case Observation.StateChanged(device, from, to) =>
       ObservationView(
         "State changed",
         Vector(Field("device", device), Field("from", from), Field("to", to)),
-        unrecognised = false,
-        reason = ""
+        reason = None
       )
     case Observation.Alarm(device, severity, message) =>
       ObservationView(
         "Alarm",
         Vector(Field("device", device), Field("severity", severity.toString), Field("message", message)),
-        unrecognised = false,
-        reason = ""
+        reason = None
       )
     case Observation.Unrecognised(eventType, payload, reason) =>
       ObservationView(
         "Unrecognised",
         Vector(Field("type", eventType), Field("payload", payloadKind(payload))),
-        unrecognised = true,
-        reason = reason.getOrElse("no decoder is registered for this event type and schema major")
+        reason = Some(reason.getOrElse("no decoder is registered for this event type and schema major"))
       )
 
   private def payloadKind(payload: Payload): String = payload match

@@ -167,7 +167,7 @@ object OverviewPresenter:
       heading = heading,
       note = "Nothing in this window.",
       rows = slices.map { slice =>
-        val share = Format.heightPercent(slice.events, total)
+        val share = Format.visiblePercent(slice.events, total)
         MeterRow(
           label = slice.value,
           count = Format.count(slice.events),

@@ -30,7 +30,7 @@
     <p class="observation-kind @if(detail.observation.unrecognised){is-unrecognised}">@detail.observation.kind</p>
     @if(detail.observation.unrecognised) {
       <p class="observation-reason" role="note">
-        This event was stored and indexed but not refined into a known reading: @detail.observation.reason.
+        This event was stored and indexed but not refined into a known reading: @detail.observation.reason.getOrElse("").
         That is by design — an unheard-of firmware event still lands in Postgres and still appears in search.
       </p>
     }

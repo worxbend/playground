@@ -98,14 +98,15 @@ object Format:
   private def plural(quantity: Long, unit: String): String =
     if quantity == 1 then s"1 $unit" else s"$quantity ${unit}s"
 
-  /** Bar height as a whole percentage of the tallest bucket.
+  /** `part` as a whole percentage of `whole`: a histogram bar against the tallest bucket, a breakdown meter against the
+    * window's total.
     *
-    * A floor of 2 % for any non-zero bucket: a single event in a window of thousands rounds to 0 % and vanishes, and a
+    * A floor of 2 % for any non-zero part: a single event in a window of thousands rounds to 0 % and vanishes, and a
     * chart that renders "one" and "none" identically is worse than no chart. Zero stays zero.
     */
-  def heightPercent(value: Long, peak: Long): Int =
-    if value <= 0 || peak <= 0 then 0
-    else math.max(2, math.round(value.toDouble / peak.toDouble * 100.0).toInt)
+  def visiblePercent(part: Long, whole: Long): Int =
+    if part <= 0 || whole <= 0 then 0
+    else math.max(2, math.round(part.toDouble / whole.toDouble * 100.0).toInt)
 
   /** A percentage snapped to the 5 % steps the stylesheet has a class for: twenty-one values, 0 to 100.
     *

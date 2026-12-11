@@ -71,10 +71,10 @@ final class PresentationSuite extends FunSuite:
     assertEquals(Format.boundedCount(10001L, 10000L), "10,000+")
 
   test("a non-zero bucket never rounds away to nothing"):
-    assertEquals(Format.heightPercent(0L, 100L), 0)
-    assertEquals(Format.heightPercent(1L, 100000L), 2)
-    assertEquals(Format.heightPercent(100L, 100L), 100)
-    assertEquals(Format.heightPercent(5L, 0L), 0)
+    assertEquals(Format.visiblePercent(0L, 100L), 0)
+    assertEquals(Format.visiblePercent(1L, 100000L), 2)
+    assertEquals(Format.visiblePercent(100L, 100L), 100)
+    assertEquals(Format.visiblePercent(5L, 0L), 0)
 
   test("absent values render as an em dash, so an empty cell is never ambiguous"):
     assertEquals(Format.orAbsent(None), Format.Absent)
@@ -220,6 +220,18 @@ final class PresentationSuite extends FunSuite:
     assertEquals(bar.hidden, Vector("type" -> "a", "device" -> "kitchen-1"))
     assertEquals(bar.chips.map(_.value), Vector("a", "kitchen-1"))
 
+  test("payload and extension predicates are chipped, and each chip removes only its own pair"):
+    val query = SearchQuery.lenient("v=1&data.temperature=>21&ext.tenantid=acme")
+    val bar = Presenter.filterBar(query, Vector.empty)
+    assertEquals(bar.chips, Vector.empty)
+    assertEquals(
+      bar.predicates.map(chip => chip.label -> chip.value),
+      Vector("data.temperature" -> ">21", "ext.tenantid" -> "acme")
+    )
+    assert(bar.predicates.head.removeUrl.startsWith("/events?"), bar.predicates.head.removeUrl)
+    assert(!bar.predicates.head.removeUrl.contains("temperature"), bar.predicates.head.removeUrl)
+    assert(bar.predicates.head.removeUrl.contains("ext.tenantid=acme"), bar.predicates.head.removeUrl)
+
   test("the severity dropdown resolves its selection against the canonical level, aliases included"):
     def selected(queryString: String): Option[String] =
       Presenter.filterBar(SearchQuery.lenient(queryString), Vector.empty).severities.find(_.selected).map(_.value)
@@ -333,7 +345,7 @@ final class PresentationSuite extends FunSuite:
     val view = Presenter.observation(Observation.from(envelope))
     assertEquals(view.kind, "Unrecognised")
     assertEquals(view.unrecognised, true)
-    assert(view.reason.nonEmpty)
+    assert(view.reason.exists(_.nonEmpty))
 
   // -------------------------------------------------------------------------------------------------------- hx
 
