@@ -88,9 +88,9 @@ final class KafkaDeadLetterPublisher(
               record,
               (_, error) =>
                 if error == null then
-                  val _ = promise.success(())
+                  val _ = promise.trySuccess(())
                 else
-                  val _ = promise.failure(error)
+                  val _ = promise.tryFailure(error)
             )
           catch
             // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What

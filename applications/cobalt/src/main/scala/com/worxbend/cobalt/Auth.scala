@@ -21,6 +21,7 @@
 
 package com.worxbend.cobalt
 
+import com.typesafe.scalalogging.StrictLogging
 import io.circe.HCursor
 import io.circe.Json
 import io.circe.parser
@@ -191,7 +192,7 @@ final class JwtVerifier private (
   config: AuthConfig,
   keying: JwtVerifier.Keying,
   clock: Clock
-):
+) extends StrictLogging:
 
   /** Verifies a bearer token and, on success, the scope the operation requires.
     *
@@ -294,8 +295,12 @@ final class JwtVerifier private (
         // Unreachable: `verify` answers a disabled verifier before any signature is read.
         case JwtVerifier.Keying.Disabled => Left(unauthenticated("the signature could not be checked"))
     catch
-      // The key is in scope here, so nothing about the failure is repeated to the caller beyond the fact of it.
-      case NonFatal(_) => Left(unauthenticated("the signature could not be checked"))
+      // The key is in scope here, so nothing about the failure is repeated to the caller beyond the fact of it. Only
+      // the class name reaches the log, so a server-side key or provider fault stays diagnosable; debug, because a
+      // malformed signature from a client lands here too and must not be a way to flood the log.
+      case NonFatal(error) =>
+        logger.debug(s"signature check failed: ${error.getClass.getName}")
+        Left(unauthenticated("the signature could not be checked"))
 
   /** The claims a signature does not cover: when it is valid, who issued it, who it was for, and who it is about. */
   private def checkClaims(claims: Json): Either[AuthProblem, Principal] =
