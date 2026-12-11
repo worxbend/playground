@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringSerializer
 import scala.concurrent.Future
@@ -189,6 +190,19 @@ final class KafkaEventPublisher(
         finally
           val _ = promise.trySuccess(Left(Rejection.BrokerUnavailable(cause)))
 
+      /** The broker acknowledged the record: it is durable, so the span closes, the broker is marked reachable and the
+        * caller gets the partition and offset. The answer is in `finally` for the same reason as in `fail`.
+        */
+      def succeed(metadata: RecordMetadata): Unit =
+        val elapsed = System.nanoTime() - started
+        val ack = Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
+        try
+          span.end()
+          metrics.published(topic, Meters.Outcome.Success, elapsed)
+          health.markReachable(now())
+        finally
+          val _ = promise.trySuccess(ack)
+
       val scope = span.makeCurrent()
       try
         // The carrier is `modules/eventing`'s, so the header names and the propagator match byte-for-byte what cobalt
@@ -196,17 +210,7 @@ final class KafkaEventPublisher(
         val _ = KafkaTrace.inject(record, Context.current())
         val _ = producer.send(
           record,
-          (metadata, error) =>
-            val elapsed = System.nanoTime() - started
-            if error == null then
-              val ack = Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
-              try
-                span.end()
-                metrics.published(topic, Meters.Outcome.Success, elapsed)
-                health.markReachable(now())
-              finally
-                val _ = promise.trySuccess(ack)
-            else fail(error, "broker refused a record")
+          (metadata, error) => if error == null then succeed(metadata) else fail(error, "broker refused a record")
         )
       catch
         // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What

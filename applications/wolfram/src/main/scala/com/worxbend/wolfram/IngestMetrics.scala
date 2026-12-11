@@ -27,6 +27,9 @@ import com.worxbend.kernel.event.Observation
 import com.worxbend.observability.Meters
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
 /** wolfram's domain metrics, expressed only in the shared vocabulary of `modules/observability`.
@@ -104,11 +107,11 @@ final class IngestMetrics(registry: MeterRegistry):
     * sign away would make a fleet uniformly ten seconds fast look identical to one where half the devices are fast and
     * half are slow — which need different responses.
     */
-  def shape(mode: ContentMode, bodyBytes: Int, occurredAt: java.time.OffsetDateTime, now: java.time.Instant): Unit =
+  def shape(mode: ContentMode, bodyBytes: Int, occurredAt: OffsetDateTime, now: Instant): Unit =
     registry
       .summary(Meters.IngestPayloadBytes, Tags.of(Meters.TagKeys.Mode, IngestMetrics.modeTag(mode)))
       .record(bodyBytes.toDouble)
-    val skewSeconds = java.time.Duration.between(now, occurredAt.toInstant).getSeconds
+    val skewSeconds = Duration.between(now, occurredAt.toInstant).getSeconds
     val direction = if skewSeconds >= 0 then Meters.Skews.Future else Meters.Skews.Past
     registry
       .summary(Meters.IngestTimeSkew, Tags.of(Meters.TagKeys.Direction, direction))
