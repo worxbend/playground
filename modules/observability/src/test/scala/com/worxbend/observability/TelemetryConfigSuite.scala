@@ -51,6 +51,14 @@ final class TelemetryConfigSuite extends munit.FunSuite:
     val config = TelemetryConfig.fromEnv("ferrite", _ => None)
     assert(config.instanceId.nonEmpty, "instance id must never be empty")
 
+  test("an empty HOSTNAME is absent: no instance from the environment, and the same host-name fallback"):
+    val empty = env(TelemetryConfig.InstanceEnv -> "")
+    assertEquals(TelemetryConfig.instanceFromEnv(empty), None)
+    assertEquals(
+      TelemetryConfig.fromEnv("ferrite", empty).instanceId,
+      TelemetryConfig.fromEnv("ferrite", _ => None).instanceId
+    )
+
   test("the service name comes from the caller, never from the environment"):
     // Two replicas of one service reporting under different names is unfixable after the fact; making the name a
     // parameter of `main` removes the possibility.

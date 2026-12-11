@@ -208,7 +208,7 @@ object CobaltApp extends StrictLogging:
             repository,
             BatchProcessor.Checkpointing(
               config.consumer.groupId,
-              sys.env.get(TelemetryConfig.InstanceEnv).filter(_.nonEmpty)
+              TelemetryConfig.instanceFromEnv()
             )
           )
         )

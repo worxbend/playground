@@ -79,8 +79,14 @@ object TelemetryConfig:
     TelemetryConfig(
       serviceName = serviceName,
       serviceVersion = env(VersionEnv).filter(_.nonEmpty).getOrElse(UnknownVersion),
-      instanceId = env(InstanceEnv).filter(_.nonEmpty).orElse(localHostName).getOrElse("unknown")
+      instanceId = instanceFromEnv(env).orElse(localHostName).getOrElse("unknown")
     )
+
+  /** The replica identity as the environment states it, before the host-name fallback; an empty `HOSTNAME` is absent.
+    * cobalt's checkpoint owner uses it raw, so a missing `HOSTNAME` stays NULL rather than naming a guessed host.
+    */
+  def instanceFromEnv(env: String => Option[String] = sys.env.get): Option[String] =
+    env(InstanceEnv).filter(_.nonEmpty)
 
   /** The lookup may block for the DNS timeout on a misconfigured host; that is accepted because it runs once, at boot,
     * and only when `HOSTNAME` is unset. A failed lookup falls back to `unknown` rather than aborting startup: telemetry
