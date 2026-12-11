@@ -102,9 +102,16 @@ object HttpBinding:
     * about a missing `id`, which sends the client looking in the wrong place.
     */
   def decode(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Envelope] =
+    decodeWithMode(headers, body).map(_.envelope)
+
+  /** An envelope together with the content mode it was decoded in. */
+  final case class Decoded(mode: ContentMode, envelope: Envelope)
+
+  /** [[decode]], also reporting the mode it decided on, so a caller that tags by mode cannot decide it differently. */
+  def decodeWithMode(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Decoded] =
     modeOf(headers) match
-      case Some(ContentMode.Binary)     => decodeBinary(headers, body)
-      case Some(ContentMode.Structured) => decodeStructured(body)
+      case Some(ContentMode.Binary)     => decodeBinary(headers, body).map(Decoded(ContentMode.Binary, _))
+      case Some(ContentMode.Structured) => decodeStructured(body).map(Decoded(ContentMode.Structured, _))
       case None                         =>
         Left(
           Rejection.Malformed(
@@ -120,12 +127,7 @@ object HttpBinding:
     */
   def decodeStructured(body: Array[Byte]): Either[Rejection, Envelope] =
     if body.isEmpty then Left(Rejection.Malformed("structured-mode request has an empty body"))
-    else
-      parser
-        .parse(String(body, UTF_8))
-        .left
-        .map(failure => Rejection.Malformed(failure.message))
-        .flatMap(json => classify(Envelope.decoder.decodeJson(json).left.map(_.message)))
+    else parseJson(body).flatMap(envelopeOf)
 
   /** Binary mode: attributes are headers, the body is the data, untouched.
     *
@@ -150,7 +152,7 @@ object HttpBinding:
       val fields = attributes ++
         contentType.map(value => "datacontenttype" -> Json.fromString(value)).toVector ++
         data.toVector
-      classify(Envelope.decoder.decodeJson(Json.fromFields(fields)).left.map(_.message))
+      envelopeOf(Json.fromFields(fields))
 
   /** Decodes an `application/cloudevents-batch+json` document into one result per element.
     *
@@ -161,15 +163,20 @@ object HttpBinding:
   def decodeBatch(body: Array[Byte]): Either[Rejection, Vector[Either[Rejection, Envelope]]] =
     if body.isEmpty then Left(Rejection.Malformed("batch request has an empty body"))
     else
-      parser
-        .parse(String(body, UTF_8))
-        .left
-        .map(failure => Rejection.Malformed(failure.message))
+      parseJson(body)
         .flatMap: json =>
           json.asArray.toRight(
             Rejection.Malformed(s"a '$BatchMediaType' body must be a JSON array of CloudEvents")
           )
-        .map(_.map(element => classify(Envelope.decoder.decodeJson(element).left.map(_.message))))
+        .map(_.map(envelopeOf))
+
+  /** A whole-request body as JSON; a syntax error is [[Rejection.Malformed]] carrying the parser's message. */
+  private def parseJson(body: Array[Byte]): Either[Rejection, Json] =
+    parser.parse(String(body, UTF_8)).left.map(failure => Rejection.Malformed(failure.message))
+
+  /** Already-parsed JSON through kernel's codec, its failure classified. */
+  private def envelopeOf(json: Json): Either[Rejection, Envelope] =
+    classify(Envelope.decoder.decodeJson(json).left.map(_.message))
 
   /** Splits a kernel decoder failure on already-parsed JSON into the two categories the API distinguishes.
     *

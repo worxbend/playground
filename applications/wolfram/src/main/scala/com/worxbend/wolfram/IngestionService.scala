@@ -112,9 +112,9 @@ final class IngestionService(
     * server nor a broker.
     */
   def validate(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Accepted] =
-    withinSize(body).flatMap: _ =>
-      val mode = HttpBinding.modeOf(headers).getOrElse(ContentMode.Binary)
-      HttpBinding.decode(headers, body).flatMap(envelope => check(envelope, mode, now()))
+    withinSize(body)
+      .flatMap(_ => HttpBinding.decodeWithMode(headers, body))
+      .flatMap(decoded => check(decoded.envelope, decoded.mode, now()))
 
   /** The byte bound both entry points apply before decoding anything, so an oversized body is never parsed. */
   private def withinSize(body: Array[Byte]): Either[Rejection, Unit] =
