@@ -76,9 +76,7 @@ object Recording:
           recorder.values += (if arguments.length > 1 then arguments(1) else null)
           null
         case _ => zeroOf(method.getReturnType)
-    Proxy
-      .newProxyInstance(getClass.getClassLoader, Array(classOf[PreparedStatement]), handler)
-      .asInstanceOf[PreparedStatement]
+    proxy(classOf[PreparedStatement])(handler)
 
   private def connectionProxy(recorder: Recorder): Connection =
     val handler: InvocationHandler = (_, method, args) =>
@@ -95,7 +93,7 @@ object Recording:
         case "hashCode" => Integer.valueOf(2)
         case "equals"   => java.lang.Boolean.FALSE
         case _          => zeroOf(method.getReturnType)
-    Proxy.newProxyInstance(getClass.getClassLoader, Array(classOf[Connection]), handler).asInstanceOf[Connection]
+    proxy(classOf[Connection])(handler)
 
   /** A `ResultSet` that answers `getString` from a fixed column map and nothing else. Enough to exercise a read codec
     * without a database, and small enough that it cannot quietly start answering something it should not.
@@ -109,9 +107,11 @@ object Recording:
         case "hashCode"                             => Integer.valueOf(3)
         case "equals"                               => java.lang.Boolean.FALSE
         case _                                      => zeroOf(method.getReturnType)
-    Proxy
-      .newProxyInstance(getClass.getClassLoader, Array(classOf[java.sql.ResultSet]), handler)
-      .asInstanceOf[java.sql.ResultSet]
+    proxy(classOf[java.sql.ResultSet])(handler)
+
+  /** A dynamic proxy for one JDBC interface, typed by the class token so no caller casts the result. */
+  private[persistence] def proxy[A](cls: Class[A])(handler: InvocationHandler): A =
+    cls.cast(Proxy.newProxyInstance(getClass.getClassLoader, Array[Class[?]](cls), handler))
 
   private def isPositional(arguments: Array[Object]): Boolean =
     arguments.nonEmpty && arguments(0).isInstanceOf[Integer]

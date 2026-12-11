@@ -57,13 +57,13 @@ object FilterGenerators:
   /** Quarter-hour offsets for the reason `Generators.genTime` gives. Whole seconds because sub-second rendering is
     * already that generator's job under the envelope codec; here it would only lengthen a shrunk permalink.
     */
-  private val genTime: Gen[OffsetDateTime] =
+  val genTime: Gen[OffsetDateTime] =
     for
       epochSecond <- Gen.choose(0L, 4102444800L)
       quarters <- Gen.choose(-56, 56)
     yield OffsetDateTime.ofInstant(Instant.ofEpochSecond(epochSecond), ZoneOffset.ofTotalSeconds(quarters * 900))
 
-  private val genOccurred: Gen[Filter] =
+  val genOccurred: Gen[Filter] =
     Gen.oneOf(
       genTime.map(t => force(Filter.occurred(Some(t), None))),
       genTime.map(t => force(Filter.occurred(None, Some(t)))),

@@ -23,12 +23,10 @@ package com.worxbend.persistence
 
 import com.worxbend.kernel.event.Generators
 import com.worxbend.kernel.search.Filter
+import com.worxbend.kernel.search.FilterGenerators
 import com.worxbend.kernel.search.NumOp
 import com.worxbend.kernel.search.Severity
 import io.circe.Json
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import org.scalacheck.Gen
 
 /** Generators for the filter grammar, tuned for the compiler rather than for the permalink codec.
@@ -94,25 +92,9 @@ object Filters:
   private val genValues: Gen[Vector[String]] =
     Gen.choose(1, 4).flatMap(n => Gen.listOfN(n, genValue)).map(_.toVector)
 
-  private val genTime: Gen[OffsetDateTime] =
-    for
-      epochSecond <- Gen.choose(0L, 4102444800L)
-      quarters <- Gen.choose(-56, 56)
-    yield OffsetDateTime.ofInstant(Instant.ofEpochSecond(epochSecond), ZoneOffset.ofTotalSeconds(quarters * 900))
-
-  private val genOccurred: Gen[Filter] =
-    Gen.oneOf(
-      genTime.map(t => force(Filter.occurred(Some(t), None))),
-      genTime.map(t => force(Filter.occurred(None, Some(t)))),
-      for
-        from <- genTime
-        span <- Gen.choose(1L, 1000000L)
-      yield force(Filter.occurred(Some(from), Some(from.plusSeconds(span))))
-    )
-
   private val genLeaf: Gen[Filter] =
     Gen.oneOf(
-      genOccurred,
+      FilterGenerators.genOccurred,
       genValues.map(vs => force(Filter.typeIn(vs))),
       genValues.map(vs => force(Filter.sourceIn(vs))),
       genValues.map(vs => force(Filter.deviceIn(vs))),

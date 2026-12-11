@@ -21,9 +21,9 @@
 
 package com.worxbend.persistence.maintenance
 
+import com.worxbend.persistence.Recording
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
-import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
@@ -223,18 +223,13 @@ private object StatementLog:
   def unexpected(name: String): Nothing = throw new UnsupportedOperationException(name)
 
   def proxy[A](cls: Class[A], label: String)(handler: (Method, Array[AnyRef]) => AnyRef): A =
-    cls.cast(
-      Proxy.newProxyInstance(
-        cls.getClassLoader,
-        Array[Class[?]](cls),
-        new InvocationHandler:
-          def invoke(receiver: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
-            if method.getDeclaringClass == classOf[Object] then
-              method.getName match
-                case "toString" => label
-                case "hashCode" => Int.box(System.identityHashCode(receiver))
-                case "equals"   => Boolean.box(receiver eq args(0))
-                case _          => null
-            else handler(method, if args == null then Array.empty[AnyRef] else args)
-      )
-    )
+    Recording.proxy(cls):
+      new InvocationHandler:
+        def invoke(receiver: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+          if method.getDeclaringClass == classOf[Object] then
+            method.getName match
+              case "toString" => label
+              case "hashCode" => Int.box(System.identityHashCode(receiver))
+              case "equals"   => Boolean.box(receiver eq args(0))
+              case _          => null
+          else handler(method, if args == null then Array.empty[AnyRef] else args)
