@@ -84,8 +84,8 @@ enum AuthProblem(val detail: String):
   * @param audience
   *   when set, `aud` must contain it.
   * @param requiredScope
-  *   when set, the `scope` claim must contain it. A space-delimited `scope` string is the OAuth 2 convention (RFC 8693
-  *   §4.2); a JSON array is also accepted because half the issuers in the world emit one.
+  *   the default for [[JwtVerifier.verify]]'s scope argument. The API does not use that default: `IngestApi.secured`
+  *   passes [[JwtVerifier.PublishScope]] explicitly, so this field never reaches a `/v1` decision.
   * @param leeway
   *   tolerance applied to `exp` and `nbf`, for clock skew between the issuer and this host. Small on purpose: this is
   *   the window in which a revoked token still works.

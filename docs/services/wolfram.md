@@ -295,7 +295,7 @@ loop that can never succeed.
 | `AUTH_PUBLIC_KEY` | — | Base64 X.509 RSA public key. Armour and `\n` escapes are both accepted, because environment variables cannot hold real newlines portably. |
 | `AUTH_ISSUER` | unset | When set, `iss` must equal it. Unset means the claim is not checked — correct for a single-issuer deployment, wrong the moment a second issuer can reach this port. |
 | `AUTH_AUDIENCE` | unset | When set, `aud` must contain it. |
-| `AUTH_REQUIRED_SCOPE` | `events:write` | Empty disables the scope check while leaving signature verification on. |
+| `AUTH_REQUIRED_SCOPE` | `events:write` | **Read but not consulted.** Every `/v1` operation requires `events:write`, pinned in `IngestApi.secured`; setting or emptying this changes nothing. |
 | `AUTH_LEEWAY` | `30 seconds` | Skew tolerance on `exp`/`nbf`. Small on purpose: this is the window in which a revoked token still works. |
 
 **Misconfiguration is a boot failure with a sentence naming the field**, never a runtime 500 on the first
