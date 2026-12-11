@@ -127,6 +127,16 @@ final class FilterSqlSuite extends munit.ScalaCheckSuite:
     )
     assertEquals(sqlOf(force(Filter.fullText("kitchen"))), "search_doc @@ websearch_to_tsquery(?::regconfig, ?)")
 
+  test("each connective joins its branches with the operator it names"):
+    // The properties above hold just as well with AND and OR swapped, so only an exact shape catches that mistake.
+    val typed = force(Filter.typeIn(Vector("a")))
+    val severe = Filter.severityAtLeast(Severity.Warn)
+    // The kernel sorts branches; `leaves` reads that order back instead of restating the sort key here.
+    val branches = Filter.leaves(force(Filter.and(Vector(typed, severe)))).map(sqlOf)
+    assertEquals(sqlOf(force(Filter.and(Vector(typed, severe)))), branches.mkString("(", " AND ", ")"))
+    assertEquals(sqlOf(force(Filter.or(Vector(typed, severe)))), branches.mkString("(", " OR ", ")"))
+    assertEquals(sqlOf(Filter.not(typed)), s"(NOT ${sqlOf(typed)})")
+
   test("the jsonpath operator is written with pgjdbc's escape, so it reaches the server as @?"):
     val sql = sqlOf(force(Filter.payloadCmp("value", NumOp.Gt, BigDecimal(1))))
     // Three `?` characters, one placeholder. If this ever becomes two placeholders the statement fails at runtime

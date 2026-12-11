@@ -60,8 +60,8 @@ final class PercentCodecSuite extends munit.ScalaCheckSuite:
     assertEquals(PercentCodec.decodeLenient("%F0%9F%94%A5"), "🔥")
 
   test("strict decoding names the broken escape; lenient decoding keeps it visible"):
-    assert(PercentCodec.decode("a%2").isLeft)
-    assert(PercentCodec.decode("a%zz").isLeft)
+    assertEquals(PercentCodec.decode("a%2"), Left("truncated percent escape at 1"))
+    assertEquals(PercentCodec.decode("a%zz"), Left("invalid percent escape '%zz'"))
     assertEquals(PercentCodec.decodeLenient("a%2"), "a%2")
     assertEquals(PercentCodec.decodeLenient("100% sure"), "100% sure")
 

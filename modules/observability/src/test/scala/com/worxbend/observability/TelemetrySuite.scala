@@ -255,8 +255,9 @@ final class TelemetrySuite extends munit.FunSuite:
         )
     }
 
-  test("a non-positive bucket boundary is rejected loudly rather than silently"):
-    // Naming the failure mode directly, so the reason the ladders start above zero survives somebody 'tidying' one.
+  test("every declared ladder boundary is positive, because Micrometer rejects a non-positive one at registration"):
+    // Checks the declarations, not the rejection: the name carries the reason so the ladders keep starting above zero
+    // after somebody 'tidies' one.
     val boundaries = Meters.Buckets.summaries.values ++ Meters.Buckets.timers.values.map(_.map(_.toNanos.toDouble))
     boundaries.foreach: ladder =>
       assert(ladder.forall(_ > 0), s"a ladder contains a non-positive boundary: $ladder")
