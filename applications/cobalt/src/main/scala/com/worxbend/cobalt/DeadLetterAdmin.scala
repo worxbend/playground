@@ -177,8 +177,8 @@ final class DeadLetterAdmin(
 
   /** One fetch, bounded by what the request needs to *see* rather than by what it asked for, filtered in one place.
     *
-    * Both endpoints go through here so the bound and the filter cannot drift apart again — they were separate, and both
-    * got the ordering wrong in the same way. See [[ReplayRequest.fetchLimit]] and [[DeadLetterReplay.select]].
+    * Both endpoints go through here so the bound and the filter cannot drift apart: two copies can each get the
+    * ordering wrong in the same way. See [[ReplayRequest.fetchLimit]] and [[DeadLetterReplay.select]].
     */
   private def scan(request: ReplayRequest): DlqScan =
     DeadLetterReplay.select(store.recent(request.fetchLimit(config.maxRecords)), request, config.maxRecords)

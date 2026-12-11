@@ -96,10 +96,10 @@ object Rfc3339:
     * where this build is the author.
     *
     * It is not lenient about **range**, and the distinction is the point. `OffsetDateTime.parse` accepts ISO 8601's
-    * expanded year, so `+999999999-01-01T00:00:00Z` used to come back as an ordinary timestamp and travel on: into
-    * `Filter.Occurred`, into `occurred_at >= ?` as a bind parameter, and into a PostgreSQL `22008 datetime field
-    * overflow` on a page whose codec promises never to 500. Accepting a value nothing downstream can store is not
-    * leniency, it is deferring the failure to somewhere it cannot be reported. See [[MinYear]].
+    * expanded year, so without the range check `+999999999-01-01T00:00:00Z` comes back as an ordinary timestamp and
+    * travels on: into `Filter.Occurred`, into `occurred_at >= ?` as a bind parameter, and into a PostgreSQL `22008
+    * datetime field overflow` on a page whose codec promises never to 500. Accepting a value nothing downstream can
+    * store is not leniency, it is deferring the failure to somewhere it cannot be reported. See [[MinYear]].
     */
   def parse(raw: String): Either[String, OffsetDateTime] =
     Try(OffsetDateTime.parse(raw)).toEither.left

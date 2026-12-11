@@ -88,8 +88,8 @@ trait DeadLetterStore:
   * request to a different worker thread, so the consumer lock is mandatory. The producer lock serialises individual
   * produces. Neither stops two replays from interleaving record by record: each lock is held for one call, not one
   * replay, so a concurrent replay can republish the same refs, which is safe only because the insert is idempotent.
-  * Splitting them means [[depth]] no longer waits behind a send that is stuck on a sick broker, so `lookupTimeout`
-  * bounds the `cobalt-probe` thread again.
+  * Separate locks keep [[depth]] from waiting behind a send that is stuck on a sick broker, so `lookupTimeout` bounds
+  * the `cobalt-probe` thread.
   *
   * **`assign`, never `subscribe`.** This consumer joins no group: it seeks to explicit offsets and reads a bounded
   * range. Subscribing would give it group membership, a rebalance it can trigger by being slow, and — worst — committed

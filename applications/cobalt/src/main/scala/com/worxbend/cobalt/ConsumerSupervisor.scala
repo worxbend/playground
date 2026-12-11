@@ -43,11 +43,11 @@ import scala.util.control.NonFatal
   *
   * ## Why a supervisor at all
   *
-  * Before this, the consumer was a stream started once at boot and drained once at shutdown, and the only way to stop
-  * it was to stop the process. That is a poor answer to every real incident: a poison partition that needs skipping, a
-  * database under maintenance, a backfill that must not be consumed while it runs, a group whose offsets are wrong. All
-  * four end in `docker compose restart` plus a `kafka-consumer-groups.sh` invocation nobody has memorised, on a
-  * container that has to be given a shell.
+  * A consumer that is a stream started once at boot and drained once at shutdown can only be stopped by stopping the
+  * process. That is a poor answer to every real incident: a poison partition that needs skipping, a database under
+  * maintenance, a backfill that must not be consumed while it runs, a group whose offsets are wrong. All four end in
+  * `docker compose restart` plus a `kafka-consumer-groups.sh` invocation nobody has memorised, on a container that has
+  * to be given a shell.
   *
   * ## The state machine, and what "pause" actually does
   *

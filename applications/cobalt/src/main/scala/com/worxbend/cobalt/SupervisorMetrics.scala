@@ -48,12 +48,12 @@ import scala.util.control.NonFatal
   * updated by the same poller that already computes lag is both cheaper and more honest: it converges on the real value
   * within one interval no matter what happened before.
   *
-  * **An unread gauge reports `NaN`, never its last value and never zero.** This is the other half of the same idea and
-  * it is a correction: these gauges used to hold their reading indefinitely, so a poller whose `Await` was timing out
-  * left `consume.running` frozen at 1 for the whole incident — the exact number an operator uses to rule the consumer
-  * *out* as the cause. Prometheus renders `NaN` and every aggregation over it drops out, so "the probe has stopped
-  * reporting" looks like absence rather than like a healthy zero. The cost is that the first scrape after a boot shows
-  * gaps until the first probe lands, which is the truth.
+  * **An unread gauge reports `NaN`, never its last value and never zero.** This is the other half of the same idea: a
+  * reading older than `freshFor` reports `NaN`, so a poller whose `Await` is timing out cannot leave `consume.running`
+  * frozen at 1 for the whole incident — the exact number an operator uses to rule the consumer *out* as the cause.
+  * Prometheus renders `NaN` and every aggregation over it drops out, so "the probe has stopped reporting" looks like
+  * absence rather than like a healthy zero. The cost is that the first scrape after a boot shows gaps until the first
+  * probe lands, which is the truth.
   *
   * @param freshFor
   *   how long a reading stays believable. Comfortably more than the probe interval, because one slow tick is not an

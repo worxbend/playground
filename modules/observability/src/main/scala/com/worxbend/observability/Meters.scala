@@ -191,11 +191,11 @@ object Meters:
 
   /** Closed value set for [[TagKeys.AuthReason]].
     *
-    * **Why a credential was refused is a security signal, and it was invisible.** Before this, a service under a
-    * token-guessing attempt and a service with one misconfigured client looked identical from outside: both showed 401s
-    * in `http.server.requests` and nothing else. The distinction is entirely in *which check* failed — `bad-signature`
-    * at volume is an attack, `expired` at volume is a client that has stopped refreshing, and `scope-missing` at volume
-    * is a deployment that granted the wrong role.
+    * **Why a credential was refused is a security signal, and a status code hides it.** Without this tag, a service
+    * under a token-guessing attempt and a service with one misconfigured client look identical from outside: both show
+    * 401s in `http.server.requests` and nothing else. The distinction is entirely in *which check* failed —
+    * `bad-signature` at volume is an attack, `expired` at volume is a client that has stopped refreshing, and
+    * `scope-missing` at volume is a deployment that granted the wrong role.
     *
     * Every value is a category, never the exception message: a malformed token is attacker-controlled input and putting
     * it in a label is how a Prometheus instance is taken down by a loop of random garbage.

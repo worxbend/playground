@@ -138,9 +138,9 @@ object AdminRoutes:
 
   /** The dead-letter surface.
     *
-    * Under `/admin/` and not at the root because these are the first routes cobalt has ever served that are neither a
-    * scrape nor a probe: the prefix is what lets an ingress or a network policy expose `/metrics` and `/health` to the
-    * platform while keeping the replay endpoint on the inside, without enumerating paths one at a time.
+    * Under `/admin/` and not at the root because these routes are neither a scrape nor a probe: the prefix is what lets
+    * an ingress or a network policy expose `/metrics` and `/health` to the platform while keeping the replay endpoint
+    * on the inside, without enumerating paths one at a time.
     *
     * **This is not a contradiction of "cobalt is not an HTTP API".** ADR §1 forbids a business *write* path over HTTP —
     * a second, unordered, uncommitted way into the database. Replay is the opposite of that: it puts records back onto
@@ -154,8 +154,8 @@ object AdminRoutes:
     *
     * Replay is a **custom method** on the DLQ resource, not a sub-resource of it, and AIP-136 spells that with a colon.
     * `/admin/dlq/records` keeps its slash because it genuinely is a sub-collection — the distinction is the one the
-    * convention exists to make. Moved here after the document and the routes were compared and disagreed;
-    * `CobaltApiDocsSuite` is what noticed.
+    * convention exists to make. `CobaltApiDocsSuite` compares the document with the routes, so the two spellings cannot
+    * disagree.
     */
   val DlqReplayPath: String = DlqPath + ":replay"
 

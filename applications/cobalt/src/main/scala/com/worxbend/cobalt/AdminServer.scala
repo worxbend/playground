@@ -161,9 +161,8 @@ object CobaltRoutes:
   val SwaggerResourceRoot: String =
     val base = "META-INF/resources/webjars/swagger-ui"
     // From the webjar's own Maven metadata, which every webjar ships and which is a real *file* — reading the
-    // directory entry instead was the first attempt and returns nothing inside a jar, where a directory is not a
-    // readable resource. The fallback would 404 every asset, so the suite asserts discovery actually worked rather
-    // than trusting it.
+    // directory entry instead returns nothing inside a jar, where a directory is not a readable resource. The fallback
+    // would 404 every asset, so the suite asserts discovery actually worked rather than trusting it.
     val discovered =
       Option(getClass.getClassLoader.getResourceAsStream("META-INF/maven/org.webjars/swagger-ui/pom.properties"))
         .flatMap: stream =>

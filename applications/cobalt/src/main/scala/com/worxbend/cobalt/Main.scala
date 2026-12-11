@@ -203,7 +203,7 @@ object CobaltApp extends StrictLogging:
         )
       )
 
-      // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is now a *factory* the
+      // The consumer behind a supervisor rather than started directly. `EventConsumer.start` is a *factory* the
       // supervisor calls once per start or resume — a drained stream is not restartable, so every resume needs a fresh
       // one, and the supervisor is the thing that knows when. Its futures block on Kafka admin calls and drains, so they
       // run on `blockingIo`.
