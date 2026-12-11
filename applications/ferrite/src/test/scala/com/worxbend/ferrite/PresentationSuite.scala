@@ -302,13 +302,18 @@ final class PresentationSuite extends FunSuite:
     assert(empty.headline.contains("last 24 hours"))
     assertEquals(empty.suggestions.map(_.label), Vector("Widen to the last 7 days"))
     assert(Presenter.emptiness(filtered, outcome).headline.contains("match this search"))
-    assert(Presenter.emptiness(filtered, outcome).suggestions.nonEmpty)
+    assertEquals(
+      Presenter.emptiness(filtered, outcome).suggestions.map(_.label),
+      Vector("Clear all filters", "Widen to the last 7 days")
+    )
     val wider = outcome.copy(window = TimeWindow(now.minusDays(8), now, endsNow = true))
-    assert(!Presenter.emptiness(unfiltered, wider).suggestions.exists(_.label.contains("7 days")))
-    val historical = outcome.copy(window = TimeWindow(now.minusDays(10).minusHours(1), now.minusDays(10)))
-    val named = Presenter.emptiness(unfiltered, historical).suggestions.map(_.label).mkString
-    assert(!named.contains("last 7 days"), named)
-    assert(named.contains("Widen to "), named)
+    assertEquals(Presenter.emptiness(unfiltered, wider).suggestions, Vector.empty)
+    val until = now.minusDays(10)
+    val historical = outcome.copy(window = TimeWindow(until.minusHours(1), until))
+    assertEquals(
+      Presenter.emptiness(unfiltered, historical).suggestions.map(_.label),
+      Vector(s"Widen to ${Format.absolute(until.minusDays(7))} – ${Format.absolute(until)}")
+    )
 
   test("no widen link reaches before year 0"):
     val query = SearchQuery.parse("v=1&until=0000-01-03T00:00:00Z").getOrElse(fail("query"))

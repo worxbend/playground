@@ -95,6 +95,17 @@ final class TailSuite extends FunSuite, TelemetryFixture:
     assertEquals(request.cursor.map(_.occurredAt), Some(cursor.occurredAt))
     assertEquals(request.cursor.map(_.eventUid), Some(cursor.eventUid))
 
+  withTelemetry.test("a poll narrows to the tailed filter, so a dropped filter cannot silently widen the tail"):
+    telemetry =>
+      val repository = Fixtures.StubRepository()
+      val service = Fixtures.tailService(telemetry, repository)
+      val cursor = EventRef(at, UUID.randomUUID())
+      val _ = Await.result(service.poll(tailed.filter, cursor), 5.seconds)
+      val request = repository.lastSearch.get().getOrElse(fail("the tail never queried anything"))
+      assertEquals(request.filter, tailed.filter)
+      assertEquals(request.cursor.map(_.occurredAt), Some(cursor.occurredAt))
+      assertEquals(request.cursor.map(_.eventUid), Some(cursor.eventUid))
+
   withTelemetry.test("the cursor advances to the last row of the batch, so no row is sent twice and none is skipped"):
     telemetry =>
       val oldest = Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000001"), occurredAt = at)
@@ -121,6 +132,13 @@ final class TailSuite extends FunSuite, TelemetryFixture:
       val request = repository.lastSearch.get().getOrElse(fail("the head lookup never ran"))
       assertEquals(request.sort, SortDirection.Newest)
       assertEquals(request.limit, 1)
+
+  withTelemetry.test("the starting position is the newest row matching the tailed filter, not the newest overall"):
+    telemetry =>
+      val repository = Fixtures.StubRepository()
+      val service = Fixtures.tailService(telemetry, repository)
+      val _ = Await.result(service.head(tailed.filter), 5.seconds)
+      assertEquals(repository.lastSearch.get().map(_.filter), Some(tailed.filter))
 
   withTelemetry.test("a tail over an empty result set starts at the clock"): telemetry =>
     val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector.empty))

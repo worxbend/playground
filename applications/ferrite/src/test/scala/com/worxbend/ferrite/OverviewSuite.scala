@@ -30,6 +30,7 @@ import com.worxbend.kernel.search.Filter
 import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.repository.RollupStep
 import com.worxbend.persistence.repository.RollupTotals
+import java.time.OffsetDateTime
 import munit.FunSuite
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -115,11 +116,12 @@ final class OverviewSuite extends FunSuite, TelemetryFixture:
 
       val (dayHours, dayStep) = windowOf(Urls.Root)
       assertEquals(dayStep, RollupStep.Hour)
-      assert(dayHours >= 24 && dayHours < 25, s"expected roughly a day, got $dayHours hours")
+      assertEquals(dayHours, 24L)
 
       val (monthHours, monthStep) = windowOf(Urls.overview(s"${OverviewRange.Key}=30d"))
       assertEquals(monthStep, RollupStep.Day)
-      assert(monthHours >= 720 && monthHours < 744, s"expected roughly 30 days, got $monthHours hours")
+      // 30 days back from noon is noon; the Day grid floors that to midnight, so the window runs 12 hours longer.
+      assertEquals(monthHours, 30L * 24 + 12)
 
       // A hand-edited range is not an error: the page says which range it is showing, so the worst case is that it
       // shows the default one. Refusing to render a dashboard over a typo would be the worse outcome.
@@ -129,12 +131,16 @@ final class OverviewSuite extends FunSuite, TelemetryFixture:
 
   withTelemetry.test("the window start is aligned to the bucket grid, so bars do not shift between reloads"):
     telemetry =>
-      val rollup = Fixtures.StubOverviewRepository()
-      val controller = Fixtures.overviewController(telemetry, rollup)
-      assertEquals(status(Helpers.call(controller.index, get(Urls.Root))), Status.OK)
-      val request = rollup.lastRequest.get().getOrElse(fail("no overview request was built"))
-      assertEquals(request.from.getMinute, 0)
-      assertEquals(request.from.getSecond, 0)
+      def fromOf(url: String): OffsetDateTime =
+        val rollup = Fixtures.StubOverviewRepository()
+        val controller = Fixtures.overviewController(telemetry, rollup)
+        assertEquals(status(Helpers.call(controller.index, get(url))), Status.OK)
+        rollup.lastRequest.get().getOrElse(fail("no overview request was built")).from
+
+      // The fixed clock sits on the hour, so an Hour-grid start cannot tell alignment from its absence. The 30-day
+      // range can: noon minus 30 days is noon, and only the Day grid floors it to midnight.
+      assertEquals(fromOf(Urls.Root), Fixtures.Now.minusDays(1))
+      assertEquals(fromOf(Urls.overview(s"${OverviewRange.Key}=30d")), OffsetDateTime.parse("2026-06-26T00:00:00Z"))
 
   // ------------------------------------------------------------------------------------------------------ links
 
