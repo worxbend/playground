@@ -23,7 +23,6 @@ package com.worxbend.ferrite
 
 import com.worxbend.ferrite.routing.Paths
 import com.worxbend.ferrite.web.Urls
-import com.worxbend.observability.Telemetry
 import java.time.OffsetDateTime
 import munit.FunSuite
 import play.api.mvc.RequestHeader
@@ -38,9 +37,7 @@ import play.api.test.FakeRequest
   * patterns. A test that re-spelled `"/events/"` would prove only that two literals in the test tree agree with each
   * other, which is exactly the failure mode it is supposed to prevent.
   */
-final class UrlRoutingSuite extends FunSuite:
-
-  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
+final class UrlRoutingSuite extends FunSuite, TelemetryFixture:
 
   private def request(url: String): RequestHeader = FakeRequest("GET", url)
 

@@ -27,7 +27,6 @@ import com.worxbend.ferrite.tail.TailCursor
 import com.worxbend.ferrite.tail.TailService
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.kernel.Rfc3339
-import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.repository.EventRef
 import com.worxbend.persistence.search.SortDirection
 import java.util.UUID
@@ -54,11 +53,9 @@ import scala.concurrent.duration.DurationInt
   * *without* a socket: the cursor grammar, the query the poll builds, the SSE framing, the capacity guard, and the
   * statuses the endpoint answers with. Each of those is a defect that is otherwise invisible until a browser is open.
   */
-final class TailSuite extends FunSuite:
+final class TailSuite extends FunSuite, TelemetryFixture:
 
   private given Materializer = Materializer(Fixtures.system)
-
-  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
 
   private def get(url: String): FakeRequest[AnyContentAsEmpty.type] = FakeRequest("GET", url)
 

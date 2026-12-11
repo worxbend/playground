@@ -33,6 +33,7 @@ import com.worxbend.ferrite.web.view.Presenter
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
+import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.FacetDimension
 import com.worxbend.persistence.repository.HistogramBucket
 import com.worxbend.persistence.repository.SearchPage
@@ -80,6 +81,31 @@ final class PresentationSuite extends FunSuite:
     assertEquals(Format.orAbsent(None), Format.Absent)
     assertEquals(Format.orAbsent(Some("")), Format.Absent)
     assertEquals(Format.orAbsent(Some("kitchen-1")), "kitchen-1")
+
+  test("a bucket width is captioned in its largest whole unit, singular for one"):
+    assertEquals(Format.duration(1.hour), "1 hour")
+    assertEquals(Format.duration(15.minutes), "15 minutes")
+    assertEquals(Format.duration(2.days), "2 days")
+    assertEquals(Format.duration(90.seconds), "90 seconds")
+
+  test("a metric reading has fixed precision, and an absent one is the placeholder"):
+    assertEquals(Format.metric(Some(21.5)), "21.500")
+    assertEquals(Format.metric(Some(0.00001)), "0.000")
+    assertEquals(Format.metric(None), Format.Absent)
+
+  test("every quantised step has a bar class in the committed stylesheet"):
+    // Bar sizes are classes because the CSP forbids inline styles, so a step with no rule renders as no bar at all.
+    val resource = s"${routing.AssetsRouter.ClasspathRoot.stripPrefix("/")}/css/app.css"
+    val css = scala.util
+      .Using(scala.io.Source.fromResource(resource))(_.mkString)
+      .getOrElse(fail(s"missing stylesheet: $resource"))
+    val defined = """\.(bar-[hw]-\d+)""".r.findAllMatchIn(css).map(_.group(1)).toSet
+    (-10 to 110).foreach: percent =>
+      val step = Format.quantisedPercent(percent)
+      assert(defined.contains(s"bar-h-$step"), s"no bar-h-$step rule for $percent %")
+      assert(defined.contains(s"bar-w-$step"), s"no bar-w-$step rule for $percent %")
+    assertEquals(Format.quantisedPercent(150), 100)
+    assertEquals(Format.quantisedPercent(-3), 0)
 
   // ------------------------------------------------------------------------------------------- query strings
 
@@ -359,7 +385,19 @@ final class PresentationSuite extends FunSuite:
     val view = Presenter.observation(Observation.from(envelope))
     assertEquals(view.kind, "Unrecognised")
     assertEquals(view.unrecognised, true)
-    assert(view.reason.exists(_.nonEmpty))
+    assertEquals(view.reason, Some("no decoder is registered for this event type and schema major"))
+
+  test("a stored row that is not a CloudEvent is shown as undecodable, with the raw JSON intact"):
+    val raw = io.circe.Json.obj("not" -> io.circe.Json.True)
+    val view = Presenter.detail(EventDetail(Fixtures.summary(), raw), now, SearchQuery.lenient("v=1"))
+    assertEquals(view.observation.kind, "Undecodable")
+    assertEquals(view.extensions, Vector.empty)
+    assertEquals(view.raw, raw.spaces2)
+
+  test("extensions are listed by name, whatever order the stored JSON has them in"):
+    val raw = Fixtures.rawEvent.mapObject(_.add("region", io.circe.Json.fromString("north")))
+    val view = Presenter.detail(EventDetail(Fixtures.summary(), raw), now, SearchQuery.lenient("v=1"))
+    assertEquals(view.extensions.map(_.label), Vector("region", "tenantid"))
 
   // -------------------------------------------------------------------------------------------------------- hx
 

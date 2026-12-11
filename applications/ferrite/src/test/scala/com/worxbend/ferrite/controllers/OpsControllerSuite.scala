@@ -21,7 +21,7 @@
 
 package com.worxbend.ferrite.controllers
 
-import com.worxbend.ferrite.Fixtures
+import com.worxbend.ferrite.TelemetryFixture
 import com.worxbend.ferrite.wiring.Readiness
 import com.worxbend.observability.Telemetry
 import munit.FunSuite
@@ -45,9 +45,7 @@ import scala.concurrent.Future
   * connection, a check that failed with a reason, and one that failed without a message. Only the first is ever seen by
   * the integration suite, so the three "not ready" arms are pinned here against a stub [[Readiness]].
   */
-final class OpsControllerSuite extends FunSuite:
-
-  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
+final class OpsControllerSuite extends FunSuite, TelemetryFixture:
 
   private def controller(telemetry: Telemetry, check: => Future[Boolean]): OpsController =
     val readiness: Readiness = () => check

@@ -317,3 +317,13 @@ object Fixtures:
       overviewController(telemetry, events = repository),
       tailController(tailService(telemetry))
     )
+
+/** A fresh [[Telemetry]] per test, closed after it.
+  *
+  * `FunFixture` is an inner class of munit's suite, so it cannot be a member of [[Fixtures]]; a self-typed mixin is the
+  * one place it can be declared once.
+  */
+trait TelemetryFixture:
+  self: munit.FunSuite =>
+
+  protected val withTelemetry: FunFixture[Telemetry] = FunFixture(_ => Fixtures.telemetry(), _.close())

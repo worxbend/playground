@@ -55,11 +55,9 @@ import scala.jdk.CollectionConverters.*
   * **Every element must be a way into `/events`, over the same window.** A dashboard number that links to a different
   * period shows a different total when clicked, and a user is right to conclude the dashboard is wrong.
   */
-final class OverviewSuite extends FunSuite:
+final class OverviewSuite extends FunSuite, TelemetryFixture:
 
   private given Materializer = Materializer(Fixtures.system)
-
-  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
 
   private def get(url: String): FakeRequest[AnyContentAsEmpty.type] = FakeRequest("GET", url)
 
