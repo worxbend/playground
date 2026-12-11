@@ -95,6 +95,45 @@ object KafkaCodecs:
   ): Either[String, ProducerRecord[String, Array[Byte]]] =
     producerRecord(topic, deadLetter.toEnvelope, ContentMode.Structured, Some(deadLetter.origin.dlqKey))
 
+  /** Rebuilds the record that died, ready to go back on the topic it came from, with `extraHeaders` put last so they
+    * replace any recorded header of the same name.
+    *
+    * **Nothing is re-encoded.** The value is the original bytes, byte-identical; the envelope is never decoded and
+    * re-serialised. The headers are the dead letter's recorded map (`CloudEventHeaders.toMap`): each value
+    * UTF-8-decoded, the last value per key kept, a null value removing the key. That is lossless for the `ce_*`,
+    * `traceparent` and replay-counter headers this build writes, and lossy for binary or repeated third-party headers.
+    * Not re-encoding matters twice. It is the only way to replay a record that *cannot* be decoded — which is most of
+    * what is on a DLQ — and it keeps the CloudEvents `id` and `source` byte-identical, which is the entire reason
+    * replaying an event that DID land is a no-op: `ON CONFLICT (occurred_at, ce_source, ce_id) DO NOTHING` only absorbs
+    * a duplicate whose identity survived.
+    *
+    * The key is the original key, so the record lands on the partition it originally did and per-device ordering
+    * survives the replay. `traceparent`, if the original carried one, is copied with everything else, so the replayed
+    * event continues the trace that started at wolfram's ingress days earlier — which is what makes "this row came from
+    * a replay of that request" answerable at all.
+    *
+    * Partition and timestamp are left null for the broker to assign, as [[producerRecord]] does: pinning the original
+    * partition number breaks the day the topic is expanded, and pinning the original timestamp would hide the replay in
+    * the log's own time ordering.
+    */
+  def originalRecord(
+    deadLetter: DeadLetter,
+    extraHeaders: Seq[(String, String)]
+  ): ProducerRecord[String, Array[Byte]] =
+    val headers = RecordHeaders()
+    (deadLetter.headers.toVector.sortBy((name, _) => name) ++ extraHeaders).foreach: (name, value) =>
+      val _ = CloudEventHeaders.put(headers, name, value)
+    val noPartition: java.lang.Integer = null
+    val noTimestamp: java.lang.Long = null
+    ProducerRecord(
+      deadLetter.origin.topic,
+      noPartition,
+      noTimestamp,
+      deadLetter.origin.key.orNull,
+      deadLetter.payload.map(_.toArray).orNull,
+      headers
+    )
+
   /** Reads a DLQ record back into a dead letter: the inverse of [[deadLetterRecord]], kept beside it so the two halves
     * of the DLQ wire format cannot drift apart.
     *

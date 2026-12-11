@@ -23,12 +23,12 @@ package com.worxbend.cobalt
 
 import com.worxbend.eventing.CloudEventHeaders
 import com.worxbend.eventing.DeadLetter
+import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.kernel.Rfc3339
 import io.circe.Json
 import io.circe.parser
 import java.nio.charset.StandardCharsets.UTF_8
 import org.apache.kafka.clients.producer.ProducerRecord
-import org.apache.kafka.common.header.internals.RecordHeaders
 
 /** One record as it currently sits on the DLQ topic.
   *
@@ -376,41 +376,13 @@ object DeadLetterReplay:
             case Right(done) if done >= maxAttempts => ReplayDecision.Skip(record, ReplaySkip.BudgetExhausted)
             case Right(done)                        => ReplayDecision.Replay(record, deadLetter, done + 1)
 
-  /** Rebuilds the record that died, ready to go back on the topic it came from.
-    *
-    * **Nothing is re-encoded.** The value is the original bytes, byte-identical; the envelope is never decoded and
-    * re-serialised. The headers are the dead letter's recorded map (`CloudEventHeaders.toMap`): each value
-    * UTF-8-decoded, the last value per key kept, a null value removing the key. That is lossless for the `ce_*`,
-    * `traceparent` and replay-counter headers this build writes, and lossy for binary or repeated third-party headers.
-    * Not re-encoding matters twice. It is the only way to replay a record that *cannot* be decoded — which is most of
-    * what is on a DLQ — and it keeps the CloudEvents `id` and `source` byte-identical, which is the entire reason
-    * replaying an event that DID land is a no-op: `ON CONFLICT (occurred_at, ce_source, ce_id) DO NOTHING` only absorbs
-    * a duplicate whose identity survived.
-    *
-    * The key is the original key, so the record lands on the partition it originally did and per-device ordering
-    * survives the replay. `traceparent`, if the original carried one, is copied with everything else, so the replayed
-    * event continues the trace that started at wolfram's ingress days earlier — which is what makes "this row came from
-    * a replay of that request" answerable at all.
-    *
-    * Partition and timestamp are left null for the broker to assign, as `KafkaCodecs.producerRecord` does: pinning the
-    * original partition number breaks the day the topic is expanded, and pinning the original timestamp would hide the
-    * replay in the log's own time ordering.
+  /** Rebuilds the record that died, stamped with the replay counter and the DLQ key it came from. The rebuild itself,
+    * and why nothing is re-encoded, live in `KafkaCodecs.originalRecord`.
     */
   def producerRecord(replay: ReplayDecision.Replay): ProducerRecord[String, Array[Byte]] =
-    val headers = RecordHeaders()
-    replay.deadLetter.headers.toVector.sortBy((name, _) => name).foreach: (name, value) =>
-      val _ = CloudEventHeaders.put(headers, name, value)
-    val _ = CloudEventHeaders.put(headers, ReplayHeaders.Attempt, replay.attempt.toString)
-    val _ = CloudEventHeaders.put(headers, ReplayHeaders.Of, replay.deadLetter.origin.dlqKey)
-    val noPartition: java.lang.Integer = null
-    val noTimestamp: java.lang.Long = null
-    ProducerRecord(
-      replay.deadLetter.origin.topic,
-      noPartition,
-      noTimestamp,
-      replay.deadLetter.origin.key.orNull,
-      replay.deadLetter.payload.map(_.toArray).orNull,
-      headers
+    KafkaCodecs.originalRecord(
+      replay.deadLetter,
+      Seq(ReplayHeaders.Attempt -> replay.attempt.toString, ReplayHeaders.Of -> replay.deadLetter.origin.dlqKey)
     )
 
   /** The CloudEvents identity of a dead letter, best effort.
