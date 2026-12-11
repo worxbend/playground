@@ -201,22 +201,21 @@ final class JwtVerifier private (
     */
   def verify(token: Option[String], required: Set[String]): Either[AuthProblem, Principal] =
     keying match
-      case JwtVerifier.Keying.Disabled           => Right(JwtVerifier.Anonymous)
-      case JwtVerifier.Keying.Hmac(algorithm, _) => verifyBearer(token, required, algorithm)
-      case JwtVerifier.Keying.Rsa(algorithm, _)  => verifyBearer(token, required, algorithm)
+      case JwtVerifier.Keying.Disabled     => Right(JwtVerifier.Anonymous)
+      case JwtVerifier.Keying.Enabled(key) => verifyBearer(token, required, key)
 
   private def verifyBearer(
     token: Option[String],
     required: Set[String],
-    algorithm: JwsAlgorithm
+    key: JwtVerifier.SigningKey
   ): Either[AuthProblem, Principal] =
     token.map(_.trim).filter(_.nonEmpty) match
       case None         => Left(AuthProblem.Unauthenticated("no bearer token"))
       case Some(bearer) =>
         for
           parts <- split(bearer)
-          _ <- checkHeader(parts.header, algorithm)
-          _ <- checkSignature(parts)
+          _ <- checkHeader(parts.header, key.algorithm)
+          _ <- checkSignature(parts, key)
           claims <- decodeJson(parts.payload, "claims")
           principal <- checkClaims(claims)
           allowed <- authorise(principal, required)
@@ -270,30 +269,32 @@ final class JwtVerifier private (
     * Re-encoding either segment before hashing would be the classic mismatch — two encoders that disagree about padding
     * or about key order produce a signature that never matches — so the raw substrings are used.
     */
-  private def checkSignature(parts: JwsParts): Either[AuthProblem, Unit] =
+  private def checkSignature(parts: JwsParts, key: JwtVerifier.SigningKey): Either[AuthProblem, Unit] =
     val signed = s"${parts.header}.${parts.payload}".getBytes(US_ASCII)
     for
       signature <- decodeBase64(parts.signature, "signature")
-      matched <- compute(signed, signature)
+      matched <- compute(signed, signature, key)
       _ <- if matched then Right(()) else Left(unauthenticated("the signature does not match"))
     yield ()
 
-  private def compute(signed: Array[Byte], signature: Array[Byte]): Either[AuthProblem, Boolean] =
+  private def compute(
+    signed: Array[Byte],
+    signature: Array[Byte],
+    key: JwtVerifier.SigningKey
+  ): Either[AuthProblem, Boolean] =
     try
-      keying match
-        case JwtVerifier.Keying.Hmac(algorithm, secret) =>
+      key match
+        case JwtVerifier.SigningKey.Hmac(algorithm, secret) =>
           val mac = Mac.getInstance(algorithm.jcaName)
           mac.init(SecretKeySpec(secret, algorithm.jcaName))
           // Constant-time. `sameElements` returns on the first differing byte, which is a byte-at-a-time oracle for
           // the expected MAC over enough requests — the one timing channel a verifier can actually be attacked through.
           Right(MessageDigest.isEqual(mac.doFinal(signed), signature))
-        case JwtVerifier.Keying.Rsa(algorithm, publicKey) =>
+        case JwtVerifier.SigningKey.Rsa(algorithm, publicKey) =>
           val rsa = Signature.getInstance(algorithm.jcaName)
           rsa.initVerify(publicKey)
           rsa.update(signed)
           Right(rsa.verify(signature))
-        // Unreachable: `verify` answers a disabled verifier before any signature is read.
-        case JwtVerifier.Keying.Disabled => Left(unauthenticated("the signature could not be checked"))
     catch
       // The key is in scope here, so nothing about the failure is repeated to the caller beyond the fact of it. Only
       // the class name reaches the log, so a server-side key or provider fault stays diagnosable; debug, because a
@@ -408,14 +409,24 @@ object JwtVerifier:
   /** The largest bearer token this service will look at. See [[JwtVerifier.split]] for why it is checked first. */
   val MaxTokenChars: Int = 8192
 
-  /** The key material, paired with the one algorithm it is used with.
+  /** Whether this verifier checks tokens at all, and with which key.
     *
-    * One ADT rather than an algorithm field beside an `Either` of keys: the two fields could disagree (an RSA algorithm
-    * holding an HMAC secret), and a disabled verifier had to carry an invented HS256 key to fill them. Here every value
-    * is a pairing that `from` accepted, and "disabled" is a case rather than a fake key.
+    * "Disabled" is a case rather than a fake key, and it is split from [[SigningKey]] so the signature path matches
+    * only real keys: a disabled verifier answers before any token is read, and no code after that point has to
+    * pretend it could be reached without one.
     */
   private enum Keying:
     case Disabled
+    case Enabled(key: SigningKey)
+
+  /** The key material, paired with the one algorithm it is used with.
+    *
+    * One ADT rather than an algorithm field beside an `Either` of keys, so the key's family is fixed by the case. The
+    * type does not stop an RSA algorithm being paired with an HMAC secret; `from` does, by choosing the case from
+    * [[JwsAlgorithm.symmetric]].
+    */
+  private enum SigningKey:
+    def algorithm: JwsAlgorithm
     case Hmac(algorithm: JwsAlgorithm, secret: Array[Byte])
     case Rsa(algorithm: JwsAlgorithm, key: PublicKey)
 
@@ -452,7 +463,7 @@ object JwtVerifier:
                   s"${algorithm.jwsName} needs at least $MinimumSecretLength"
               )
             case Some(secret) =>
-              Right(new JwtVerifier(config, Keying.Hmac(algorithm, secret.getBytes(UTF_8)), clock))
+              Right(new JwtVerifier(config, Keying.Enabled(SigningKey.Hmac(algorithm, secret.getBytes(UTF_8))), clock))
         case Some(algorithm) =>
           config.publicKey.map(_.trim).filter(_.nonEmpty) match
             case None =>
@@ -461,7 +472,8 @@ object JwtVerifier:
                   "set ADMIN_AUTH_PUBLIC_KEY"
               )
             case Some(pem) =>
-              parsePublicKey(pem).map(publicKey => new JwtVerifier(config, Keying.Rsa(algorithm, publicKey), clock))
+              parsePublicKey(pem).map: publicKey =>
+                new JwtVerifier(config, Keying.Enabled(SigningKey.Rsa(algorithm, publicKey)), clock)
 
   /** Reads an X.509 `SubjectPublicKeyInfo` PEM, with or without its armour and with any line wrapping.
     *
