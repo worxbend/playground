@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.event
 
+import com.worxbend.kernel.Throwables
 import io.circe.Json
 import org.scalacheck.Prop.forAll
 import scala.util.Try
@@ -214,22 +215,25 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
 
   test("a caught failure keeps a null or blank message from hiding its cause"):
     assertEquals(
-      Observation.reasonOf(new IllegalStateException("decode blew up", new IllegalArgumentException("bad unit"))),
+      Throwables.describeWithCause(new IllegalStateException(
+        "decode blew up",
+        new IllegalArgumentException("bad unit")
+      )),
       "decode blew up: bad unit"
     )
     assertEquals(
-      Observation.reasonOf(new IllegalStateException(null, new IllegalArgumentException("clock skew"))),
+      Throwables.describeWithCause(new IllegalStateException(null, new IllegalArgumentException("clock skew"))),
       "clock skew"
     )
     assertEquals(
-      Observation.reasonOf(new IllegalStateException("  ", new IllegalArgumentException("bad unit"))),
+      Throwables.describeWithCause(new IllegalStateException("  ", new IllegalArgumentException("bad unit"))),
       "bad unit"
     )
     assertEquals(
-      Observation.reasonOf(new IllegalStateException("decode blew up", new IllegalArgumentException)),
+      Throwables.describeWithCause(new IllegalStateException("decode blew up", new IllegalArgumentException)),
       "decode blew up"
     )
-    assertEquals(Observation.reasonOf(new IllegalStateException()), "java.lang.IllegalStateException")
+    assertEquals(Throwables.describeWithCause(new IllegalStateException()), "java.lang.IllegalStateException")
 
   private def unrecognisedReason(envelope: Envelope): String =
     Observation.from(envelope) match

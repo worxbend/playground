@@ -217,10 +217,10 @@ final class OverviewService @Inject() (
 
 object OverviewService:
 
-  /** What counts as an alert here, and it is the same 50 the partial index `cloud_event_alerts_ix` is built on. If this
-    * ever drops below `error`, the feed stops being an index scan and becomes a table scan with a `LIMIT`.
+  /** [[com.worxbend.kernel.search.Severity.AlertThreshold]], which the partial index `cloud_event_alerts_ix` is built
+    * on. If this ever drops below it, the feed stops being an index scan and becomes a table scan with a `LIMIT`.
     */
-  val AlertLevel: Severity = Severity.Error
+  val AlertLevel: Severity = Severity.AlertThreshold
 
   /** Enough to see whether something is on fire, few enough to read at a glance. The panel links to the full search for
     * the same window, which is where "all of them" lives.

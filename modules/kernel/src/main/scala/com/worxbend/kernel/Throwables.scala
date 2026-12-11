@@ -21,14 +21,29 @@
 
 package com.worxbend.kernel
 
-/** The one rule for turning a caught exception into a sentence a log line, an HTTP body or a DLQ `detail` can carry.
+/** The rules for turning a caught exception into a sentence a log line, an HTTP body or a DLQ `detail` can carry.
   *
   * Kafka and JSON exceptions frequently carry a null or empty message (`TimeoutException` in particular). A `null` or a
   * blank in an error body tells the reader nothing, while the class name at least says which failure it was. Every
   * service had grown its own copy of this expression, and the copies disagreed on whether an empty message counted.
+  * There are two variants: [[describe]] for the exception alone, and [[describeWithCause]] where the explanation is
+  * likely to sit one level down.
   */
 object Throwables:
 
   /** The exception's message, or its class name when the message is null or empty. */
   def describe(error: Throwable): String =
     Option(error.getMessage).filter(_.nonEmpty).getOrElse(error.getClass.getName)
+
+  /** The exception's message with its direct cause's message appended, blank counting as absent on both.
+    *
+    * A wrapper's own message is often null or generic, and the text that explains the failure sits on the cause, so
+    * dropping the cause would store a sentence that names the wrapper and nothing else. The class name is the last
+    * resort, used only when neither carries text.
+    */
+  def describeWithCause(error: Throwable): String =
+    val own = Option(error.getMessage).filter(text => !text.isBlank)
+    val cause = Option(error.getCause).flatMap(thrown => Option(thrown.getMessage)).filter(text => !text.isBlank)
+    own match
+      case Some(message) => cause.fold(message)(causeText => s"$message: $causeText")
+      case None          => cause.getOrElse(error.getClass.getName)

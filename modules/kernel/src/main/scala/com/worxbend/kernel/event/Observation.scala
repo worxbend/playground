@@ -21,6 +21,7 @@
 
 package com.worxbend.kernel.event
 
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.search.Severity
 import io.circe.Decoder
 import io.circe.DecodingFailure
@@ -96,7 +97,7 @@ object Observation:
     try
       val major = envelope.schema.flatMap(_.major).getOrElse(DefaultMajor)
       registry.get((envelope.eventType, major)).fold(unrecognised(envelope, None))(refine(envelope, _))
-    catch case NonFatal(error) => unrecognised(envelope, Some(reasonOf(error)))
+    catch case NonFatal(error) => unrecognised(envelope, Some(Throwables.describeWithCause(error)))
 
   private def refine(envelope: Envelope, decoder: Subject => Decoder[Observation]): Observation =
     (deviceOf(envelope), envelope.payload) match
@@ -130,14 +131,6 @@ object Observation:
 
   private def unrecognised(envelope: Envelope, reason: Option[String]): Observation =
     Unrecognised(envelope.eventType, envelope.payload, reason)
-
-  /** A wrapper's own message is often null; the text that explains the failure sits on the cause. */
-  private[event] def reasonOf(error: Throwable): String =
-    val own = Option(error.getMessage).filter(text => !text.isBlank)
-    val cause = Option(error.getCause).flatMap(thrown => Option(thrown.getMessage)).filter(text => !text.isBlank)
-    own match
-      case Some(message) => cause.fold(message)(causeText => s"$message: $causeText")
-      case None          => cause.getOrElse(error.getClass.getName)
 
   private def telemetryDecoder(device: Subject): Decoder[Observation] =
     Decoder.instance: cursor =>
