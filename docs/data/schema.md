@@ -175,11 +175,10 @@ fields.
 
 ### `payload_sha256`
 
-SHA-256 over the **canonical** JSON rendering (`Json.noSpaces`), not over the wire bytes, and it does not pretend
-otherwise. `jsonb` already discards key order, insignificant whitespace and duplicate keys, so hashing the received
-octets would produce a digest that could never be recomputed from what was stored. Hashing the canonical form gives a
-digest that *can* be recomputed from the stored row — which is what makes it useful for detecting silent corruption and
-cross-partition duplicates.
+SHA-256 over the **canonical** JSON rendering (`Json.noSpaces`) this build bound, not over the wire bytes, and it does
+not pretend otherwise. It cannot be recomputed from the stored `raw` either: `jsonb` reorders keys and drops
+insignificant whitespace and duplicate keys, so reading the row back renders different bytes. Its use is comparing two
+renderings made by this build (ADR §12.4): it detects divergence, it cannot reconstruct the original.
 
 **The rendering is produced once and both used.** `NewEvent` carries the `noSpaces` string it hashed, and the insert
 binds *that string* rather than handing the `Json` back to a codec that would render it a second time. The saving is

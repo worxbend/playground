@@ -108,8 +108,8 @@ private[persistence] object PartitionDdl:
     *
     * `AT TIME ZONE 'UTC'` is not decoration: `date_trunc('month', occurred_at)` on a `timestamptz` truncates in the
     * *session* timezone, so the same row groups into September or October depending on which server ran the query — the
-    * JVM-side twin of the bound-literal trap in [[MonthPartition]]. Rendering the key as `YYYY-MM` text keeps the JDBC
-    * driver's own timezone handling out of the answer as well.
+    * query-side twin of the bound-literal trap in [[MonthPartition]]. Rendering the key as `YYYY-MM` text keeps the
+    * JDBC driver's own timezone handling out of the answer as well.
     *
     * Grouped rather than probed per month: the normal case is an empty table, this is one scan of it, and the total it
     * yields is exactly the number `partition.default.rows` gauges.

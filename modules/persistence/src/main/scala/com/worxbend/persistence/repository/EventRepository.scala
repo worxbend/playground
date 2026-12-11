@@ -63,7 +63,7 @@ object SearchRequest:
 
   /** Chosen to keep one page inside a single Postgres page-cache-friendly index scan and one HTML response inside a
     * size a browser renders without jank. It is a product limit, not a technical one, and it is enforced here rather
-    * than in the web tier so cobalt and any future caller inherit it.
+    * than in the web tier so every caller, not just ferrite's query-string parser, inherits it.
     */
   val MaxLimit: Int = 500
 

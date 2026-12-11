@@ -125,7 +125,7 @@ final class PostgresCheckpointStore(read: Transactor, write: Transactor)(using E
     *
     * This runs inside the consumer's write transaction, once per `groupedWithin` batch, and a consumer assigned `n`
     * partitions checkpoints `n` rows every time. Executed one at a time each row is a round trip the transaction cannot
-    * overlap with anything, so the checkpoint's cost was `n × RTT` added to a write that is otherwise a single batched
+    * overlap with anything, so the checkpoint would cost `n × RTT` added to a write that is otherwise a single batched
     * insert — a cost invisible on a laptop and equal to the insert's own on a consumer with twenty-four partitions and
     * a millisecond of network. `addBatch`/`executeBatch` sends them together, which is what the insert beside it
     * already does.

@@ -138,7 +138,7 @@ object OverviewRequest:
     else if topN > MaxTopN then Left(s"overview breakdown size must be at most $MaxTopN")
     else Right(OverviewRequest(aligned, until, step, topN))
 
-/** The reader `events.event_rollup_hourly` never had.
+/** The reader for `events.event_rollup_hourly`.
   *
   * **Why this is a separate interface from [[EventRepository]].** They answer different questions from different
   * relations with different cost models. Everything here reads the materialized view — one row per
@@ -147,11 +147,11 @@ object OverviewRequest:
   * fact table. Keeping them apart makes "this page must not touch the fact table" a property of a *type* rather than a
   * comment on a method.
   *
-  * **What the caller is buying, and what it costs.** The view is refreshed on a schedule (cobalt's `RollupRefresh`,
-  * every few minutes), so every number from here is stale by up to one refresh interval and the current hour is always
-  * partial. That is the trade: a 90-day chart that costs nothing, in exchange for numbers that are not to-the-second. A
-  * UI built on this **must say so** — see [[freshness]], which exists so the page can state the staleness rather than
-  * leave an operator to infer it from a count that disagrees with search.
+  * **What the caller is buying, and what it costs.** The view is refreshed on a schedule (`RollupRefresh`, run by
+  * cobalt's `MaintenanceJobs`), so every number from here is stale by up to one refresh interval and the current hour
+  * is always partial. That is the trade: a 90-day chart that costs nothing, in exchange for numbers that are not
+  * to-the-second. A UI built on this **must say so** — see [[freshness]], which exists so the page can state the
+  * staleness rather than leave an operator to infer it from a count that disagrees with search.
   */
 trait OverviewRepository:
 

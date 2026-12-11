@@ -138,10 +138,10 @@ object NewEvent:
 
   /** Hashes the *canonical* JSON rendering.
     *
-    * This is not a substitute for the wire bytes and does not pretend to be: `jsonb` already discards key order,
-    * insignificant whitespace and duplicate keys (ADR §12.4), so hashing the raw octets would produce a digest that
-    * could never be recomputed from what was stored. Hashing `noSpaces` gives a digest that *can* be recomputed from
-    * the stored row, which is what makes it useful for detecting silent corruption and cross-partition duplicates.
+    * This is not a substitute for the wire bytes and does not pretend to be. It covers the exact `noSpaces` string this
+    * build bound, and it cannot be recomputed from the stored `raw` either: `jsonb` reorders keys and drops whitespace
+    * and duplicate keys (ADR §12.4), so reading the row back renders different bytes. Its use is comparing two
+    * renderings made by this build — it detects divergence, it cannot reconstruct the original.
     */
   private[repository] def of(occurredAt: OffsetDateTime, raw: Json): NewEvent =
     val canonical = raw.noSpaces

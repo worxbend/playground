@@ -96,7 +96,7 @@ final case class PartitionReport(
   headroomMonths: Int
 ):
 
-  /** Nothing to create, nothing blocked — the steady state, and the thing a second run must report. */
+  /** Nothing created, nothing detached, nothing blocked — the steady state, and the thing a second run must report. */
   def isNoOp: Boolean = created.isEmpty && detached.isEmpty && blocked.isEmpty
 
 /** Rolling monthly partitions for `events.cloud_event`: create ahead, and optionally retire behind.
@@ -150,7 +150,7 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
 
     // A committed CREATE plus a thrown ALTER leaves the leaf without its reloptions, and a pass that skipped existing
     // leaves would never retry. ALTER SET of the same options is idempotent, so every wanted month that already
-    // exists is touched again, including one this pass did not create.
+    // exists is touched again.
     wanted.filter(attached.contains).foreach: month =>
       execute(connection, PartitionDdl.applyStorageOptions(month))
 

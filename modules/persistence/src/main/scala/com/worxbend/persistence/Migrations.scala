@@ -88,9 +88,8 @@ object Migrations:
 
   /** Checks the applied history against the migrations on the classpath, without applying anything.
     *
-    * Throws `FlywayException` on mismatch. Deliberately not an `Either`: every caller's response to "the database does
-    * not match this build" is to refuse to start, and an exception is the one signal a `main` cannot accidentally
-    * ignore.
+    * Throws `FlywayException` on mismatch, the same contract as [[migrate]]'s `validateOnMigrate`. Not an `Either`
+    * because a boot-time caller has no response to "the database does not match this build" but refusing to start.
     */
   def validate(dataSource: DataSource): Unit = flyway(dataSource).validate()
 

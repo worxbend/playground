@@ -200,17 +200,15 @@ object PostgresEventRepository:
 
   /** Every facet the panel shows, over one candidate set, in one statement.
     *
-    * **This used to be two statements and that was the most expensive thing on the search page.** The dimensions and
-    * the tags each spliced their own copy of the capped candidate CTE, so `/events` ran the fact-table scan the cap
-    * bounds — up to `candidateCap` rows, 50 000 by default — *twice* per page view, for one panel. A CTE referenced
-    * twice inside one statement is evaluated once, whatever the planner decides about the rest of the query, so putting
-    * both passes in one statement halves that scan and removes a round trip. `FilterAccessPathIT` asserts the plan
-    * holds exactly one `CTE cand`, exactly two `CTE Scan on cand`, and no mention of the fact table after the first of
-    * them.
+    * **One statement, so the capped candidate CTE is scanned once.** The fact-table scan the cap bounds — up to
+    * `candidateCap` rows, 50 000 by default — is the most expensive thing on the search page. A CTE referenced twice
+    * inside one statement is evaluated once, whatever the planner decides about the rest of the query, so the
+    * dimensions and the tags share that scan instead of each paying for it, and the panel costs one round trip.
+    * `FilterAccessPathIT` asserts the plan holds exactly one `CTE cand`, exactly two `CTE Scan on cand`, and no mention
+    * of the fact table after the first of them.
     *
-    * `MATERIALIZED` is still not optional, and now for two reasons: without it the planner is free to inline the CTE
-    * into each grouping set *and* into the tag branch, re-applying the filter each time and turning one capped scan
-    * into seven uncapped ones.
+    * `MATERIALIZED` is not optional: without it the planner is free to inline the CTE into each grouping set *and* into
+    * the tag branch, re-applying the filter each time and turning one capped scan into seven uncapped ones.
     *
     * The trailing `()` grouping set is the grand total, which is how the candidate count — and therefore the "was the
     * cap reached" flag — comes back without a third query. The argument order of `grouping(...)` is what
@@ -290,7 +288,8 @@ object PostgresEventRepository:
     * an unknown-typed literal and the server coerces it at the `::jsonb` cast — and different in what it costs. That
     * codec takes an `io.circe.Json` and renders it at bind time, which on the insert path is the *second* rendering of
     * that document: `NewEvent.of` already produced one to hash. Rendering a 1.5 KB CloudEvent measures at ~4.2 µs
-    * against ~0.9 µs for the SHA-256 over it, so this ran roughly half of the write path's per-record CPU for nothing.
+    * against ~0.9 µs for the SHA-256 over it, so a second rendering would be roughly half of the write path's
+    * per-record CPU spent for nothing.
     *
     * Reading is implemented because the interface requires it, not because anything calls it: this codec only ever
     * appears in an `INSERT`.
