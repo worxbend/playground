@@ -69,9 +69,11 @@ object Observed:
 object Observation:
 
   /** The major assumed when an event carries no `dataschema` at all, which is the common case for a device that has
-    * only ever emitted one shape. There is deliberately **no** fallback from an unregistered major to this one: a major
-    * bump means the payload changed incompatibly, so decoding 2.x with the 1.x decoder would produce a confidently
-    * wrong reading rather than an honest `Unrecognised`.
+    * only ever emitted one shape. It is equally assumed when a `dataschema` is present but does not end in a plain
+    * `major.minor.patch` — a pre-release such as `2.0.0-rc1`, a URN, a `v2` — because [[SchemaRef.major]] is then
+    * absent. There is deliberately **no** fallback from an unregistered major to this one: a major bump means the
+    * payload changed incompatibly, so decoding 2.x with the 1.x decoder would produce a confidently wrong reading
+    * rather than an honest `Unrecognised`.
     */
   val DefaultMajor: Int = 1
 

@@ -214,6 +214,15 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
       Observation.Unrecognised(Generators.force(EventType(EventTypes.Telemetry)), envelope.payload, None)
     )
 
+  test("a dataschema with no parseable trailing version dispatches as the default major"):
+    val envelope = envelopeOf(EventTypes.Telemetry, Some("thermo-1"), telemetryData)
+      .copy(schema = SchemaRef.parse("https://schemas.worxbend.io/iot/telemetry/2.0.0-rc1").toOption)
+    assertEquals(envelope.schema.flatMap(_.major), None)
+    assertEquals(
+      Observation.from(envelope),
+      Observation.Telemetry(Generators.force(Subject("thermo-1")), "temperature", 21.5, "celsius")
+    )
+
   test("a caught failure keeps a null or blank message from hiding its cause"):
     assertEquals(
       Throwables.describeWithCause(new IllegalStateException(
