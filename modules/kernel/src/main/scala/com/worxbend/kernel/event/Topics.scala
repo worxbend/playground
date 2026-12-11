@@ -24,8 +24,9 @@ package com.worxbend.kernel.event
 /** Kafka topic names and the key functions that go with them (ADR §4.3).
   *
   * These live in the kernel rather than in each service's configuration because a typo in a topic name produces a
-  * consumer that starts cleanly and receives nothing — the least debuggable failure in the system. Three services
-  * reading one constant cannot disagree.
+  * consumer that starts cleanly and receives nothing — the least debuggable failure in the system. These are the
+  * canonical names: services take theirs from configuration, and the shipped defaults are pinned to these constants by
+  * test (`CobaltConfigSuite`), so a typo in a default fails the build rather than the deployment.
   */
 object Topics:
 

@@ -210,6 +210,7 @@ final class ConsumerSupervisor(
       if current.get().state.consuming then drain(RunState.Paused) else transitionTo(RunState.Paused)
       true
 
+  /** Materialises a fresh stream that rejoins the group from its committed offsets; a no-op if already consuming. */
   def resume(): Future[LifecycleResult] = command(Meters.Commands.Resume):
     if current.get().state.consuming then false
     else
@@ -433,6 +434,7 @@ object ConsumerSupervisor:
     */
   val DrainTimeout: FiniteDuration = 60.seconds
 
+  /** The bound on the blocking checkpoint read on the seek path; [[statusBudget]] borrows it for the same query. */
   val StoreTimeout: FiniteDuration = 10.seconds
 
   /** How many admin round trips one [[ConsumerSupervisor.status]] makes, sequentially.

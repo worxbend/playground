@@ -40,8 +40,8 @@ final case class AdminReply(status: Int, contentType: String, body: String, head
   * same database.
   *
   * Splitting the *answers* from the annotated route class is what makes them testable at all — Cask has no test kit, so
-  * the alternative is binding a port in a unit test. Here the routes are three one-line delegations and every decision
-  * lives in a pure method.
+  * the alternative is binding a port in a unit test. Here every route is a one-line delegation and every decision lives
+  * in a pure method.
   */
 final class AdminHandlers(
   telemetry: Telemetry,

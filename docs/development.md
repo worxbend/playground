@@ -375,8 +375,9 @@ it must not start against a schema older than its own inserts. ferrite never mig
 - `src/it/resources/logback-test.xml` sets `org.testcontainers`, `com.github.dockerjava` and `tc-java` to WARN.
   Without it, docker-java's wire logger buries every integration-test result.
 - **Every IT suite provisions its own dependencies.** One shared lazy Testcontainers singleton per forked JVM,
-  in a companion object rather than a field — munit builds a fresh suite instance per test, so a `lazy val` on the
-  suite would start one container per *test*. Ryuk reaps them at JVM exit, so there is no teardown hook to forget.
+  in a companion object rather than a field, so it is one per JVM rather than one per suite. munit runs every test
+  on one suite instance, so fixture state on the instance is shared: a test that writes rows must reseed. Ryuk
+  reaps them at JVM exit, so there is no teardown hook to forget.
   `PostgresSuite`, `KafkaWireIT`, `CobaltIT`, `WolframIngestIT` and `EventsPageIT` each own one.
 - **A suite skips only when Docker is unreachable**, via `munitIgnore`. A red suite on a laptop with no Docker
   teaches people to ignore red suites. What this is *not* is the old behaviour: these suites used to skip on the

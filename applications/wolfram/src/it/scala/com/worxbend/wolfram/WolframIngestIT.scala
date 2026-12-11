@@ -325,9 +325,9 @@ final class WolframIngestIT extends FunSuite:
 
 /** The broker, started once per forked JVM.
   *
-  * A companion object rather than a field: munit constructs a fresh suite instance per test, so a `lazy val` on the
-  * suite would start one broker per test rather than one per run. The image is the one ADR §3.10 pins — `apache/kafka`,
-  * KRaft, no ZooKeeper and no Confluent image.
+  * A companion object rather than a field: munit runs every test on one suite instance, but the companion makes the
+  * broker one per JVM rather than one per suite. The image is the one ADR §3.10 pins — `apache/kafka`, KRaft, no
+  * ZooKeeper and no Confluent image.
   */
 object WolframIngestIT:
 

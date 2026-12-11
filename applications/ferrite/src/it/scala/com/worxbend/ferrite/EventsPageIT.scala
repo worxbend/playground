@@ -240,10 +240,10 @@ final class EventsPageIT extends FunSuite:
 
 /** The database, started once per forked JVM.
   *
-  * A companion object rather than a field: munit constructs a fresh suite instance for each test, so a `lazy val` on
-  * the suite would start one PostgreSQL per test rather than one per run. (The *migration* deliberately stays on the
-  * instance — it is idempotent, and re-seeding per test is what makes the "one row" and "no rows" assertions
-  * independent of execution order.)
+  * A companion object rather than a field: munit runs every test on one suite instance, but a module's IT suites each
+  * have their own, and the companion makes it one PostgreSQL per JVM rather than one per suite. (The *migration* stays
+  * on the instance: it seeds once, before the first test, and no test writes rows — a test that does must reseed, or
+  * the "one row" and "no rows" assertions start depending on execution order.)
   */
 object EventsPageIT:
 

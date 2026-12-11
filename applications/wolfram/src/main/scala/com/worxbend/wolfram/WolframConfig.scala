@@ -134,9 +134,9 @@ object WolframConfig:
   /** The config namespace. */
   val Namespace: String = "wolfram"
 
-  /** Derived rather than written by hand for [[AuthConfig]] alone, because it is the one section with optional fields —
-    * and `forProductN` over eight of them is a positional list nobody can read, in which two adjacent `Option[String]`s
-    * can be swapped without the compiler noticing.
+  /** Written with `forProduct8` like the other sections, for the ADR §12.4 reason. The cost is positional: the keys
+    * pair with [[AuthConfig]]'s fields by order alone, so swapping two adjacent `Option[String]`s here is not caught by
+    * the compiler.
     */
   given authReader: ConfigReader[AuthConfig] = ConfigReader.forProduct8(
     "enabled",

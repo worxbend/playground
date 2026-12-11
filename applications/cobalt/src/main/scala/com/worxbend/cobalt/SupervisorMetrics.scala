@@ -125,9 +125,10 @@ final class SupervisorMetrics(
   *
   * @param budget
   *   the bound on [[ConsumerSupervisor.status]], and **it has to be able to contain the calls it wraps**. `status` is a
-  *   checkpoint read followed by three sequential admin round trips, each already bounded by the admin request timeout;
-  *   a budget of one request timeout expires before the call it wraps can possibly return, so under a slow broker every
-  *   tick threw and both gauges froze — the failure the poller was introduced to prevent, reintroduced one layer up.
+  *   checkpoint read running concurrently with three sequential admin round trips — see
+  *   [[ConsumerSupervisor.statusBudget]]. A budget of one request timeout expires before the call it wraps can possibly
+  *   return, so under a slow broker every tick threw and both gauges froze — the failure the poller was introduced to
+  *   prevent, reintroduced one layer up.
   */
 final class SupervisorProbe(
   metrics: SupervisorMetrics,

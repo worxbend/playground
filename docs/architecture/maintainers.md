@@ -186,8 +186,9 @@ exactly this: `AdminHandlers` in cobalt, the logic behind `Endpoints` in wolfram
 ferrite.
 
 **Integration suites provision their own containers.** One lazy Testcontainers singleton per forked JVM, in a
-companion object — munit builds a fresh suite instance per test, so a `lazy val` on the suite would start one
-container per *test*. A suite skips only when Docker is unreachable.
+companion object, so it is one per JVM rather than one per suite. munit runs every test on one suite instance, so
+fixture state on the instance is shared across tests: a test that writes rows must reseed. A suite skips only when
+Docker is unreachable.
 
 Three properties are worth a test even when they feel obvious, because each has silently broken here before:
 

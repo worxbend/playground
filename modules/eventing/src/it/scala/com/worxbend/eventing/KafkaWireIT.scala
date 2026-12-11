@@ -248,8 +248,8 @@ class KafkaWireIT extends FunSuite:
 
 /** The broker, started once per forked JVM.
   *
-  * A companion object rather than a field: a `lazy val` on the suite instance would start one broker per *test*, since
-  * munit constructs a fresh suite instance for each. The image is the one ADR §3.10 pins — `apache/kafka`, KRaft, no
+  * A companion object rather than a field: munit runs every test on one suite instance, but the companion makes the
+  * broker one per JVM rather than one per suite. The image is the one ADR §3.10 pins — `apache/kafka`, KRaft, no
   * ZooKeeper and no Confluent image.
   */
 object KafkaWireIT:

@@ -56,9 +56,9 @@ final class Probes(
   def probe(): Unit =
     probeBroker()
     probeDatabase()
-    // The supervisor's gauges ride this tick rather than owning a scheduler. They are read from the same admin
-    // round trips lag already makes, and a second timer would double the load on the broker to answer a question
-    // that changes at the same rate.
+    // The supervisor's gauges ride this tick rather than owning a scheduler: one schedule and one thread for every
+    // reading that changes at this rate. They do not share lag's reads — `status` makes its own admin round trips,
+    // separate from `probeBroker`'s, bounded by `ConsumerSupervisor.statusBudget`.
     quietly("reading the supervisor state")(supervisorState())
 
   /** Runs a best-effort reading, logging rather than propagating. A gauge that could not be read must not take the
