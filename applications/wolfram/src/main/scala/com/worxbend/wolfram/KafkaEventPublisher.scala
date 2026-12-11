@@ -31,7 +31,6 @@ import com.worxbend.observability.Meters
 import com.worxbend.observability.Tracing
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
-import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
@@ -153,63 +152,72 @@ final class KafkaEventPublisher(
       catch case NonFatal(error) => logger.warn("flushing the producer during shutdown failed", error)
       producer.close(JavaDuration.ofMillis(closeTimeout.toMillis))
 
-  /** Runs on the sender thread. Everything here may block for up to `max.block.ms`. */
+  /** Runs on the sender thread. Everything here may block for up to `max.block.ms`.
+    *
+    * The outer `catch` exists so a throw before the span is open (the builder chain, `makeCurrent`) still answers 503
+    * instead of leaving the request waiting on a promise nobody will complete.
+    */
   private def dispatch(
     record: ProducerRecord[String, Array[Byte]],
     context: Context,
     promise: Promise[Either[Rejection, PublishAck]]
   ): Unit =
-    val started = System.nanoTime()
-    val span = tracing.tracer
-      .spanBuilder(KafkaEventPublisher.SpanName)
-      .setSpanKind(SpanKind.PRODUCER)
-      .setParent(context)
-      .setAllAttributes(KafkaEventPublisher.attributesOf(topic, record.key))
-      .startSpan()
-    val scope = span.makeCurrent()
     try
-      // The carrier is `modules/eventing`'s, so the header names and the propagator match byte-for-byte what cobalt
-      // extracts with — the whole cross-service trace hangs on these two using one implementation (ADR §7.2).
-      val _ = KafkaTrace.inject(record, Context.current())
-      val _ = producer.send(
-        record,
-        (metadata, error) =>
-          val elapsed = System.nanoTime() - started
-          if error == null then
-            span.end()
-            metrics.published(topic, Meters.Outcome.Success, elapsed)
-            health.markReachable(now())
-            val _ = promise.success(
-              Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
-            )
-          else failed(span, started, error, promise, "broker refused a record")
-      )
-    catch
-      // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What
-      // send() throws synchronously is serialization and the other non-API failures; all are "not durable".
-      case NonFatal(error) => failed(span, started, error, promise, "could not hand a record to the broker")
-    finally scope.close()
+      val started = System.nanoTime()
+      val span = tracing.tracer
+        .spanBuilder(KafkaEventPublisher.SpanName)
+        .setSpanKind(SpanKind.PRODUCER)
+        .setParent(context)
+        .setAllAttributes(KafkaEventPublisher.attributesOf(topic, record.key))
+        .startSpan()
 
-  /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the record is
-    * not durable, so both close the span, count, mark the broker down and answer 503 identically.
-    */
-  private def failed(
-    span: Span,
-    started: Long,
-    error: Throwable,
-    promise: Promise[Either[Rejection, PublishAck]],
-    what: String
-  ): Unit =
-    val elapsed = System.nanoTime() - started
-    val cause = Throwables.describe(error)
-    val _ = span.setStatus(StatusCode.ERROR, cause)
-    val _ = span.recordException(error)
-    span.end()
-    metrics.published(topic, Meters.Outcome.Failure, elapsed)
-    health.markUnreachable(now(), cause)
-    LogContext.withSpan(span):
-      logger.warn(s"$what for topic $topic: $cause", error)
-    val _ = promise.success(Left(Rejection.BrokerUnavailable(cause)))
+      /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the record
+        * is not durable, so both close the span, count, mark the broker down and answer 503 identically. The answer is
+        * in `finally` so a throwing side effect cannot leave the request hanging.
+        */
+      def fail(error: Throwable, what: String): Unit =
+        val elapsed = System.nanoTime() - started
+        val cause = Throwables.describe(error)
+        try
+          val _ = span.setStatus(StatusCode.ERROR, cause)
+          val _ = span.recordException(error)
+          span.end()
+          metrics.published(topic, Meters.Outcome.Failure, elapsed)
+          health.markUnreachable(now(), cause)
+          LogContext.withSpan(span):
+            logger.warn(s"$what for topic $topic: $cause", error)
+        finally
+          val _ = promise.trySuccess(Left(Rejection.BrokerUnavailable(cause)))
+
+      val scope = span.makeCurrent()
+      try
+        // The carrier is `modules/eventing`'s, so the header names and the propagator match byte-for-byte what cobalt
+        // extracts with — the whole cross-service trace hangs on these two using one implementation (ADR §7.2).
+        val _ = KafkaTrace.inject(record, Context.current())
+        val _ = producer.send(
+          record,
+          (metadata, error) =>
+            val elapsed = System.nanoTime() - started
+            if error == null then
+              val ack = Right(PublishAck(metadata.topic, metadata.partition, metadata.offset, record.key))
+              try
+                span.end()
+                metrics.published(topic, Meters.Outcome.Success, elapsed)
+                health.markReachable(now())
+              finally
+                val _ = promise.trySuccess(ack)
+            else fail(error, "broker refused a record")
+        )
+      catch
+        // A metadata timeout (max.block.ms) or buffer exhaustion reaches the callback above, not this catch. What
+        // send() throws synchronously is serialization and the other non-API failures; all are "not durable".
+        case NonFatal(error) => fail(error, "could not hand a record to the broker")
+      finally scope.close()
+    catch
+      case NonFatal(error) =>
+        val cause = Throwables.describe(error)
+        logger.error(s"produce dispatch for topic $topic threw: $cause", error)
+        val _ = promise.trySuccess(Left(Rejection.BrokerUnavailable(cause)))
 
 object KafkaEventPublisher:
 
