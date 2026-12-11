@@ -56,7 +56,7 @@ final class DependencyHealth(val name: String):
   */
 final case class HealthChecks(broker: DependencyHealth, database: DependencyHealth):
 
-  def ready: Boolean = broker.reachable && database.reachable
+  def ready: Boolean = dependencies.forall(_.reachable)
 
   def dependencies: Vector[DependencyHealth] = Vector(broker, database)
 

@@ -161,13 +161,15 @@ object SupervisorMetrics:
     */
   final private[cobalt] class Reading(freshFor: FiniteDuration, nanoTime: () => Long):
 
-    private val taken = AtomicReference[Option[(Long, Long)]](None)
+    private final case class Taken(value: Long, atNanos: Long)
 
-    def set(value: Long): Unit = taken.set(Some((value, nanoTime())))
+    private val taken = AtomicReference[Option[Taken]](None)
+
+    def set(value: Long): Unit = taken.set(Some(Taken(value, nanoTime())))
 
     /** The reading, or `NaN` if it was never taken or is older than `freshFor`. */
     def value: Double = taken.get() match
-      case Some((reading, at)) if nanoTime() - at <= freshFor.toNanos => reading.toDouble
+      case Some(Taken(reading, at)) if nanoTime() - at <= freshFor.toNanos => reading.toDouble
       case _                                                          => Double.NaN
 
   /** The largest gap between Kafka's committed offset and the externalised checkpoint, across partitions.

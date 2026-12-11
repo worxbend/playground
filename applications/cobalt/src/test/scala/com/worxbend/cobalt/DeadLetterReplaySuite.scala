@@ -49,7 +49,8 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     * `DeadLetterReplay.select`.
     */
   private def planOf(records: Vector[DlqRecord], request: ReplayRequest, maxRecords: Int = MaxRecords): ReplayPlan =
-    DeadLetterReplay.plan(DeadLetterReplay.select(records, request, maxRecords), request, Fixtures.Topic, MaxAttempts)
+    val scan = DeadLetterReplay.select(records, request, request.fetchLimit(maxRecords))
+    DeadLetterReplay.plan(scan, request, Fixtures.Topic, MaxAttempts)
 
   // --- bounding -----------------------------------------------------------------------------------------------
 
@@ -106,14 +107,16 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
 
   test("a scan that filled its window and came up short says so"):
     val wall = (1 to 4).toVector.map(i => Fixtures.dlqRecord(letter(s"m$i", offset = i.toLong), offset = i.toLong))
-    val scan = DeadLetterReplay.select(wall, ReplayRequest(ReplayScope.Recent(2, Some("x")), dryRun = true), 4)
+    val request = ReplayRequest(ReplayScope.Recent(2, Some("x")), dryRun = true)
+    val scan = DeadLetterReplay.select(wall, request, request.fetchLimit(4))
     assertEquals(scan.selected, Vector.empty)
     assertEquals(scan.scanned, 4)
     assert(scan.truncated, "the window filled and the request was still short, so older matches may exist")
 
   test("a full page is a complete answer and is never reported as truncated"):
     val page = (1 to 2).toVector.map(i => Fixtures.dlqRecord(letter(s"m$i", offset = i.toLong), offset = i.toLong))
-    val scan = DeadLetterReplay.select(page, ReplayRequest(ReplayScope.Recent(2, None), dryRun = true), 4)
+    val request = ReplayRequest(ReplayScope.Recent(2, None), dryRun = true)
+    val scan = DeadLetterReplay.select(page, request, request.fetchLimit(4))
     assertEquals(scan.selected.size, 2)
     assert(!scan.truncated, "a full page answers 'the newest N' completely, however much is behind it")
 

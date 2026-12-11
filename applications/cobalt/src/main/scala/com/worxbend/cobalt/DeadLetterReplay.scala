@@ -333,13 +333,14 @@ object DeadLetterReplay:
     * Both operator surfaces come through here: the listing renders [[DlqScan.selected]] and [[plan]] classifies it.
     * Filtering in one place keeps them from disagreeing, and keeps the reason filter ahead of the result bound: a
     * filter applied *after* the fetch bound could only ever match inside the newest `limit` records.
-    * [[ReplayRequest.fetchLimit]] is the other half: it decides how far to read, this decides what counts.
+    * [[ReplayRequest.fetchLimit]] is the other half: it decides how far to read, this decides what counts. The caller
+    * passes the `fetchLimit` it read with, so "the window filled" is judged against the bound actually used.
     *
     * `fetched` arrives newest-first, because "the last N dead letters" is what an operator means and the newest are the
     * ones from the incident in progress.
     */
-  def select(fetched: Vector[DlqRecord], request: ReplayRequest, maxRecords: Int): DlqScan =
-    val full = fetched.size >= request.fetchLimit(maxRecords)
+  def select(fetched: Vector[DlqRecord], request: ReplayRequest, fetchLimit: Int): DlqScan =
+    val full = fetched.size >= fetchLimit
     request.scope match
       case ReplayScope.Recent(limit, reason) =>
         val matching = fetched.filter(record => reason.forall(want => record.entry.exists(_.reason == want)))

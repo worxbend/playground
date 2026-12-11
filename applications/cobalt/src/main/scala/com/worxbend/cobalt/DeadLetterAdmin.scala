@@ -181,7 +181,8 @@ final class DeadLetterAdmin(
     * ordering wrong in the same way. See [[ReplayRequest.fetchLimit]] and [[DeadLetterReplay.select]].
     */
   private def scan(request: ReplayRequest): DlqScan =
-    DeadLetterReplay.select(store.recent(request.fetchLimit(config.maxRecords)), request, config.maxRecords)
+    val bound = request.fetchLimit(config.maxRecords)
+    DeadLetterReplay.select(store.recent(bound), request, bound)
 
   /** A dry run: the plan, nothing published, and the operation counted as [[Meters.Outcome.Skipped]]. */
   private def planned(plan: ReplayPlan): AdminReply =
