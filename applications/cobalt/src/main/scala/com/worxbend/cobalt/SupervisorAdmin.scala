@@ -144,11 +144,11 @@ final class SupervisorAdmin(
     * supervisor also transitions on its own (a stream that fails, a drain at shutdown), and folding those into the same
     * counter would make the audit trail unable to answer "did a person do this".
     */
-  private def lifecycle(name: LifecycleCommand)(action: => scala.concurrent.Future[LifecycleResult]): AdminReply =
+  private def lifecycle(command: LifecycleCommand)(action: => scala.concurrent.Future[LifecycleResult]): AdminReply =
     val reply = respond(action): result =>
-      metrics.command(name, result.changed)
+      metrics.command(command, result.changed)
       Encoder[LifecycleResult].apply(result)
-    if reply.status >= 500 then metrics.commandFailed(name)
+    if reply.status >= 500 then metrics.commandFailed(command)
     reply
 
   /** Awaits a supervisor call and renders it, turning a timeout or a failure into a status code rather than a stack

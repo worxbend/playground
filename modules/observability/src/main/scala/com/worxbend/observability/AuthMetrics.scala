@@ -48,28 +48,28 @@ final class AuthMetrics(registry: MeterRegistry, service: String):
   /** Records an accepted credential. Counted so the failure rate is expressible as a fraction — forty refusals out of
     * forty requests and forty out of four hundred thousand are not the same event.
     */
-  def accepted(): Unit = record(Meters.Outcomes.Success, Meters.AuthReasons.Accepted)
+  def accepted(): Unit = record(Meters.Outcome.Success, Meters.AuthReasons.Accepted)
 
   /** Records a credential that was admitted without being checked, because verification is switched off.
     *
     * Its own reason rather than folding into `accepted`, because non-zero here in a production deployment is an alert
     * on its own: it means `AUTH_ENABLED=false` reached an environment nobody intended it to.
     */
-  def disabled(): Unit = record(Meters.Outcomes.Success, Meters.AuthReasons.Disabled)
+  def disabled(): Unit = record(Meters.Outcome.Success, Meters.AuthReasons.Disabled)
 
   /** Records a refusal, classified from the verifier's own message. */
-  def refused(detail: String): Unit = record(Meters.Outcomes.Failure, AuthMetrics.classify(detail))
+  def refused(detail: String): Unit = record(Meters.Outcome.Failure, AuthMetrics.classify(detail))
 
   /** Records a token that verified but lacks the scope the operation requires. The call site knows this for certain, so
     * it names the reason rather than making the classifier reverse-engineer it from prose.
     */
-  def scopeMissing(): Unit = record(Meters.Outcomes.Failure, Meters.AuthReasons.ScopeMissing)
+  def scopeMissing(): Unit = record(Meters.Outcome.Failure, Meters.AuthReasons.ScopeMissing)
 
-  private def record(outcome: String, reason: String): Unit =
+  private def record(outcome: Meters.Outcome, reason: String): Unit =
     registry
       .counter(
         Meters.AuthDecisions,
-        Tags.of(Meters.TagKeys.Service, service, Meters.TagKeys.Outcome, outcome, Meters.TagKeys.AuthReason, reason)
+        Tags.of(Meters.TagKeys.Service, service, Meters.TagKeys.Outcome, outcome.tag, Meters.TagKeys.AuthReason, reason)
       )
       .increment()
 
