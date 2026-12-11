@@ -174,6 +174,12 @@ final class FilterSqlInjectionSuite extends munit.FunSuite:
         )
       )
     eachHostile("nested")(build)
+    // Three array leaves bind the payload as an element; the full-text leaf binds its config and the trimmed text.
+    // A compiler that dropped a nested leaf would keep the SQL text stable and lose a value here. The nulls dropped
+    // are the recording connection's array handles, not values.
+    Filters.hostile.foreach: payload =>
+      val expected = Vector[Any](FilterSql.TextSearchConfig, payload.trim, payload, payload, payload)
+      assertEquals(boundValues(build(payload)).filter(_ != null), expected, payload)
 
   test("the classic payload cannot reach the statement text through any leaf"):
     val classic = "'; DROP TABLE events.cloud_event; --"

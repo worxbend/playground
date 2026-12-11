@@ -47,17 +47,21 @@ class DeadLetterSuite extends ScalaCheckSuite:
       val recovered = KafkaCodecs
         .deadLetterRecord(deadLetter)
         .flatMap(record => KafkaCodecs.readDeadLetter(record.headers, Option(record.value)))
-      recovered == Right(deadLetter)
+      assertEquals(recovered, Right(deadLetter))
 
   property("the DLQ record is keyed on the origin coordinates so a replay overwrites"):
     forAll(WireGenerators.genDeadLetter): deadLetter =>
-      KafkaCodecs.deadLetterRecord(deadLetter).map(_.key) ==
+      assertEquals(
+        KafkaCodecs.deadLetterRecord(deadLetter).map(_.key),
         Right(Topics.dlqKey(deadLetter.origin.topic, deadLetter.origin.partition, deadLetter.origin.offset))
+      )
 
   property("the DLQ record is in structured mode, whatever mode the original record was in"):
     forAll(WireGenerators.genDeadLetter): deadLetter =>
-      KafkaCodecs.deadLetterRecord(deadLetter).map(record => ContentMode.of(record.headers)) ==
+      assertEquals(
+        KafkaCodecs.deadLetterRecord(deadLetter).map(record => ContentMode.of(record.headers)),
         Right(Some(ContentMode.Structured))
+      )
 
   test("a poison record becomes a dead letter carrying its bytes, headers and coordinates verbatim"):
     val payload = Array[Byte](0, 1, 2, 3)

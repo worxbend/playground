@@ -43,28 +43,20 @@ final class EnvelopeCodecSuite extends munit.ScalaCheckSuite:
 
   property("decode after encode is the identity on envelopes"):
     forAll(Generators.genEnvelope): envelope =>
-      Envelope.decoder.decodeJson(envelope.toJson) == Right(envelope)
+      assertEquals(Envelope.decoder.decodeJson(envelope.toJson), Right(envelope))
 
   property("encode after decode is the identity on JSON, unknown fields included"):
     forAll(Generators.genEnvelope): envelope =>
       val json = envelope.toJson
-      Envelope.decoder.decodeJson(json).map(_.toJson) == Right(json)
+      assertEquals(Envelope.decoder.decodeJson(json).map(_.toJson), Right(json))
 
   property("the round-trip survives printing and re-parsing"):
     forAll(Generators.genEnvelope): envelope =>
-      Envelope.parse(envelope.render) == Right(envelope)
-
-  property("unknown extension attributes survive verbatim"):
-    forAll(Generators.genEnvelope): envelope =>
-      Envelope.parse(envelope.render).map(_.extensions) == Right(envelope.extensions)
-
-  property("unknown payload shapes survive verbatim"):
-    forAll(Generators.genEnvelope): envelope =>
-      Envelope.parse(envelope.render).map(_.payload) == Right(envelope.payload)
+      assertEquals(Envelope.parse(envelope.render), Right(envelope))
 
   property("canonical is idempotent"):
     forAll(Generators.genEnvelope): envelope =>
-      envelope.canonical.canonical == envelope.canonical
+      assertEquals(envelope.canonical.canonical, envelope.canonical)
 
   /** Verbatim from the CloudEvents 1.0 JSON Format specification, extensions and all. */
   private val specExample =

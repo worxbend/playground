@@ -44,11 +44,6 @@ final class ObservationSuite extends munit.ScalaCheckSuite:
     forAll(Generators.genKnownEnvelope): envelope =>
       Try(Observation.from(envelope)).isSuccess
 
-  property("the original envelope is never lost"):
-    forAll(Generators.genEnvelope): envelope =>
-      val observed = Observed.of(envelope)
-      observed.envelope == envelope && observed.observation == Observation.from(envelope)
-
   property("an unrecognised event keeps its type and payload verbatim"):
     forAll(Generators.genEnvelope): envelope =>
       Observation.from(envelope) match

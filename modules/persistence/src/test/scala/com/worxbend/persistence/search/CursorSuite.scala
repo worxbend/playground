@@ -59,7 +59,7 @@ final class CursorSuite extends munit.ScalaCheckSuite:
     forAll(genTime, genUuid, Filters.genNested, genSort): (time, uid, filter, sort) =>
       val fingerprint = Fingerprint.of(Some(filter), sort)
       val cursor = Cursor(time, uid, fingerprint)
-      Cursor.decode(cursor.encode, fingerprint) == Right(cursor)
+      assertEquals(Cursor.decode(cursor.encode, fingerprint), Right(cursor))
 
   property("an encoded cursor is a single URL component"):
     forAll(genTime, genUuid, Filters.genNested, genSort): (time, uid, filter, sort) =>

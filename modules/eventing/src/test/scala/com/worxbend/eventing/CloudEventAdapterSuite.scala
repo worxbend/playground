@@ -45,12 +45,12 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
   property("envelope survives a round trip through the SDK, up to the documented canonical form"):
     forAll(WireGenerators.genRawEnvelope): envelope =>
       val roundTripped = CloudEventAdapter.toCloudEvent(envelope).flatMap(CloudEventAdapter.toEnvelope)
-      roundTripped == Right(CloudEventAdapter.canonical(envelope))
+      assertEquals(roundTripped, Right(CloudEventAdapter.canonical(envelope)))
 
   property("canonical is idempotent"):
     forAll(WireGenerators.genRawEnvelope): envelope =>
       val once = CloudEventAdapter.canonical(envelope)
-      CloudEventAdapter.canonical(once) == once
+      assertEquals(CloudEventAdapter.canonical(once), once)
 
   property("a spec-invalid extension name is a Left, never a thrown builder exception"):
     forAll(WireGenerators.genUnrepresentableEnvelope): envelope =>
@@ -59,7 +59,7 @@ class CloudEventAdapterSuite extends ScalaCheckSuite:
   property("canonical never invents or drops an extension with a valid name"):
     forAll(WireGenerators.genRawEnvelope): envelope =>
       val expected = envelope.extensions.keySet.filterNot(Envelope.ReservedAttributes)
-      CloudEventAdapter.canonical(envelope).extensions.keySet == expected
+      assertEquals(CloudEventAdapter.canonical(envelope).extensions.keySet, expected)
 
   test("the five typed extension shapes survive the adapter without collapsing to strings"):
     val when = OffsetDateTime.of(2024, 3, 1, 12, 0, 0, 0, ZoneOffset.ofHours(2))
