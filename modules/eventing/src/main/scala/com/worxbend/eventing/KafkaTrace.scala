@@ -21,6 +21,7 @@
 
 package com.worxbend.eventing
 
+import com.worxbend.kernel.Throwables
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.Span
@@ -144,7 +145,7 @@ object KafkaTrace:
       try body(span)
       catch
         case NonFatal(error) =>
-          val _ = span.setStatus(StatusCode.ERROR, Option(error.getMessage).getOrElse(error.getClass.getName))
+          val _ = span.setStatus(StatusCode.ERROR, Throwables.describe(error))
           val _ = span.recordException(error)
           throw error
     finally

@@ -109,9 +109,4 @@ final class RecordDecoder(source: Source, tracer: Tracer, metrics: Option[Consum
             )
     catch
       case NonFatal(error) =>
-        Left(DeadLetter.of(record, DecodeFailure.Unconvertible(RecordDecoder.describe(error)), source))
-
-object RecordDecoder:
-
-  /** A `null` in a DLQ `detail` field is worse than the class name; see [[com.worxbend.kernel.Throwables]]. */
-  def describe(error: Throwable): String = Throwables.describe(error)
+        Left(DeadLetter.of(record, DecodeFailure.Unconvertible(Throwables.describe(error)), source))

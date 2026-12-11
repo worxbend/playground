@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Meters
 import io.circe.Json
 import scala.util.control.NonFatal
@@ -220,7 +221,7 @@ final class DeadLetterAdmin(
         store.publish(DeadLetterReplay.producerRecord(decision))
         val _ = published += decision.source.ref
       catch
-        case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, RecordDecoder.describe(error)))
+        case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, Throwables.describe(error)))
     val outcome = ReplayOutcome(published.result(), failure)
     val count = outcome.published.size
     metrics.records(Meters.Outcomes.Success, count)
@@ -295,6 +296,6 @@ final class DeadLetterAdmin(
     try answer
     catch
       case NonFatal(error) =>
-        val cause = RecordDecoder.describe(error)
+        val cause = Throwables.describe(error)
         logger.warn(s"could not $what: $cause")
         AdminRoutes.error(503, s"could not $what: $cause")

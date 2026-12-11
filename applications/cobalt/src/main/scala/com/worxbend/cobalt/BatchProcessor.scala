@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.DeadLetter
 import com.worxbend.eventing.DecodeFailure
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.Source
 import com.worxbend.observability.Meters
 import com.worxbend.persistence.repository.CheckpointCommit
@@ -157,7 +158,7 @@ final class BatchProcessor(
   ): Future[Unit] =
     insert(pending, accounted).recoverWith:
       case NonFatal(error) if remaining > 1 && !BatchProcessor.isDataError(error) =>
-        logger.warn(s"batch insert of ${pending.size} records failed, retrying: ${RecordDecoder.describe(error)}")
+        logger.warn(s"batch insert of ${pending.size} records failed, retrying: ${Throwables.describe(error)}")
         backoff().flatMap(_ => attempt(pending, accounted, remaining - 1))
       case NonFatal(error) => isolate(pending, accounted, error)
 
@@ -199,7 +200,7 @@ final class BatchProcessor(
     accounted: BatchProcessor.Accounted,
     error: Throwable
   ): Future[Unit] =
-    val detail = s"the database rejected this record: ${RecordDecoder.describe(error)}"
+    val detail = s"the database rejected this record: ${Throwables.describe(error)}"
     val deadLetter = DeadLetter.of(pending.record, DecodeFailure.Unconvertible(detail), source)
     logger.error(s"record ${deadLetter.origin.dlqKey} is unpersistable and is being dead-lettered: $detail", error)
     deadLetters.publish(deadLetter).flatMap: _ =>

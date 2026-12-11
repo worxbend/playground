@@ -22,6 +22,7 @@
 package com.worxbend.eventing
 
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.kernel.Throwables
 import com.worxbend.kernel.event.AttrValue
 import com.worxbend.kernel.event.Binary
 import com.worxbend.kernel.event.ContentType
@@ -162,7 +163,7 @@ object CloudEventAdapter:
     if invalid.nonEmpty then Left(invalidExtensionMessage(invalid))
     else
       try Right(build(event))
-      catch case NonFatal(error) => Left(s"cannot represent envelope as a CloudEvent: ${messageOf(error)}")
+      catch case NonFatal(error) => Left(s"cannot represent envelope as a CloudEvent: ${Throwables.describe(error)}")
 
   /** SDK to domain.
     *
@@ -268,9 +269,6 @@ object CloudEventAdapter:
 
   private def required[A](name: String, value: Option[A]): Either[String, A] =
     value.toRight(s"required attribute '$name' is missing")
-
-  private def messageOf(error: Throwable): String =
-    Option(error.getMessage).getOrElse(error.getClass.getName)
 
   private def build(event: Envelope): CloudEvent =
     val base: CloudEventBuilder = CloudEventBuilder

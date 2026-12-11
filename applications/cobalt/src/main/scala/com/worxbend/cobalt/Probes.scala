@@ -79,7 +79,7 @@ final class Probes(
         gauge.update(ConsumerLag.lags(committed, offsets.logEnds(committed.keySet)))
     catch
       case NonFatal(error) =>
-        val cause = RecordDecoder.describe(error)
+        val cause = Throwables.describe(error)
         health.broker.down(cause)
         logger.warn(s"the Kafka broker probe failed: $cause")
 
@@ -95,7 +95,7 @@ final class Probes(
       finally connection.close()
     catch
       case NonFatal(error) =>
-        val cause = RecordDecoder.describe(error)
+        val cause = Throwables.describe(error)
         health.database.down(cause)
         logger.warn(s"the PostgreSQL probe failed: $cause")
 

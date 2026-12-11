@@ -140,7 +140,10 @@ final class ConsumerSupervisor(
     val stored = checkpoints
       .load(groupId)
       .map(rows => rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap)
-      .recover { case NonFatal(error) => logger.warn(s"checkpoint read failed: ${error.getMessage}"); Map.empty }
+      .recover { case NonFatal(error) =>
+        logger.warn(s"checkpoint read failed: ${Throwables.describe(error)}")
+        Map.empty
+      }
 
     // Started here, not inside `stored.map`: the checkpoint table and the broker are different systems and neither
     // answer feeds the other, so awaiting one before asking the other made this endpoint's worst case their *sum*
@@ -243,7 +246,7 @@ final class ConsumerSupervisor(
               catch
                 // `materialise` has already recorded the failed start; this only names it for the operator, apart
                 // from a failed seek, because any seek asked for has already taken effect.
-                case NonFatal(error) => Left(s"the consumer did not start: ${RecordDecoder.describe(error)}")
+                case NonFatal(error) => Left(s"the consumer did not start: ${Throwables.describe(error)}")
 
   /** Alters the group's offsets, or records why it could not. Called under the transition lock, after the drain.
     *
@@ -255,7 +258,7 @@ final class ConsumerSupervisor(
     catch
       case NonFatal(error) =>
         recordFailure("could not move offsets", error)
-        Left(s"could not move offsets: ${RecordDecoder.describe(error)}")
+        Left(s"could not move offsets: ${Throwables.describe(error)}")
 
   /** Resolves a [[SeekTarget]] into concrete offsets, or explains why it cannot.
     *
@@ -328,7 +331,7 @@ final class ConsumerSupervisor(
         case NonFatal(error) =>
           // drainAndShutdown closes the KafkaConsumer only after the stream finishes. A lock-stuck insert never
           // finishes, so the client stays open and a resume starts a second one. shutdown() closes it first.
-          logger.warn(s"the consumer did not drain cleanly: ${Option(error.getMessage).getOrElse("")}")
+          logger.warn(s"the consumer did not drain cleanly: ${Throwables.describe(error)}")
           try scala.concurrent.Await.result(handle.shutdown(), ConsumerSupervisor.DrainTimeout)
           catch
             case NonFatal(shutdownError) =>
@@ -348,7 +351,7 @@ final class ConsumerSupervisor(
     * lock, on the state that lock's holder just set. `what` names the step for the log line.
     */
   private def recordFailure(what: String, error: Throwable): Unit =
-    val message = RecordDecoder.describe(error)
+    val message = Throwables.describe(error)
     logger.error(s"$what: $message", error)
     val _ = current.updateAndGet(markFailed(message))
 
@@ -378,7 +381,7 @@ final class ConsumerSupervisor(
     * the generation number become equivalent and the paragraph above needs rewriting.
     */
   private def onStreamFailed(handle: ConsumerHandle, generation: Int, error: Throwable): Unit =
-    val message = RecordDecoder.describe(error)
+    val message = Throwables.describe(error)
     val previous = current.getAndUpdate(s => if s.handle.exists(_ eq handle) then markFailed(message)(s) else s)
     if previous.handle.exists(_ eq handle) then logger.error(s"the consumer stream failed: $message", error)
     else

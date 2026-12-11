@@ -25,6 +25,7 @@ import com.worxbend.eventing.CloudEventHeaders
 import com.worxbend.eventing.ContentMode
 import com.worxbend.eventing.DeadLetter
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.kernel.Throwables
 import io.circe.Json
 import io.circe.parser
 import java.nio.charset.StandardCharsets.UTF_8
@@ -474,4 +475,4 @@ object DeadLetterReplay:
     */
   def readDeadLetter(headers: Headers, value: Option[Array[Byte]]): Either[String, DeadLetter] =
     try ContentMode.read(headers, value).left.map(_.message).flatMap(DeadLetter.fromEnvelope)
-    catch case NonFatal(error) => Left(RecordDecoder.describe(error))
+    catch case NonFatal(error) => Left(Throwables.describe(error))

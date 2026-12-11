@@ -135,7 +135,7 @@ final class KafkaEventPublisher(
       val partitions = producer.partitionsFor(topic)
       if partitions.isEmpty then health.markUnreachable(now(), s"topic '$topic' has no partitions")
       else health.markReachable(now())
-    catch case NonFatal(error) => health.markUnreachable(now(), KafkaEventPublisher.describe(error))
+    catch case NonFatal(error) => health.markUnreachable(now(), Throwables.describe(error))
 
   /** Graceful shutdown: stop accepting, drain, then close.
     *
@@ -199,7 +199,7 @@ final class KafkaEventPublisher(
     what: String
   ): Unit =
     val elapsed = System.nanoTime() - started
-    val cause = KafkaEventPublisher.describe(error)
+    val cause = Throwables.describe(error)
     val _ = span.setStatus(StatusCode.ERROR, cause)
     val _ = span.recordException(error)
     span.end()
@@ -233,9 +233,6 @@ object KafkaEventPublisher:
       .put(MessagingDestination, topic)
       .put(MessagingKey, key)
       .build()
-
-  /** A null in an HTTP body or a span status is worse than the class name; see [[com.worxbend.kernel.Throwables]]. */
-  def describe(error: Throwable): String = Throwables.describe(error)
 
   /** Builds the production publisher: a real `KafkaProducer`, the bounded sender, and the readiness prober.
     *

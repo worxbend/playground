@@ -22,6 +22,7 @@
 package com.worxbend.cobalt
 
 import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Meters
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
@@ -145,7 +146,7 @@ final class SupervisorProbe(
   private def reading(what: String)(take: => Unit): Unit =
     try take
     catch
-      case NonFatal(error) => logger.warn(s"$what could not be read: ${RecordDecoder.describe(error)}")
+      case NonFatal(error) => logger.warn(s"$what could not be read: ${Throwables.describe(error)}")
 
 object SupervisorMetrics:
 
