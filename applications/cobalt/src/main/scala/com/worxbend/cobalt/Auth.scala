@@ -395,7 +395,9 @@ object JwtVerifier:
   /** The scope the mutating routes require by default. */
   val WriteScope: String = "admin:write"
 
-  /** 32 bytes of entropy is the floor for HS256; below it the signature is the weakest part of the system. */
+  /** A character-count floor for every HS* algorithm: 32 is HS256's key size (RFC 7518 §3.2). It is a length check, not
+    * an entropy measurement.
+    */
   val MinimumSecretLength: Int = 32
 
   /** The largest bearer token this service will look at. See [[JwtVerifier.split]] for why it is checked first. */

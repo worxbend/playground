@@ -57,8 +57,8 @@ enum ContentMode:
 
 object ContentMode:
 
-  /** The media type that marks a record as structured mode. Matched on the essence only, so a producer that appends
-    * `; charset=utf-8` is still understood.
+  /** The media type that marks a record as structured mode. [[of]] matches it as a case-insensitive prefix of the
+    * trimmed header, so a producer that appends `; charset=utf-8` is still understood — and so is any longer subtype.
     */
   val StructuredMediaType: ContentType = ContentType.CloudEventsJson
 

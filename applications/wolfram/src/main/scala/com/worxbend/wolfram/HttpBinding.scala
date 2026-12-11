@@ -68,11 +68,12 @@ object HttpBinding:
 
   /** Which content mode a request is in, or `None` when the headers claim neither.
     *
-    * The decision order mirrors `modules/eventing`'s `ContentMode.of` and is load-bearing for the same reason: in
-    * binary mode `Content-Type` describes the *payload*, and a payload may perfectly well be a CloudEvents document (a
-    * forwarder, a replay tool, an event that quotes another event). Deciding on the media type first misreads exactly
-    * those requests as structured and throws away every attribute in the headers. `ce-specversion` is unambiguous — a
-    * structured request never carries it, because its specversion is inside the JSON — so it is checked first.
+    * This follows the same decision order as `modules/eventing`'s `ContentMode.of` (HTTP compares the media type's
+    * essence where Kafka matches a prefix), and the order is load-bearing for the same reason: in binary mode
+    * `Content-Type` describes the *payload*, and a payload may perfectly well be a CloudEvents document (a forwarder, a
+    * replay tool, an event that quotes another event). Deciding on the media type first misreads exactly those requests
+    * as structured and throws away every attribute in the headers. `ce-specversion` is unambiguous — a structured
+    * request never carries it, because its specversion is inside the JSON — so it is checked first.
     */
   def modeOf(headers: Map[String, String]): Option[ContentMode] =
     if headers.contains(AttributePrefix + "specversion") then Some(ContentMode.Binary)

@@ -79,9 +79,10 @@ object AuthMetrics:
     *
     * **Matching on prose is not ideal and is the right trade here.** The alternative is a typed failure enum shared by
     * both verifiers — which is the same unification that `docs/operations.md` limitation 4 already tracks, and doing it
-    * as a side effect of adding a metric would be the wrong order. Until then this is a lookup over substrings that
-    * both implementations already emit, `Set`-membership tested in `AuthMetricsSuite` against the literal strings each
-    * one produces, so a message reworded on either side fails a test rather than silently inventing a label.
+    * as a side effect of adding a metric would be the wrong order. Until then this is a lookup over substrings.
+    * `AuthMetricsSuite` pins the literal messages wolfram emits; cobalt does not record this counter. A message the
+    * lookup misses falls to `malformed`. One known gap: jwt-scala's `JwtNotBeforeException` says "The token will only
+    * be valid after ...", which matches none of the not-yet-valid substrings, so it counts as `malformed` today.
     *
     * The fallback is `malformed` and never the message itself. That is the property that keeps the label set bounded no
     * matter what a caller sends.

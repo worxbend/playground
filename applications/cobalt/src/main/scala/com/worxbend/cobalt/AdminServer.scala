@@ -42,8 +42,9 @@ import scala.util.control.NonFatal
   * the replay appends records to the topic on each call, and the lifecycle routes move a consumer group. `dryRun`
   * defaults to `true` on the two destructive ones so the *default* POST is the one that publishes and moves nothing.
   * Everything the operation needs arrives as query parameters rather than a JSON body: the request has four scalar
-  * fields, a body parser would mean either upickle — a second JSON stack alongside circe, which ADR §3.3 keeps off the
-  * classpath — or hand-rolled parsing, and a query string is what someone can actually type into `curl` mid-incident.
+  * fields, a body parser would mean either upickle — on the classpath only because Cask depends on it, and parsing with
+  * it would put a second JSON API beside circe — or hand-rolled parsing, and a query string is what someone can
+  * actually type into `curl` mid-incident.
   */
 final class CobaltRoutes(handlers: AdminHandlers, auth: AdminAuth) extends cask.Routes:
 

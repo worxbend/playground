@@ -247,6 +247,11 @@ object JwtVerifier:
   /** The algorithm names this service accepts, for the error message and for a test to assert against. */
   def supportedAlgorithms: Set[String] = hmac.keySet ++ asymmetric.keySet
 
+  /** A character-count floor for every HS* algorithm: 32 is HS256's key size (RFC 7518 §3.2). It is a length check, not
+    * an entropy measurement.
+    */
+  val MinimumSecretLength: Int = 32
+
   /** Builds a verifier, or explains what is wrong with the configuration.
     *
     * @param clock
@@ -272,9 +277,6 @@ object JwtVerifier:
               parsePublicKey(pem).map(key => new JwtVerifier(config, Keying.Asymmetric(Seq(algorithm), key), clock))
         case _ =>
           Left(s"auth.algorithm '$name' is not one of ${supportedAlgorithms.toList.sorted.mkString(", ")}")
-
-  /** 32 bytes of entropy is the floor for HS256; below it the signature is the weakest part of the system. */
-  val MinimumSecretLength: Int = 32
 
   /** Reads an X.509 `SubjectPublicKeyInfo` PEM, with or without its armour and with any line wrapping.
     *

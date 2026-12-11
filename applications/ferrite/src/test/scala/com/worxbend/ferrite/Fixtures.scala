@@ -216,8 +216,9 @@ object Fixtures:
   /** One actor system for the whole suite run.
     *
     * It is built from the real `application.conf`, which is what proves `database.search-dispatcher` exists and is
-    * spelled the way [[SearchExecutionContext]] looks it up — a typo there would silently fall back to the default
-    * dispatcher in production, and this is the cheapest place to catch it.
+    * spelled the way [[SearchExecutionContext]] looks it up. A typo fails that lookup with Pekko's
+    * `ConfigurationException`; building the system from the real config makes it fail in this suite rather than at
+    * ferrite's boot.
     */
   lazy val system: ActorSystem = ActorSystem("ferrite-suite", ConfigFactory.load())
 

@@ -97,7 +97,9 @@ object ContentType:
     */
   val OctetStream: ContentType = "application/octet-stream"
 
-  /** The structured-mode media type — the one wolfram's Tapir endpoint advertises and the DLQ writes. */
+  /** The structured-mode media type: on `Content-Type` it selects structured mode, and structured-mode records carry it
+    * (see `ContentMode` in `modules/eventing`).
+    */
   val CloudEventsJson: ContentType = "application/cloudevents+json"
 
 /** Validation shared by the context attributes.
