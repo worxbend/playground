@@ -159,6 +159,9 @@ final class SupervisorSuite extends FunSuite:
 
   private def statusOf(supervisor: ConsumerSupervisor): ConsumerStatus = Await.result(supervisor.status, 10.seconds)
 
+  private def requestOf(target: SeekTarget, offsets: String, supervisor: ConsumerSupervisor): RestartRequest =
+    RestartRequest.of(target, offsets, supervisor.topic).fold(problem => fail(problem), identity)
+
   test("a stream abandoned by a drain that did not finish cannot fail the consumer that replaced it"):
     // The sequence: `pause` drains, the drain does not finish cleanly, so the supervisor logs it, clears the handle
     // and reports `paused` while the old stream is still alive. `resume` materialises generation 2. The abandoned
@@ -207,10 +210,8 @@ final class SupervisorSuite extends FunSuite:
     val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
     val _ = supervisor.start()
 
-    val refused = Await.result(
-      supervisor.restart(SeekTarget.Explicit, Vector(SeekOffset(Topics.CloudEventsDlq, 0, 5000L))),
-      10.seconds
-    )
+    // `RestartRequest.of` is the only way to build what `restart` takes, so no caller can bypass the check.
+    val refused = RestartRequest.of(SeekTarget.Explicit, s"${Topics.CloudEventsDlq}/0/5000", supervisor.topic)
 
     assert(refused.swap.exists(_.contains(ReplaySkip.ForeignTopic.tag)), refused)
     assert(refused.swap.exists(_.contains(Topics.CloudEventsDlq)), refused)
@@ -263,8 +264,8 @@ final class SupervisorSuite extends FunSuite:
     val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
     val _ = supervisor.start()
 
-    val own = Vector(SeekOffset(Fixtures.Topic, 0, 7L))
-    val attempted = Await.result(supervisor.restart(SeekTarget.Explicit, own), 10.seconds)
+    val own = requestOf(SeekTarget.Explicit, s"${Fixtures.Topic}/0/7", supervisor)
+    val attempted = Await.result(supervisor.restart(own), 10.seconds)
 
     assert(attempted.swap.exists(_.startsWith("could not move offsets")), attempted)
     assert(!supervisor.state.consuming, "the seek got as far as draining, which is what makes an alter take effect")
@@ -291,7 +292,7 @@ final class SupervisorSuite extends FunSuite:
     val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
     val _ = supervisor.start()
 
-    val attempted = Await.result(supervisor.restart(SeekTarget.Committed, Vector.empty), 10.seconds)
+    val attempted = Await.result(supervisor.restart(requestOf(SeekTarget.Committed, "", supervisor)), 10.seconds)
 
     assert(attempted.swap.exists(_.startsWith("the consumer did not start")), attempted)
     assertEquals(supervisor.state, RunState.Failed)

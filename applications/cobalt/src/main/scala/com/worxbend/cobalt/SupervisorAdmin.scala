@@ -26,6 +26,7 @@ import com.worxbend.kernel.Throwables
 import com.worxbend.observability.Meters
 import io.circe.Encoder
 import io.circe.Json
+import io.circe.syntax.*
 import scala.concurrent.Await
 import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
@@ -79,54 +80,48 @@ final class SupervisorAdmin(
     * to **true**, so the first call answers "here is what I would set" and changes nothing.
     */
   def restart(target: String, offsets: String, dryRun: Boolean): AdminReply =
-    val request =
-      for
-        seekTarget <- SeekTarget
-          .parse(target)
-          .toRight(s"target '$target' is not one of ${SeekTarget.values.map(_.name).mkString(", ")}")
-        explicit <-
-          if seekTarget == SeekTarget.Explicit then SeekOffset.parseAll(offsets)
-          else if offsets.trim.nonEmpty then
-            // Refused rather than ignored. An operator who pasted coordinates and chose the wrong target would
-            // otherwise get a successful response that silently did something else with the pipeline.
-            Left(s"offsets were supplied but target is '${seekTarget.name}'; use target=explicit or drop them")
-          else Right(Vector.empty)
-        // Here rather than only in `resolve`, because the dry run never reaches `resolve` — it previews from the
-        // status it already holds. Validating in the request means both branches refuse the same coordinates, which
-        // is the whole point of a `dryRun` that defaults to true: a preview that approves what the commit rejects
-        // teaches an operator to skip the preview.
-        _ <- supervisor.rejectForeign(explicit)
-      yield (seekTarget, explicit)
+    parseRestart(target, offsets) match
+      case Left(problem)  => AdminRoutes.error(400, problem)
+      case Right(request) => if dryRun then previewRestart(request) else commitRestart(request)
 
-    request match
-      case Left(problem)                           => AdminRoutes.error(400, problem)
-      case Right((seekTarget, explicit)) if dryRun =>
-        // A dry run resolves the target without stopping anything, which is the whole value: an operator can see
-        // what `stored` or `earliest` actually means for this group before it costs a rebalance.
+  /** Parses the target name, then hands the coordinates to [[RestartRequest.of]] — once, for both branches, so the dry
+    * run refuses exactly what the commit would.
+    */
+  private def parseRestart(target: String, offsets: String): Either[String, RestartRequest] =
+    SeekTarget
+      .parse(target)
+      .toRight(s"target '$target' is not one of ${SeekTarget.values.map(_.name).mkString(", ")}")
+      .flatMap(RestartRequest.of(_, offsets, supervisor.topic))
+
+  /** A dry run resolves the target without stopping anything, which is the whole value: an operator can see what
+    * `stored` or `earliest` actually means for this group before it costs a rebalance.
+    */
+  private def previewRestart(request: RestartRequest): AdminReply =
+    respond(supervisor.status): status =>
+      Json.obj(
+        "dryRun" -> Json.fromBoolean(true),
+        "committed" -> Json.fromBoolean(false),
+        "target" -> request.target.asJson,
+        "wouldSeek" -> Json.arr(preview(request, status)*),
+        "status" -> Encoder[ConsumerStatus].apply(status)
+      )
+
+  private def commitRestart(request: RestartRequest): AdminReply =
+    attempt(Await.result(supervisor.restart(request), timeout)) match
+      case Left(problem) =>
+        metrics.commandFailed(Meters.Commands.Restart)
+        AdminRoutes.error(409, problem)
+      case Right(outcome) =>
         respond(supervisor.status): status =>
+          metrics.command(Meters.Commands.Restart, changed = true)
           Json.obj(
-            "dryRun" -> Json.fromBoolean(true),
-            "committed" -> Json.fromBoolean(false),
-            "target" -> Json.fromString(seekTarget.name),
-            "wouldSeek" -> Json.arr(preview(seekTarget, explicit, status)*),
+            "dryRun" -> Json.fromBoolean(false),
+            "committed" -> Json.fromBoolean(true),
+            "target" -> outcome.target.asJson,
+            "from" -> outcome.from.asJson,
+            "seek" -> Json.arr(outcome.offsets.map(offset)*),
             "status" -> Encoder[ConsumerStatus].apply(status)
           )
-      case Right((seekTarget, explicit)) =>
-        attempt(Await.result(supervisor.restart(seekTarget, explicit), timeout)) match
-          case Left(problem) =>
-            metrics.commandFailed(Meters.Commands.Restart)
-            AdminRoutes.error(409, problem)
-          case Right(outcome) =>
-            respond(supervisor.status): status =>
-              metrics.command(Meters.Commands.Restart, changed = true)
-              Json.obj(
-                "dryRun" -> Json.fromBoolean(false),
-                "committed" -> Json.fromBoolean(true),
-                "target" -> Json.fromString(outcome.target.name),
-                "from" -> Json.fromString(outcome.from.name),
-                "seek" -> Json.arr(outcome.offsets.map(offset)*),
-                "status" -> Encoder[ConsumerStatus].apply(status)
-              )
 
   /** `POST /admin/consumer:clearCheckpoints` — forget the externalised offsets.
     *
@@ -183,9 +178,9 @@ final class SupervisorAdmin(
     * admin round trips and a dry run should be cheap enough to run twice. The values shown are the same ones the commit
     * path would use — they come from the same two sources.
     */
-  private def preview(target: SeekTarget, explicit: Vector[SeekOffset], status: ConsumerStatus): List[Json] =
-    target match
-      case SeekTarget.Explicit  => explicit.toList.map(offset)
+  private def preview(request: RestartRequest, status: ConsumerStatus): List[Json] =
+    request.target match
+      case SeekTarget.Explicit  => request.explicit.toList.map(offset)
       case SeekTarget.Committed => Nil
       case SeekTarget.Stored    =>
         status.positions.flatMap(p => p.stored.map(o => offset(SeekOffset(p.topic, p.partition, o))))

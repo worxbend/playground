@@ -100,28 +100,6 @@ final class ConsumerSupervisor(
     */
   private val transition = Object()
 
-  /** Refuses seek coordinates naming a topic this consumer does not own.
-    *
-    * The same check the DLQ replay applies to a dead letter's recorded origin, and for the same reason — see
-    * [[ReplaySkip.foreign]]. Without it the broker accepts `alterConsumerGroupOffsets` for any topic that *exists*, so
-    * a coordinate pasted from another environment answered `200 {"committed": true}` while this group's own offsets
-    * never moved, and the consumer resumed onto the record the operator was trying to skip.
-    *
-    * **Public, and called from two places, because a dry run must refuse what the commit would refuse.** `resolve`
-    * applies it so no caller of `restart` can bypass it, and `SupervisorAdmin` applies it before the dry-run branch,
-    * which never reaches `resolve` at all — it previews from the status it already holds. A preview that echoes a
-    * coordinate the commit will reject is worse than no preview: `dryRun` defaults to true precisely so an operator
-    * checks first, and a check that says "yes" to something the real call refuses teaches them not to bother.
-    */
-  def rejectForeign(explicit: Vector[SeekOffset]): Either[String, Unit] =
-    val foreign = explicit.map(_.topic).distinct.filter(named => ReplaySkip.foreign(named, topic))
-    if foreign.isEmpty then Right(())
-    else
-      Left(
-        s"${ReplaySkip.ForeignTopic.tag}: ${foreign.map(name => s"'$name'").mkString(", ")} " +
-          s"— this consumer can only seek within '$topic'"
-      )
-
   /** The lifecycle state alone, without touching Kafka.
     *
     * Separate from [[status]] because the health probe calls it on a timer and an admin round trip per liveness check
@@ -227,20 +205,20 @@ final class ConsumerSupervisor(
     * Returns the offsets it actually set, so an operator sees what `earliest` or `stored` resolved to rather than
     * having to ask afterwards.
     */
-  def restart(target: SeekTarget, explicit: Vector[SeekOffset]): Future[Either[String, RestartOutcome]] =
+  def restart(request: RestartRequest): Future[Either[String, RestartOutcome]] =
     Future:
       transition.synchronized:
         val from = current.get().state
-        resolve(target, explicit) match
+        resolve(request) match
           case Left(problem) => Left(problem)
           case Right(seek)   =>
             if from.consuming then drain(RunState.Stopped)
             moveOffsets(seek).flatMap: _ =>
               try
                 materialise()
-                logger.info(s"restarted at ${target.name}: ${seek.size} partition(s) moved")
+                logger.info(s"restarted at ${request.target.name}: ${seek.size} partition(s) moved")
                 Right(RestartOutcome(
-                  target,
+                  request.target,
                   seek.toList.map((p, o) => SeekOffset(p.topic, p.partition, o)).sortBy(s => (s.topic, s.partition)),
                   from
                 ))
@@ -261,30 +239,28 @@ final class ConsumerSupervisor(
         recordFailure("could not move offsets", error)
         Left(s"could not move offsets: ${Throwables.describe(error)}")
 
-  /** Resolves a [[SeekTarget]] into concrete offsets, or explains why it cannot.
+  /** Resolves a [[RestartRequest]] into concrete offsets, or explains why it cannot.
     *
     * `Committed` resolves to nothing at all, deliberately: "restart where you were" means *do not touch the offsets*,
-    * and an alter call that rewrote them to the values just read would be a no-op with a race in it.
+    * and an alter call that rewrote them to the values just read would be a no-op with a race in it. `Explicit` needs
+    * no checks here: [[RestartRequest.of]] has already refused an empty or foreign coordinate list.
     */
-  private def resolve(target: SeekTarget, explicit: Vector[SeekOffset]): Either[String, Map[TopicPartition, Long]] =
+  private def resolve(request: RestartRequest): Either[String, Map[TopicPartition, Long]] =
     try
-      target match
+      request.target match
         case SeekTarget.Committed => Right(Map.empty)
         case SeekTarget.Earliest  => Right(offsets.logStarts(offsets.partitionsOf(topic)))
         case SeekTarget.Latest    => Right(offsets.logEnds(offsets.partitionsOf(topic)))
         case SeekTarget.Explicit  =>
-          if explicit.isEmpty then Left("target=explicit needs at least one 'topic/partition/offset'")
-          else
-            rejectForeign(explicit).map(_ =>
-              explicit.map(spec => TopicPartition(spec.topic, spec.partition) -> spec.offset).toMap
-            )
+          Right(request.explicit.map(spec => TopicPartition(spec.topic, spec.partition) -> spec.offset).toMap)
         case SeekTarget.Stored =>
           // Blocking on the admin path only. The alternative — threading a Future through a synchronized transition —
           // would make the lock's scope a promise chain, which is how a lock stops meaning what it says.
           val rows = scala.concurrent.Await.result(checkpoints.load(groupId), ConsumerSupervisor.StoreTimeout)
           if rows.isEmpty then Left(s"no stored checkpoints for group '$groupId'; nothing to seek to")
           else Right(rows.map(row => TopicPartition(row.topic, row.partition) -> row.nextOffset).toMap)
-    catch case NonFatal(error) => Left(s"could not resolve $target: ${Option(error.getMessage).getOrElse("")}")
+    catch
+      case NonFatal(error) => Left(s"could not resolve ${request.target}: ${Option(error.getMessage).getOrElse("")}")
 
   /** Forgets the externalised checkpoints. Does not touch Kafka's own offsets — see the admin route's description. */
   def clearCheckpoints(): Future[Int] = checkpoints.clear(groupId)

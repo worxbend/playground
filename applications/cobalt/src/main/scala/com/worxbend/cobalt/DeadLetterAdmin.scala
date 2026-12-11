@@ -115,7 +115,7 @@ final class DeadLetterAdmin(
     * difference between an operator reaching for `kcat` and an operator closing the tab.
     */
   def records(limit: Int, reason: String): AdminReply =
-    ReplayRequest.parse(limit, reason, "", dryRun = true, config.maxRecords) match
+    ReplayRequest.listing(limit, reason, config.maxRecords) match
       case Left(problem)  => AdminRoutes.error(400, problem)
       case Right(request) =>
         guard("read the dead-letter topic"):

@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import io.circe.Codec
 import io.circe.Encoder
 import io.circe.Json
+import io.circe.syntax.*
 import java.time.Instant
 
 /** What the consumer is doing right now.
@@ -141,7 +142,7 @@ object ConsumerStatus:
     */
   given Encoder[ConsumerStatus] = status =>
     Json.obj(
-      "state" -> Json.fromString(status.state.name),
+      "state" -> status.state.asJson,
       "consuming" -> Json.fromBoolean(status.consuming),
       "since" -> Json.fromString(status.since.toString),
       "generation" -> Json.fromInt(status.generation),
@@ -167,7 +168,7 @@ object LifecycleResult:
     Json.obj(
       "command" -> Json.fromString(result.command),
       "changed" -> Json.fromBoolean(result.changed),
-      "from" -> Json.fromString(result.from.name),
+      "from" -> result.from.asJson,
       "status" -> Encoder[ConsumerStatus].apply(result.status)
     )
 
@@ -213,3 +214,45 @@ object SeekOffset:
     else
       val (problems, parsed) = entries.map(parse).partitionMap(identity)
       if problems.nonEmpty then Left(problems.mkString("; ")) else Right(parsed)
+
+/** A restart's seek, validated once: where to resume, and the coordinates that needs.
+  *
+  * **One value rather than a target and a vector passed side by side.** The two only mean something together —
+  * `explicit` is non-empty exactly when `target` is [[SeekTarget.Explicit]], and every coordinate is on the consumer's
+  * own topic — and as an unlinked pair each consumer had to re-check that. The private constructor makes
+  * [[RestartRequest.of]] the only way in, so the dry run and the commit receive the same value and cannot disagree
+  * about what is allowed: a preview that approves what the commit rejects teaches an operator to skip the preview,
+  * which is the whole point of a `dryRun` that defaults to true.
+  */
+final case class RestartRequest private (target: SeekTarget, explicit: Vector[SeekOffset])
+
+object RestartRequest:
+
+  /** Validates a target against the raw `offsets` parameter and the topic the consumer owns. */
+  def of(target: SeekTarget, rawOffsets: String, ownTopic: String): Either[String, RestartRequest] =
+    for
+      explicit <-
+        if target == SeekTarget.Explicit then SeekOffset.parseAll(rawOffsets)
+        else if rawOffsets.trim.nonEmpty then
+          // Refused rather than ignored. An operator who pasted coordinates and chose the wrong target would
+          // otherwise get a successful response that silently did something else with the pipeline.
+          Left(s"offsets were supplied but target is '${target.name}'; use target=explicit or drop them")
+        else Right(Vector.empty)
+      _ <- rejectForeign(explicit, ownTopic)
+    yield RestartRequest(target, explicit)
+
+  /** Refuses seek coordinates naming a topic this consumer does not own.
+    *
+    * The same check the DLQ replay applies to a dead letter's recorded origin, and for the same reason — see
+    * [[ReplaySkip.foreign]]. Without it the broker accepts `alterConsumerGroupOffsets` for any topic that *exists*, so
+    * a coordinate pasted from another environment answered `200 {"committed": true}` while this group's own offsets
+    * never moved, and the consumer resumed onto the record the operator was trying to skip.
+    */
+  private def rejectForeign(explicit: Vector[SeekOffset], ownTopic: String): Either[String, Unit] =
+    val foreign = explicit.map(_.topic).distinct.filter(named => ReplaySkip.foreign(named, ownTopic))
+    if foreign.isEmpty then Right(())
+    else
+      Left(
+        s"${ReplaySkip.ForeignTopic.tag}: ${foreign.map(name => s"'$name'").mkString(", ")} " +
+          s"— this consumer can only seek within '$ownTopic'"
+      )

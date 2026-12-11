@@ -204,6 +204,14 @@ object ReplayRequest:
       Left(s"limit $asked exceeds the ceiling of $maxRecords on one replay (cobalt.replay.max-records)")
     else Right(ReplayRequest(ReplayScope.Recent(asked, Option(reason).map(_.trim).filter(_.nonEmpty)), dryRun))
 
+  /** The request a read-only listing makes: a page of the newest dead letters, optionally filtered by reason.
+    *
+    * A listing names no refs and publishes nothing, so it should not have to spell a placeholder `refs` and a `dryRun`
+    * flag it has no use for. The bounds are [[parse]]'s, unchanged.
+    */
+  def listing(limit: Int, reason: String, maxRecords: Int): Either[String, ReplayRequest] =
+    parse(limit, reason, refs = "", dryRun = true, maxRecords)
+
 /** What the planner decided about one candidate. */
 enum ReplayDecision:
 

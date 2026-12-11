@@ -406,10 +406,10 @@ alters offsets for any topic that exists, so `offsets=events.cloudevents.v1.dlq/
 `"committed": true` while the group's own offsets never moved: the consumer resumed exactly where it was, onto the
 poison record the seek was meant to skip.
 
-The guard is `ConsumerSupervisor.rejectForeign`, and it is applied twice on purpose: in `resolve`, so no caller of
-`restart` can bypass it, and in `SupervisorAdmin` before the dry-run branch, which never reaches `resolve` at all —
-a dry run previews from the status it already holds. One call site would have left `dryRun=true` echoing a
-coordinate under `wouldSeek` that the real call refuses.
+The guard lives in `RestartRequest.of`, the only way to build the value `ConsumerSupervisor.restart` takes, so no
+caller of `restart` can bypass it. `SupervisorAdmin` builds that value once, before the dry-run branch, which never
+reaches `resolve` at all — a dry run previews from the status it already holds. A guard applied only on the commit
+path would have left `dryRun=true` echoing a coordinate under `wouldSeek` that the real call refuses.
 
 Selection is newest-first, because "the last N" is what an operator means. Publication is oldest-first, so a
 device's events reach the topic in the order they originally did rather than backwards.
