@@ -43,8 +43,8 @@ import scala.jdk.CollectionConverters.*
 
 /** The filter's two decisions: whether a request is timed at all, and which tags the timing carries (ADR §7.1).
   *
-  * [[RouteTemplateSuite]] pins the mapping; this pins that the filter applies it — a filter that timed the raw path,
-  * or timed the health probes, would pass that suite and still fork or inflate `http.server.requests`.
+  * [[RouteTemplateSuite]] pins the mapping; this pins that the filter applies it — a filter that timed the raw path, or
+  * timed the health probes, would pass that suite and still fork or inflate `http.server.requests`.
   */
 final class MetricsFilterSuite extends FunSuite, TelemetryFixture:
 

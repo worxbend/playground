@@ -55,6 +55,16 @@ object OverviewPresenter:
     */
   private def widthClass(percent: Int): String = s"bar-w-${Format.quantisedPercent(percent)}"
 
+  /** The breakdown panels and their headings, in render order. */
+  private val PanelHeadings: Vector[(RollupDimension, String)] = Vector(
+    RollupDimension.Source -> "Busiest sources",
+    RollupDimension.Type -> "Event types",
+    RollupDimension.Severity -> "Severity mix"
+  )
+
+  /** A range label as it reads mid-sentence: "in the last 24 hours". */
+  private def rangePhrase(range: OverviewRange): String = range.label.toLowerCase(Locale.ROOT)
+
   def page(overview: Overview, now: OffsetDateTime): OverviewPage =
     val base = windowQuery(overview.window)
     val alerts = alertQuery(base)
@@ -62,18 +72,16 @@ object OverviewPresenter:
       ranges = ranges(overview.range),
       fromLabel = Format.absolute(overview.window.from),
       untilLabel = Format.absolute(overview.window.until),
-      tiles = tiles(overview, base),
+      tiles = tiles(overview, base, alerts),
       volume = volume(overview.volume, overview.range.step.width, overview.window, base),
-      panels = Vector(
-        panel(RollupDimension.Source, "Busiest sources", overview.sources, overview.totals.events, base),
-        panel(RollupDimension.Type, "Event types", overview.types, overview.totals.events, base),
-        panel(RollupDimension.Severity, "Severity mix", overview.severities, overview.totals.events, base)
+      panels = PanelHeadings.map((dimension, heading) =>
+        panel(dimension, heading, overview.breakdown(dimension), overview.totals.events, base)
       ),
       alerts = overview.alerts.map(Presenter.row(_, now, alerts)),
       alertsUrl = Urls.events(alerts.permalink),
       alertsNote =
         if overview.alerts.nonEmpty then ""
-        else s"Nothing at $severityLabel or above in the last ${overview.range.label.toLowerCase(Locale.ROOT)}.",
+        else s"Nothing at $severityLabel or above in the last ${rangePhrase(overview.range)}.",
       freshness = freshness(overview.freshness),
       stale = overview.freshness.isEmpty,
       searchUrl = Urls.events(base.permalink)
@@ -95,7 +103,7 @@ object OverviewPresenter:
     * Three, not six. Every tile is a claim an operator has to hold in their head while reading the panels below, and
     * the fourth one is where a dashboard starts being scenery.
     */
-  def tiles(overview: Overview, base: SearchQuery): Vector[Tile] =
+  def tiles(overview: Overview, base: SearchQuery, alerts: SearchQuery): Vector[Tile] =
     val events = overview.totals.events
     val errors = overview.totals.errors
     val peak = overview.volume.maxByOption(_.events)
@@ -103,7 +111,7 @@ object OverviewPresenter:
       Tile(
         label = "Events",
         value = Format.count(events),
-        detail = s"in the last ${overview.range.label.toLowerCase(Locale.ROOT)}",
+        detail = s"in the last ${rangePhrase(overview.range)}",
         url = Urls.events(base.permalink),
         tone = ""
       ),
@@ -113,7 +121,7 @@ object OverviewPresenter:
         // The share is the reading, not the count: "412" means nothing without the denominator, and an operator
         // comparing two days is comparing rates whether or not the page helps them.
         detail = s"${percent(errors, events)} of traffic at $severityLabel or above",
-        url = Urls.events(alertQuery(base).permalink),
+        url = Urls.events(alerts.permalink),
         tone = if errors > 0 then Presenter.tone(OverviewService.AlertLevel) else ""
       ),
       peak.fold(
@@ -173,7 +181,9 @@ object OverviewPresenter:
           share = share,
           shareClass = widthClass(share),
           url = link(dimension, slice.value, base).map(Urls.events),
-          tone = if dimension == RollupDimension.Severity then Presenter.tone(Some(slice.value)) else ""
+          tone = dimension match
+            case RollupDimension.Severity                      => Presenter.tone(Some(slice.value))
+            case RollupDimension.Type | RollupDimension.Source => ""
         )
       }
     )
@@ -209,7 +219,7 @@ object OverviewPresenter:
   /** The page window narrowed to "at least an alert", which the errors tile, the alert feed's link and the rows in that
     * feed all stand for. One value, so the three cannot describe different searches.
     */
-  private def alertQuery(base: SearchQuery): SearchQuery =
+  def alertQuery(base: SearchQuery): SearchQuery =
     SearchQuery.lenient(base.withSeverity(OverviewService.AlertLevel))
 
   /** Whole percent. A positive share that rounds to zero stays visible as `<1%`. */

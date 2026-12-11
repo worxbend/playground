@@ -348,8 +348,11 @@ final class OverviewSuite extends FunSuite, TelemetryFixture:
     val query = SearchQuery.parse("").getOrElse(fail("query"))
     val rare = overviewValue.copy(totals = RollupTotals(250L, 1L))
     val none = overviewValue.copy(totals = RollupTotals(250L, 0L))
-    val rareDetail = OverviewPresenter.tiles(rare, query).find(_.label == "Errors").getOrElse(fail("errors")).detail
-    val noneDetail = OverviewPresenter.tiles(none, query).find(_.label == "Errors").getOrElse(fail("errors")).detail
+    val alerts = OverviewPresenter.alertQuery(query)
+    val rareDetail =
+      OverviewPresenter.tiles(rare, query, alerts).find(_.label == "Errors").getOrElse(fail("errors")).detail
+    val noneDetail =
+      OverviewPresenter.tiles(none, query, alerts).find(_.label == "Errors").getOrElse(fail("errors")).detail
     assert(rareDetail.startsWith("<1%"), rareDetail)
     assert(noneDetail.startsWith("0%"), noneDetail)
 

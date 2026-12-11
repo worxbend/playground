@@ -97,7 +97,15 @@ final case class Overview(
   severities: Vector[RollupSlice],
   alerts: Vector[EventSummary],
   freshness: Option[OffsetDateTime]
-)
+):
+
+  /** The breakdown for one dimension. An exhaustive match, so a new [[RollupDimension]] fails compilation here rather
+    * than rendering a panel with no rows.
+    */
+  def breakdown(dimension: RollupDimension): Vector[RollupSlice] = dimension match
+    case RollupDimension.Type     => types
+    case RollupDimension.Source   => sources
+    case RollupDimension.Severity => severities
 
 /** The application service behind `/`.
   *

@@ -257,11 +257,14 @@ object Presenter extends StrictLogging:
     * private copy is one that can drift.
     */
   private def entryState(query: SearchQuery, floor: Option[Severity], dimension: FacetDimension): String => EntryState =
-    if dimension == FacetDimension.Severity then
-      value =>
-        val selected = floor.exists(level => SearchQuery.parseSeverity(value).contains(level))
-        EntryState(selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
-    else toggle(query, dimension.filterKey)
+    dimension match
+      case FacetDimension.Severity =>
+        value =>
+          val selected = floor.exists(level => SearchQuery.parseSeverity(value).contains(level))
+          EntryState(selected, if selected then Some(query.withoutSeverity) else query.severityAtLeast(value))
+      case FacetDimension.Type | FacetDimension.Source | FacetDimension.Device | FacetDimension.Room |
+          FacetDimension.Person =>
+        toggle(query, dimension.filterKey)
 
   /** Set membership: a value is selected when the query carries it, and its link toggles it. Every facet but severity. */
   private def toggle(query: SearchQuery, key: String): String => EntryState =
