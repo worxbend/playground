@@ -91,8 +91,8 @@ object CobaltApp extends StrictLogging:
     * opening the pools, running the migrations, and binding the listener.
     */
   def start(config: CobaltConfig, database: DatabaseConfig, telemetry: Telemetry): CobaltApp =
-    // Armed as each resource opens. The close task is registered as soon as the actor system exists, so an auth or
-    // bind failure still runs it.
+    // Armed as each resource opens. The close task is registered as soon as the actor system exists, so any later
+    // failure (a supervisor start or bind failure, for example) still runs it.
     val closePoller = Closer("stopping the probe scheduler")
     val closeMaintenance = Closer("cancelling the maintenance schedule")
     val closeDeadLetterStore = Closer("closing the dead-letter reader")
@@ -298,9 +298,9 @@ object CobaltApp extends StrictLogging:
 
   /** Stops the actor system, runs the closes armed so far, then rethrows the boot failure.
     *
-    * `pekko.daemonic` defaults to off. A system created before the auth or bind failure would otherwise keep the
-    * process alive with the pools and Kafka clients still open. The timeout covers the consumer drain that
-    * [[EventConsumer]] registers on the same shutdown.
+    * `pekko.daemonic` defaults to off. A system created before the failure (a supervisor start or bind failure, for
+    * example) would otherwise keep the process alive with the pools and Kafka clients still open. The timeout covers
+    * the consumer drain that [[EventConsumer]] registers on the same shutdown.
     *
     * The armed closes run whether or not the shutdown finished: a failure before the close-resources task was
     * registered leaves a shutdown that succeeds having closed nothing. The slots are run-once, so when that task did

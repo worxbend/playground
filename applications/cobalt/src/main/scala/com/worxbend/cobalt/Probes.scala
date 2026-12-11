@@ -60,8 +60,8 @@ final class Probes(
     // separate from `probeBroker`'s, bounded by `ConsumerSupervisor.statusBudget`.
     quietly("reading the supervisor and DLQ readings")(supervisorReadings())
 
-  /** Runs a best-effort reading, logging rather than propagating. A gauge that could not be read must not take the
-    * probe's other two readings — broker and database reachability — down with it.
+  /** Runs a best-effort reading, logging rather than propagating. An exception escaping `probe` would cancel every
+    * later scheduled tick (see the class comment) and freeze readiness and every gauge at their last readings.
     */
   private def quietly(what: String)(act: => Unit): Unit =
     try act

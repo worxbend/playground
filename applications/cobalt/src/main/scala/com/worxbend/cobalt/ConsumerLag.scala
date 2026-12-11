@@ -99,8 +99,9 @@ final class ConsumerLagGauge(registry: MeterRegistry, val groupId: String):
 
 /** Reads committed and log-end offsets for one consumer group.
   *
-  * Split from [[ConsumerLagGauge]] so the gauge can be exercised with hand-written maps, and split from the scheduler
-  * so a failed admin call is a returned failure rather than an exception on a timer thread nobody is watching.
+  * Split from [[ConsumerLagGauge]] so the gauge can be exercised with hand-written maps, and split from the scheduler,
+  * which owns the catch: every method throws on a failed or timed-out admin call, and [[Probes]] turns that into a down
+  * reading.
   */
 final class AdminOffsets(admin: Admin, timeout: FiniteDuration):
 

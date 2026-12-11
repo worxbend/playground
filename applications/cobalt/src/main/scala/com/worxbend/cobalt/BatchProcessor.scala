@@ -140,10 +140,10 @@ final class BatchProcessor(
         backoff().flatMap(_ => attempt(pending, accounted, remaining - 1))
       case NonFatal(error) => isolate(pending, accounted, error)
 
-  /** Halve, or attribute. Runs whenever whole-batch retries are exhausted, transient failure or not; what keeps a
-    * transient failure from losing data is that only a singleton failing with a [[BatchProcessor.isDataError]] is
-    * dead-lettered. A database that is merely down bisects to one record and then fails the stream, offsets
-    * uncommitted.
+  /** Halve, or attribute. Runs at once on a data error, and on any other failure once the whole-batch retries are
+    * exhausted; what keeps a transient failure from losing data is that only a singleton failing with a
+    * [[BatchProcessor.isDataError]] is dead-lettered. A database that is merely down bisects to one record and then
+    * fails the stream, offsets uncommitted.
     *
     * **The right half inherits the whole scope's offsets and the left half gets only its own.** `accounted.less(spent)`
     * keeps the parent's per-partition high-water mark and drops only the left half's record count, so the *last*

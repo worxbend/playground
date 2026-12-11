@@ -81,7 +81,8 @@ enum ReplaySkip(val tag: String):
     * **This is the bound on the poison loop.** A record that fails again after a replay lands back on the DLQ under a
     * *new* key — the origin coordinates changed, because the replayed record occupies a new offset on the main topic —
     * so the DLQ's own compaction key does not stop one defect accumulating a dead letter per replay. The counter in the
-    * headers does, and it survives every generation because a dead letter records the record's headers verbatim.
+    * headers does, and it survives every generation because a dead letter records the record's headers and replay
+    * writes them back.
     */
   case BudgetExhausted extends ReplaySkip("budget-exhausted")
 
@@ -377,11 +378,14 @@ object DeadLetterReplay:
 
   /** Rebuilds the record that died, ready to go back on the topic it came from.
     *
-    * **Nothing is re-encoded.** The value is the original bytes and the headers are the original headers, copied
-    * verbatim; the envelope is never decoded and re-serialised. That matters twice. It is the only way to replay a
-    * record that *cannot* be decoded — which is most of what is on a DLQ — and it keeps the CloudEvents `id` and
-    * `source` byte-identical, which is the entire reason replaying an event that DID land is a no-op:
-    * `ON CONFLICT (occurred_at, ce_source, ce_id) DO NOTHING` only absorbs a duplicate whose identity survived.
+    * **Nothing is re-encoded.** The value is the original bytes, byte-identical; the envelope is never decoded and
+    * re-serialised. The headers are the dead letter's recorded map (`CloudEventHeaders.toMap`): each value
+    * UTF-8-decoded, the last value per key kept, a null value removing the key. That is lossless for the `ce_*`,
+    * `traceparent` and replay-counter headers this build writes, and lossy for binary or repeated third-party headers.
+    * Not re-encoding matters twice. It is the only way to replay a record that *cannot* be decoded — which is most of
+    * what is on a DLQ — and it keeps the CloudEvents `id` and `source` byte-identical, which is the entire reason
+    * replaying an event that DID land is a no-op: `ON CONFLICT (occurred_at, ce_source, ce_id) DO NOTHING` only absorbs
+    * a duplicate whose identity survived.
     *
     * The key is the original key, so the record lands on the partition it originally did and per-device ordering
     * survives the replay. `traceparent`, if the original carried one, is copied with everything else, so the replayed

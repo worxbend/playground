@@ -147,9 +147,11 @@ final class KafkaDeadLetterStore(
     *
     * **Bounded three ways, because an unbounded listing endpoint on a topic is a way to OOM the service that is
     * supposed to be telling you it is unhealthy.** The seek is `max(earliest, latest - limit)` per partition, so at
-    * most `limit × partitions` records are fetched however large the topic is; the loop stops at the log end it
-    * computed before it started, so a producer writing concurrently cannot extend the read; and the whole thing gives
-    * up after [[pollTimeout]] with whatever it has, because a listing that hangs is worse than a listing that is short.
+    * most `limit × partitions` records are expected however large the topic is; the loop stops once it has collected
+    * that many, plus at most one poll's overshoot (`max.poll.records`, pinned to `replay.maxRecords` in `start`), so a
+    * concurrent producer can contribute records but cannot extend the read past that count; and the whole thing gives
+    * up after [[pollTimeout]], or after a run of empty polls, with whatever it has, because a listing that hangs is
+    * worse than a listing that is short.
     *
     * Reading `limit` from *each* partition and then taking `limit` overall is deliberate over-reading: with three DLQ
     * partitions there is no way to know which holds the newest records without looking, and the alternative —

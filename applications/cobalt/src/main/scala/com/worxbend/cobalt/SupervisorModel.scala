@@ -135,8 +135,9 @@ final case class ConsumerStatus(
 
 object ConsumerStatus:
 
-  /** Hand-written rather than derived so `state` renders as its wire name and the JSON field order is the reading order
-    * — `state` first, because that is the answer to the question anybody asks this endpoint.
+  /** Hand-written rather than derived for two reasons. `consuming` is a `def` derived from `state`, so derivation would
+    * drop it from the response. And the JSON field order is the reading order — `state` first, because that is the
+    * answer to the question anybody asks this endpoint.
     */
   given Encoder[ConsumerStatus] = status =>
     Json.obj(
