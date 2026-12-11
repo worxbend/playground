@@ -198,8 +198,8 @@ final class ConsumerStreamSuite extends munit.FunSuite, TelemetryFixture:
     assertEquals(emitted, Seq(Done), "the second attempt must produce the element the first one failed to")
     assertEquals(attempts.get(), 2)
     assertEquals(
-      captured.get().asInstanceOf[FakeControl].name,
-      "second",
+      captured.get(),
+      controls(1),
       "a stale control would be drained instead of the live consumer"
     )
 

@@ -42,25 +42,22 @@ final class BatchProcessorSuite extends munit.FunSuite:
 
   private val offsets = java.util.concurrent.atomic.AtomicLong(0L)
 
+  private val decoder = RecordDecoder(Fixtures.source, Tracing.noop.tracer)
+
+  private def decodedAt(record: ConsumerRecord[String, Array[Byte]], partition: Int, offset: Long): DecodedRecord =
+    decoder.decode(Fixtures.committableMessage(record, Fixtures.offsetFor(partition, offset)))
+
   private def decoded(record: ConsumerRecord[String, Array[Byte]]): DecodedRecord =
-    RecordDecoder(Fixtures.source, Tracing.noop.tracer)
-      .decode(Fixtures.committableMessage(record, Fixtures.offsetFor(0, offsets.getAndIncrement())))
+    decodedAt(record, 0, offsets.getAndIncrement())
 
   private def good(id: String): DecodedRecord = decoded(Fixtures.record(Fixtures.envelope(id)))
 
   /** A record whose committable offset is the record's own, so a checkpoint assertion means something. */
   private def at(id: String, partition: Int, offset: Long): DecodedRecord =
-    RecordDecoder(Fixtures.source, Tracing.noop.tracer).decode(
-      Fixtures.committableMessage(
-        Fixtures.record(Fixtures.envelope(id), partition, offset),
-        Fixtures.offsetFor(partition, offset)
-      )
-    )
+    decodedAt(Fixtures.record(Fixtures.envelope(id), partition, offset), partition, offset)
 
   private def poisonAt(partition: Int, offset: Long): DecodedRecord =
-    RecordDecoder(Fixtures.source, Tracing.noop.tracer).decode(
-      Fixtures.committableMessage(Fixtures.malformedRecord(partition, offset), Fixtures.offsetFor(partition, offset))
-    )
+    decodedAt(Fixtures.malformedRecord(partition, offset), partition, offset)
 
   private def processor(
     repository: Fixtures.RecordingRepository,
@@ -113,7 +110,11 @@ final class BatchProcessorSuite extends munit.FunSuite:
           assertEquals(repository.calls.get(), 1)
           assertEquals(repository.batches.head.map(idOf), Vector("a", "b", "c"))
           assertEquals(deadLetters.published, Vector.empty)
-          assert(telemetry.scrape().contains(Meters.ConsumePersisted.replace('.', '_')))
+          val persisted = telemetry.registry
+            .find(Meters.ConsumePersisted)
+            .tag(Meters.TagKeys.EventType, Fixtures.envelope("a").eventType)
+            .counter()
+          assertEquals(Option(persisted).map(_.count()), Some(3.0d))
 
   test("a malformed record is dead-lettered and its offset is still returned"):
     withTelemetry: telemetry =>
@@ -167,9 +168,13 @@ final class BatchProcessorSuite extends munit.FunSuite:
       processor(repository, deadLetters, ConsumerMetrics(telemetry.registry), attempts = 2)
         .process(Vector(good("a"), good("b"), good("c")))
         .failed
-        .map: error =>
-          assert(error.isInstanceOf[SQLException])
-          assertEquals(deadLetters.published, Vector.empty, "an outage must not be mistaken for poison")
+        .map:
+          case _: SQLException =>
+            // The whole batch once per attempt in the budget, then the left half of one bisection with its own budget.
+            // A transient failure on a singleton fails the stream there; the right half is never tried.
+            assertEquals(repository.batches.map(_.size), Vector(3, 3, 1, 1))
+            assertEquals(deadLetters.published, Vector.empty, "an outage must not be mistaken for poison")
+          case other => fail(s"expected the database's own SQLException, got $other")
 
   test("one unpersistable record is isolated by bisection and the rest of the batch still lands"):
     withTelemetry: telemetry =>

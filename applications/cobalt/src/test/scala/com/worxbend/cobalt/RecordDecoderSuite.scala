@@ -81,7 +81,9 @@ final class RecordDecoderSuite extends munit.FunSuite:
 
   test("a record with a null value is a dead letter and never a NullPointerException"):
     val record = Fixtures.consumerRecord("k", null, RecordHeaders(), 0, 0L)
-    assert(decoder().decodeRecord(record).isLeft)
+    // `unknown-encoding` is the codec's own verdict; an NPE caught by the decoder's guard would surface as
+    // `unconvertible` instead, so the reason is what proves no exception was thrown on the way.
+    assertEquals(decoder().decodeRecord(record).swap.toOption.map(_.reason), Some("unknown-encoding"))
 
   test("the consumer span continues the trace the producer injected"):
     val exporter = CollectingExporter()

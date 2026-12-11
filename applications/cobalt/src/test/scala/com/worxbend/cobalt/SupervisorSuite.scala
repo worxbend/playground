@@ -51,13 +51,13 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     assert(problem.contains("also/4/nope"), problem)
 
   test("a negative partition or offset is refused"):
-    assert(SeekOffset.parse("t/-1/0").isLeft)
-    assert(SeekOffset.parse("t/0/-5").isLeft)
+    assertEquals(SeekOffset.parse("t/-1/0"), Left("partition -1 is negative in 't/-1/0'"))
+    assertEquals(SeekOffset.parse("t/0/-5"), Left("offset -5 is negative in 't/0/-5'"))
 
   test("an empty list is a refusal, not an empty seek"):
     // Silently seeking nothing would report success for a restart that moved no offsets, which is the one outcome an
     // operator issuing an explicit seek must not be told.
-    assert(SeekOffset.parseAll("   ").isLeft)
+    assertEquals(SeekOffset.parseAll("   "), Left("no offsets given; expected 'topic/partition/offset,…'"))
 
   test("whitespace around entries is tolerated, because this is pasted by hand"):
     assertEquals(
@@ -68,13 +68,10 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
   // --- the state vocabulary ---------------------------------------------------------------------------------------
 
   test("every state names whether it is consuming, and only the consuming ones say so"):
+    // Stopped and failed are both outside this set and stay distinct states, because only one of them is somebody's
+    // fault: a supervisor that reported a crashed stream as `stopped` would look exactly like one an operator had
+    // paused on purpose, and lag would grow while the dashboard said everything was fine.
     assertEquals(RunState.values.filter(_.consuming).toSet, Set(RunState.Starting, RunState.Running))
-
-  test("stopped and failed are different states, because only one of them is somebody's fault"):
-    // A supervisor that reported a crashed stream as `stopped` would look exactly like one an operator had paused on
-    // purpose, and lag would grow while the dashboard said everything was fine.
-    assertNotEquals(RunState.Stopped, RunState.Failed)
-    assert(!RunState.Stopped.consuming && !RunState.Failed.consuming)
 
   test("state and target names round-trip through their wire form"):
     RunState.values.foreach(state => assertEquals(RunState.parse(state.name), Some(state)))
@@ -236,14 +233,15 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
     // the dashboard, precisely when somebody is watching. And it must not exceed the interval between ticks, or a slow
     // tick overlaps the next. Summing a 10s checkpoint read onto 3x5s of broker calls gave 25s against a 20s
     // interval; running the two concurrently makes the honest number the larger, not the total.
-    val requestTimeout = 5.seconds
-    val budget = ConsumerSupervisor.statusBudget(requestTimeout)
+    // The shipped `lag` block, so a change to either default is checked here rather than against a stale literal.
+    val lag = CobaltConfig
+      .load()
+      .fold(failures => fail(s"the shipped configuration does not parse: ${failures.prettyPrint()}"), _.lag)
+    val budget = ConsumerSupervisor.statusBudget(lag.requestTimeout)
 
-    assert(budget >= requestTimeout * 3, s"a budget that cannot contain three sequential admin calls: $budget")
+    assert(budget >= lag.requestTimeout * 3, s"a budget that cannot contain three sequential admin calls: $budget")
     assert(budget >= ConsumerSupervisor.StoreTimeout, s"a budget that cannot contain the checkpoint read: $budget")
-    assertEquals(budget, 15.seconds)
-    // The default `lag.refresh-interval`, which is what the probe ticks on.
-    assert(budget < 20.seconds, s"a tick that can outlast the gap to the next tick: $budget")
+    assert(budget < lag.refreshInterval, s"a tick that can outlast the gap to the next tick: $budget")
 
   withTelemetry.test("a dry run refuses the coordinate the commit would refuse"): telemetry =>
     // `dryRun` defaults to true so an operator checks before a seek costs a rebalance. That is worth nothing if the

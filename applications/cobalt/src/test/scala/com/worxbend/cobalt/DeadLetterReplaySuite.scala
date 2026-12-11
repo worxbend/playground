@@ -60,7 +60,10 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     assert(refused.left.exists(_.contains("200")), refused)
 
   test("a negative limit is refused"):
-    assert(ReplayRequest.parse(-1, "", "", dryRun = true, MaxRecords).isLeft)
+    assertEquals(
+      ReplayRequest.parse(-1, "", "", dryRun = true, MaxRecords).map(_.scope),
+      Left("limit must be at least 1, was -1")
+    )
 
   test("an unspecified limit resolves against the ceiling rather than against a literal"):
     // A Cask annotation default has to be a compile-time constant, so without this a deployment with a ceiling below
@@ -81,7 +84,10 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
 
   test("naming more records than the ceiling is refused"):
     val refs = (1 to 5).map(i => s"t/0/$i").mkString(",")
-    assert(ReplayRequest.parse(10, "", refs, dryRun = true, maxRecords = 3).isLeft)
+    assertEquals(
+      ReplayRequest.parse(10, "", refs, dryRun = true, maxRecords = 3).map(_.scope),
+      Left("5 records named, but one replay may touch at most 3 (cobalt.replay.max-records)")
+    )
 
   test("a blank reason is no filter at all, not a filter for the empty string"):
     assertEquals(
@@ -198,8 +204,11 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
 
   test("the replay budget is what bounds the poison loop"):
     val exhausted = letter("a").copy(headers = Map(ReplayHeaders.Attempt -> MaxAttempts.toString))
-    val decision = DeadLetterReplay.classify(Fixtures.dlqRecord(exhausted), Fixtures.Topic, MaxAttempts)
-    assertEquals(decision.asInstanceOf[ReplayDecision.Skip].reason, ReplaySkip.BudgetExhausted)
+    val exhaustedRecord = Fixtures.dlqRecord(exhausted)
+    assertEquals(
+      DeadLetterReplay.classify(exhaustedRecord, Fixtures.Topic, MaxAttempts),
+      ReplayDecision.Skip(exhaustedRecord, ReplaySkip.BudgetExhausted)
+    )
 
     val oneLeft = letter("a").copy(headers = Map(ReplayHeaders.Attempt -> (MaxAttempts - 1).toString))
     DeadLetterReplay.classify(Fixtures.dlqRecord(oneLeft), Fixtures.Topic, MaxAttempts) match
@@ -210,11 +219,10 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     // Nothing in this build writes anything else there, so an unparseable value means "I cannot tell how many times
     // this has gone round", and the safe reading of that is "do not send it round again".
     Vector("banana", "-1", "").foreach: tampered =>
-      val letters = letter("a").copy(headers = Map(ReplayHeaders.Attempt -> tampered))
-      val decision = DeadLetterReplay.classify(Fixtures.dlqRecord(letters), Fixtures.Topic, MaxAttempts)
+      val record = Fixtures.dlqRecord(letter("a").copy(headers = Map(ReplayHeaders.Attempt -> tampered)))
       assertEquals(
-        decision.asInstanceOf[ReplayDecision.Skip].reason,
-        ReplaySkip.BudgetExhausted,
+        DeadLetterReplay.classify(record, Fixtures.Topic, MaxAttempts),
+        ReplayDecision.Skip(record, ReplaySkip.BudgetExhausted),
         s"'$tampered' must not be read as a fresh record"
       )
 
