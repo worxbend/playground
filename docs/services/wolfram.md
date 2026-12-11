@@ -349,8 +349,8 @@ Cross-cutting (from `modules/observability`):
 | No token, or one that does not verify | `JwtVerifier.verify`, before the body is looked at | `401`, `status=UNAUTHENTICATED`, with the check that failed named |
 | A verified token without `events:write` | ditto | `403`, `status=PERMISSION_DENIED` — retrying is pointless and the code says so |
 | Body over the size ceiling | `IngestionService.validate`, before any decoding | `413`, `reason=too-large`, counted on `ingest.events.rejected` |
-| Neither content mode declared | `HttpBinding.decode` | `400` with a sentence naming both headers it looked for, rather than a downstream "missing id" that sends the client looking in the wrong place |
-| Malformed JSON / not a CloudEvent | `HttpBinding.classify` splits kernel's message | `400`, `reason=malformed` |
+| Neither content mode declared | `HttpBinding.decodeWithMode` | `400` with a sentence naming both headers it looked for, rather than a downstream "missing id" that sends the client looking in the wrong place |
+| Malformed JSON / not a CloudEvent | `HttpBinding.envelopeOf`: JSON that is not an object | `400`, `reason=malformed` |
 | Missing or ill-typed attribute | ditto | `400`, `reason=invalid-attributes` |
 | `time` missing or implausible | `TimeClamp.check` | `400` `status=OUT_OF_RANGE`, `reason=invalid-attributes`, with the rendered time, the window, and the ingest clock in the message |
 | Broker refuses / times out the record | producer callback, or a synchronous throw from `send` (metadata timeout, full accumulator, serialization) | `503`, `reason=unpersistable`; `kafka.produce.latency{outcome=failure}`; broker marked unreachable |

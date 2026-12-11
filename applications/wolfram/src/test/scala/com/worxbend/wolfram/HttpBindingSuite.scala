@@ -52,7 +52,7 @@ final class HttpBindingSuite extends FunSuite:
     assertEquals(HttpBinding.modeOf(headers), Some(ContentMode.Structured))
 
   test("a request declaring neither mode is malformed, and says so"):
-    val result = HttpBinding.decode(Map("content-type" -> "application/json"), bytes("{}"))
+    val result = HttpBinding.decodeWithMode(Map("content-type" -> "application/json"), bytes("{}")).map(_.envelope)
     assert(result.left.exists(_.reason == "malformed"), result.toString)
     assert(result.left.exists(_.detail.contains("ce-specversion")), result.toString)
 
@@ -118,10 +118,17 @@ final class HttpBindingSuite extends FunSuite:
     val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
     assertEquals(results.size, 2)
     assert(results(0).isRight, results(0).toString)
-    assert(results(1).isLeft, results(1).toString)
+    assertEquals(results(1).left.map(_.reason), Left("invalid-attributes"))
+
+  test("a batch element that is not a JSON object is malformed, not invalid-attributes"):
+    val body = Fixtures.batchBody(Fixtures.structuredBody(id = "a"), "42")
+    val results = HttpBinding.decodeBatch(bytes(body)).fold(rejection => fail(rejection.message), identity)
+    assert(results(0).isRight, results(0).toString)
+    assertEquals(results(1).left.map(_.reason), Left("malformed"))
 
   test("a batch that is not a JSON array fails as a whole"):
-    assert(HttpBinding.decodeBatch(bytes(Fixtures.structuredBody())).isLeft)
+    val notAnArray = HttpBinding.decodeBatch(bytes(Fixtures.structuredBody()))
+    assert(notAnArray.left.exists(_.detail.contains("must be a JSON array")), notAnArray.toString)
     assert(HttpBinding.decodeBatch(bytes("not json")).isLeft)
 
   test("the same event in either content mode decodes to the same envelope"):

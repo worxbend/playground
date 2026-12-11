@@ -95,19 +95,16 @@ object HttpBinding:
   def normalise(headers: Iterable[(String, String)]): Map[String, String] =
     headers.iterator.map((name, value) => name.toLowerCase(Locale.ROOT) -> value).toMap
 
-  /** Decodes one request in whichever mode its headers declare.
+  /** An envelope together with the content mode it was decoded in. */
+  final case class Decoded(mode: ContentMode, envelope: Envelope)
+
+  /** Decodes one request in whichever mode its headers declare, reporting the mode it decided on so a caller that tags
+    * by mode cannot decide it differently.
     *
     * A request that declares neither mode is [[Rejection.Malformed]] rather than defaulted to structured: guessing here
     * would accept a plain `application/json` POST as a CloudEvent and then reject it three lines later with a message
     * about a missing `id`, which sends the client looking in the wrong place.
     */
-  def decode(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Envelope] =
-    decodeWithMode(headers, body).map(_.envelope)
-
-  /** An envelope together with the content mode it was decoded in. */
-  final case class Decoded(mode: ContentMode, envelope: Envelope)
-
-  /** [[decode]], also reporting the mode it decided on, so a caller that tags by mode cannot decide it differently. */
   def decodeWithMode(headers: Map[String, String], body: Array[Byte]): Either[Rejection, Decoded] =
     modeOf(headers) match
       case Some(ContentMode.Binary)     => decodeBinary(headers, body).map(Decoded(ContentMode.Binary, _))
@@ -174,21 +171,20 @@ object HttpBinding:
   private def parseJson(body: Array[Byte]): Either[Rejection, Json] =
     parser.parse(String(body, UTF_8)).left.map(failure => Rejection.Malformed(failure.message))
 
-  /** Already-parsed JSON through kernel's codec, its failure classified. */
-  private def envelopeOf(json: Json): Either[Rejection, Envelope] =
-    classify(Envelope.decoder.decodeJson(json).left.map(_.message))
-
-  /** Splits a kernel decoder failure on already-parsed JSON into the two categories the API distinguishes.
+  /** Already-parsed JSON through kernel's codec, its failure split into the two categories the API distinguishes.
     *
-    * JSON that is not an object is the wrong shape of document, so [[Rejection.Malformed]]; anything else is an object
-    * with bad attributes. An HTTP client fixes those in different places, and the metric tags differ too. The test is
-    * on kernel's own sentence, stable because `modules/kernel`'s tests assert on it; JSON syntax errors never reach
-    * here, because every caller parses first.
+    * JSON that is not an object is the wrong shape of document, so [[Rejection.Malformed]]; an object that fails is an
+    * object with bad attributes, so [[Rejection.InvalidAttributes]]. An HTTP client fixes those in different places,
+    * and the metric tags differ too. The split is decided on the value itself rather than on kernel's error sentence,
+    * so rewording that sentence cannot move a rejection between categories. JSON syntax errors never reach here,
+    * because every caller parses first.
     */
-  private def classify(result: Either[String, Envelope]): Either[Rejection, Envelope] =
-    result.left.map: message =>
-      if message.contains("must be a JSON object") then Rejection.Malformed(message)
-      else Rejection.InvalidAttributes(message)
+  private def envelopeOf(json: Json): Either[Rejection, Envelope] =
+    Envelope.decoder
+      .decodeJson(json)
+      .left
+      .map: failure =>
+        if json.isObject then Rejection.InvalidAttributes(failure.message) else Rejection.Malformed(failure.message)
 
   /** The `data` / `data_base64` field for a binary-mode body, or none when the body is empty. */
   private def dataField(body: Array[Byte], contentType: Option[String]): Either[Rejection, Option[(String, Json)]] =
