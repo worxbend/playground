@@ -65,9 +65,12 @@ final case class EventSummary(
   severity: Option[String],
   severityRank: Option[Short],
   metricValue: Option[Double]
-) derives DbCodec:
+):
 
   def ref: EventRef = EventRef(occurredAt, eventUid)
+
+object EventSummary:
+  private[persistence] given DbCodec[EventSummary] = DbCodec.derived
 
 /** A single event with its payload.
   *
@@ -87,7 +90,7 @@ object EventDetail:
     * ordinary value sidesteps the question entirely, and it makes the column layout — summary columns, then `raw` —
     * visible instead of implied.
     */
-  given codec: DbCodec[EventDetail] with
+  private[persistence] given codec: DbCodec[EventDetail] with
 
     def queryRepr: String = s"${summaryCodec.queryRepr}, ?"
 
@@ -106,10 +109,16 @@ object EventDetail:
 /** One bucket of the time histogram. `count` is `bigint`, so `Long`: a month of a busy smart home overflows `Int`
   * sooner than anyone expects, and the failure is a negative bar on a chart.
   */
-final case class HistogramBucket(bucket: OffsetDateTime, count: Long) derives DbCodec
+final case class HistogramBucket(bucket: OffsetDateTime, count: Long)
+
+object HistogramBucket:
+  private[persistence] given DbCodec[HistogramBucket] = DbCodec.derived
 
 /** One facet entry: a dimension value and how many candidate rows carry it. */
-final case class FacetValue(value: String, count: Long) derives DbCodec
+final case class FacetValue(value: String, count: Long)
+
+object FacetValue:
+  private[persistence] given DbCodec[FacetValue] = DbCodec.derived
 
 /** A row to be written.
   *

@@ -40,10 +40,16 @@ import scala.concurrent.duration.FiniteDuration
   * two numbers have to describe the same rows or the "3 % of traffic is errors" reading on the page is a comparison
   * between two different populations.
   */
-final case class VolumePoint(bucket: OffsetDateTime, events: Long, errors: Long) derives DbCodec
+final case class VolumePoint(bucket: OffsetDateTime, events: Long, errors: Long)
+
+object VolumePoint:
+  private[persistence] given DbCodec[VolumePoint] = DbCodec.derived
 
 /** One row of a rollup breakdown: a dimension value with its event and error counts over the window. */
-final case class RollupSlice(value: String, events: Long, errors: Long) derives DbCodec
+final case class RollupSlice(value: String, events: Long, errors: Long)
+
+object RollupSlice:
+  private[persistence] given DbCodec[RollupSlice] = DbCodec.derived
 
 /** The window's totals, from the same relation as everything else on the page.
   *
@@ -52,7 +58,10 @@ final case class RollupSlice(value: String, events: Long, errors: Long) derives 
   * that is always too large and looks plausible. Answering "how many devices are active" honestly means a
   * `count(DISTINCT device_id)` over the fact table, which is the scan this view exists to avoid.
   */
-final case class RollupTotals(events: Long, errors: Long) derives DbCodec
+final case class RollupTotals(events: Long, errors: Long)
+
+object RollupTotals:
+  private[persistence] given DbCodec[RollupTotals] = DbCodec.derived
 
 /** The dimensions `events.event_rollup_hourly` can be sliced by.
   *

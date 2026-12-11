@@ -54,7 +54,10 @@ final case class Checkpoint(
   records: Long,
   owner: Option[String],
   updatedAt: OffsetDateTime
-) derives DbCodec
+)
+
+object Checkpoint:
+  private[persistence] given DbCodec[Checkpoint] = DbCodec.derived
 
 /** A position to write, without the bookkeeping the store fills in. */
 final case class CheckpointWrite(topic: String, partition: Int, nextOffset: Long, records: Long)
