@@ -183,9 +183,9 @@ object LifecycleResult:
 
 /** An explicit seek, as an operator supplies it: `topic/partition/offset`.
   *
-  * Named `SeekOffset` and not `OffsetSpec` because Kafka's admin API already owns that name in this package
-  * (`org.apache.kafka.clients.admin.OffsetSpec`, used by `AdminOffsets`), and two `OffsetSpec`s one import apart is a
-  * compile error at best and the wrong type at worst.
+  * Named `SeekOffset` and not `OffsetSpec` because Kafka's admin API already owns that name
+  * (`org.apache.kafka.clients.admin.OffsetSpec`), this package imports it for `AdminOffsets`, and two `OffsetSpec`s one
+  * import apart is a compile error at best and the wrong type at worst.
   *
   * Parsed rather than taken as JSON so the same value works as a query parameter and in a request body, and so a
   * malformed one is refused with a sentence naming the expected shape instead of a decoder's field path.
@@ -194,11 +194,11 @@ final case class SeekOffset(topic: String, partition: Int, offset: Long)
 
 object SeekOffset:
 
-  given Encoder[SeekOffset] = spec =>
+  given Encoder[SeekOffset] = seek =>
     Json.obj(
-      "topic" -> Json.fromString(spec.topic),
-      "partition" -> Json.fromInt(spec.partition),
-      "offset" -> Json.fromLong(spec.offset)
+      "topic" -> Json.fromString(seek.topic),
+      "partition" -> Json.fromInt(seek.partition),
+      "offset" -> Json.fromLong(seek.offset)
     )
 
   /** Parses `topic/partition/offset`. Total, and specific about what went wrong.
@@ -257,13 +257,7 @@ object RestartRequest:
       _ <- rejectForeign(explicit, ownTopic)
     yield RestartRequest(target, explicit)
 
-  /** Refuses seek coordinates naming a topic this consumer does not own.
-    *
-    * The same check the DLQ replay applies to a dead letter's recorded origin, and for the same reason — see
-    * [[ReplaySkip.foreign]]. Without it the broker accepts `alterConsumerGroupOffsets` for any topic that *exists*, so
-    * a coordinate pasted from another environment answered `200 {"committed": true}` while this group's own offsets
-    * never moved, and the consumer resumed onto the record the operator was trying to skip.
-    */
+  /** Refuses seek coordinates naming a topic this consumer does not own — see [[ReplaySkip.foreign]] for why. */
   private def rejectForeign(explicit: Vector[SeekOffset], ownTopic: String): Either[String, Unit] =
     val foreign = explicit.map(_.topic).distinct.filter(named => ReplaySkip.foreign(named, ownTopic))
     if foreign.isEmpty then Right(())

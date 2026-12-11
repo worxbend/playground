@@ -217,8 +217,8 @@ final class OverviewService @Inject() (
 
 object OverviewService:
 
-  /** [[com.worxbend.kernel.search.Severity.AlertThreshold]], which the partial index `cloud_event_alerts_ix` is built
-    * on. If this ever drops below it, the feed stops being an index scan and becomes a table scan with a `LIMIT`.
+  /** The alert feed's floor. An alias for [[com.worxbend.kernel.search.Severity.AlertThreshold]], which the partial
+    * index `cloud_event_alerts_ix` is built on, so the feed stays an index scan.
     */
   val AlertLevel: Severity = Severity.AlertThreshold
 

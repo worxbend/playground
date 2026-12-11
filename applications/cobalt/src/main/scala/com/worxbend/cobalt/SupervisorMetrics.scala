@@ -150,9 +150,8 @@ final class SupervisorProbe(
 
 object SupervisorMetrics:
 
-  /** The staleness window when nobody chooses one. Three minutes is nine of the default 20-second probe intervals —
-    * long enough that a slow tick is not a gap, short enough that an operator watching an incident is not reading a
-    * number from before it started.
+  /** The fallback for callers that do not size the window: tests and fixtures. The composition root derives `freshFor`
+    * from the probe interval instead, three ticks (see `CobaltApp.start`).
     */
   val DefaultFreshFor: FiniteDuration = 3.minutes
 

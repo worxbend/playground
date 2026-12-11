@@ -135,7 +135,9 @@ enum ReplayScope:
 
   case Named(refs: Vector[String])
 
-/** A parsed, bounded replay request. Build it with [[ReplayRequest.parse]]; the fields are validated by then. */
+/** A parsed, bounded replay request. Routes build it with [[ReplayRequest.parse]], which bounds every field; the
+  * constructor is open for tests and trusts its caller.
+  */
 final case class ReplayRequest(scope: ReplayScope, dryRun: Boolean):
 
   /** How many records the caller asked for. Distinct from [[fetchLimit]] on purpose — see there. */
