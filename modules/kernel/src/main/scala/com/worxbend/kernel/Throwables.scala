@@ -21,13 +21,15 @@
 
 package com.worxbend.kernel
 
+import scala.util.control.NonFatal
+
 /** The rules for turning a caught exception into a sentence a log line, an HTTP body or a DLQ `detail` can carry.
   *
   * Kafka and JSON exceptions frequently carry a null or empty message (`TimeoutException` in particular). A `null` or a
   * blank in an error body tells the reader nothing, while the class name at least says which failure it was. Every
   * service had grown its own copy of this expression, and the copies disagreed on whether an empty message counted.
   * There are two variants: [[describe]] for the exception alone, and [[describeWithCause]] where the explanation is
-  * likely to sit one level down.
+  * likely to sit one level down. [[preserving]] owns the related rule for cleanup that runs while a failure escapes.
   */
 object Throwables:
 
@@ -47,3 +49,13 @@ object Throwables:
     own match
       case Some(message) => cause.fold(message)(causeText => s"$message: $causeText")
       case None          => cause.getOrElse(error.getClass.getName)
+
+  /** Runs `cleanup`. A [[scala.util.control.NonFatal]] failure there is attached to `primary`, which still escapes.
+    *
+    * A cleanup that throws inside a `catch` would otherwise replace the failure that explains why cleanup ran, and the
+    * operator would chase a close error instead of the cause. Fatal errors are not caught: they outrank `primary`.
+    */
+  def preserving(primary: Throwable)(cleanup: => Unit): Nothing =
+    try cleanup
+    catch case NonFatal(suppressed) => primary.addSuppressed(suppressed)
+    throw primary

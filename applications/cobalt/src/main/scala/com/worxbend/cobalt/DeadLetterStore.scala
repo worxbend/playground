@@ -24,6 +24,7 @@ package com.worxbend.cobalt
 import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.eventing.RecordOrigin
+import com.worxbend.kernel.Throwables
 import java.time.Duration as JavaDuration
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.consumer.Consumer
@@ -269,8 +270,5 @@ object KafkaDeadLetterStore:
           ByteArraySerializer()
         )
       catch
-        case error: Throwable =>
-          try reader.close(closeTimeout)
-          catch case NonFatal(suppressed) => error.addSuppressed(suppressed)
-          throw error
+        case error: Throwable => Throwables.preserving(error)(reader.close(closeTimeout))
     KafkaDeadLetterStore(reader, writer, consumer.dlqTopic, replay.pollTimeout, closeTimeout)

@@ -274,10 +274,7 @@ object KafkaEventPublisher:
           ByteArraySerializer()
         )
       catch
-        case NonFatal(error) =>
-          try stopExecutors()
-          catch case NonFatal(cleanup) => error.addSuppressed(cleanup)
-          throw error
+        case NonFatal(error) => Throwables.preserving(error)(stopExecutors())
 
     val publisher =
       new KafkaEventPublisher(

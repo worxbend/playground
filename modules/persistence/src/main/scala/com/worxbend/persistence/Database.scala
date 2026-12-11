@@ -22,13 +22,13 @@
 package com.worxbend.persistence
 
 import com.augustnagro.magnum.Transactor
+import com.worxbend.kernel.Throwables
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.metrics.MetricsTrackerFactory
 import java.sql.Connection
 import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration
-import scala.util.control.NonFatal
 
 /** A source of a `DataSource`.
   *
@@ -160,8 +160,6 @@ object Database:
       catch case error: Throwable => Database.preserving(error)(read.close())
     Database(read, write)
 
-  /** Runs `cleanup`. A [[scala.util.control.NonFatal]] failure there is attached to `primary`, which still escapes. */
+  /** Runs `cleanup`, attaching its failure to `primary`, which still escapes; see [[Throwables.preserving]]. */
   private[persistence] def preserving(primary: Throwable)(cleanup: => Unit): Nothing =
-    try cleanup
-    catch case NonFatal(suppressed) => primary.addSuppressed(suppressed)
-    throw primary
+    Throwables.preserving(primary)(cleanup)

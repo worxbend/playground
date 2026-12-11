@@ -29,3 +29,18 @@ final class ThrowablesSuite extends munit.FunSuite:
   test("a null or empty message falls back to the class name"):
     assertEquals(Throwables.describe(java.util.concurrent.TimeoutException()), "java.util.concurrent.TimeoutException")
     assertEquals(Throwables.describe(IllegalStateException("")), "java.lang.IllegalStateException")
+
+  test("a cleanup failure rides along as suppressed and the primary still escapes"):
+    val primary = IllegalStateException("open failed")
+    val cleanup = IllegalArgumentException("close failed")
+    val thrown = intercept[IllegalStateException](Throwables.preserving(primary)(throw cleanup))
+    assert(thrown eq primary)
+    assertEquals(thrown.getSuppressed.toList, List(cleanup))
+
+  test("a clean cleanup rethrows the primary with nothing suppressed"):
+    val primary = IllegalStateException("open failed")
+    val ran = java.util.concurrent.atomic.AtomicBoolean(false)
+    val thrown = intercept[IllegalStateException](Throwables.preserving(primary)(ran.set(true)))
+    assert(thrown eq primary)
+    assert(ran.get)
+    assertEquals(thrown.getSuppressed.toList, Nil)
