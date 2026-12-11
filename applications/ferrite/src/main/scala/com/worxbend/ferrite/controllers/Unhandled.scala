@@ -60,7 +60,8 @@ private[controllers] object Unhandled extends LazyLogging:
   ): Future[Result] =
     Try(result).fold(Future.failed, identity).recover { case NonFatal(cause) =>
       // Logged here and nowhere else, with the cause: the rendered page deliberately carries none of it, and a
-      // failure that is neither shown nor logged is an outage nobody can explain afterwards.
-      logger.error(s"${request.method} ${request.uri} could not be served", cause)
+      // failure that is neither shown nor logged is an outage nobody can explain afterwards. The path, not the URI:
+      // the query string is user-supplied filter text, which has no business in an ERROR line.
+      logger.error(s"${request.method} ${request.path} could not be served", cause)
       render(Presenter.unavailable(backUrl))
     }

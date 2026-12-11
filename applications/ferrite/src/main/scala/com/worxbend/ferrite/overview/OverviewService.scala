@@ -21,10 +21,13 @@
 
 package com.worxbend.ferrite.overview
 
+import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchExecutionContext
 import com.worxbend.ferrite.search.TimeWindow
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.Severity
+import com.worxbend.observability.Meters
+import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.repository.EventRepository
 import com.worxbend.persistence.repository.EventSummary
 import com.worxbend.persistence.repository.OverviewRepository
@@ -36,11 +39,14 @@ import com.worxbend.persistence.repository.RollupTotals
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.repository.VolumePoint
 import com.worxbend.persistence.search.SortDirection
+import io.micrometer.core.instrument.Gauge
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import java.time.Clock
+import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
@@ -115,8 +121,9 @@ final class OverviewService @Inject() (
   rollup: OverviewRepository,
   events: EventRepository,
   clock: Clock,
-  telemetry: com.worxbend.observability.Telemetry
-)(using ec: SearchExecutionContext):
+  telemetry: Telemetry
+)(using ec: SearchExecutionContext)
+    extends StrictLogging:
 
   import OverviewService.*
 
@@ -130,24 +137,15 @@ final class OverviewService @Inject() (
     * Fed from the freshness reading the page already computes, so it costs no extra query. `-1` when the rollup is
     * empty: distinguishable from "fresh" (0) and from any real age, which a 0 would not be.
     */
-  private val staleness = java.util.concurrent.atomic.AtomicLong(-1L)
+  private val staleness = AtomicLong(-1L)
 
-  private val stalenessGauge =
-    io.micrometer.core.instrument.Gauge
-      .builder(
-        com.worxbend.observability.Meters.RollupStaleness,
-        staleness,
-        (value: java.util.concurrent.atomic.AtomicLong) => value.get().toDouble
-      )
+  private val _ =
+    Gauge
+      .builder(Meters.RollupStaleness, staleness, (value: AtomicLong) => value.get().toDouble)
       .register(telemetry.registry)
 
-  private def recordStaleness(freshness: Option[java.time.OffsetDateTime]): Unit =
-    val _ = stalenessGauge
-    staleness.set(
-      freshness.fold(-1L)(at =>
-        math.max(0L, java.time.Duration.between(at, java.time.OffsetDateTime.now(clock)).getSeconds)
-      )
-    )
+  private def recordStaleness(freshness: Option[OffsetDateTime]): Unit =
+    staleness.set(freshness.fold(-1L)(at => math.max(0L, Duration.between(at, OffsetDateTime.now(clock)).getSeconds)))
 
   /** The whole page.
     *
@@ -201,7 +199,9 @@ final class OverviewService @Inject() (
     * the last day — two panels describing different periods on one screen is how an operator misreads a page.
     *
     * A failure to build the filter degrades to an empty feed: the alert list is one panel of six, and a page that
-    * refuses to render because one sub-query could not be constructed is worse than a page missing one panel.
+    * refuses to render because one sub-query could not be constructed is worse than a page missing one panel. The
+    * reason is logged, because a panel that is silently empty reads as "no alerts" — the one wrong answer it must not
+    * give quietly.
     */
   private def alerts(from: OffsetDateTime, until: OffsetDateTime): Future[Vector[EventSummary]] =
     val filter =
@@ -210,7 +210,9 @@ final class OverviewService @Inject() (
         combined <- Filter.and(Vector(occurred, Filter.severityAtLeast(AlertLevel)))
       yield combined
     filter.flatMap(f => SearchRequest.first(Some(f), SortDirection.Newest, AlertCount)) match
-      case Left(_)        => Future.successful(Vector.empty)
+      case Left(reason) =>
+        logger.warn(s"Overview alert feed degraded to empty: $reason")
+        Future.successful(Vector.empty)
       case Right(request) => events.search(request).map(_.rows)
 
 object OverviewService:

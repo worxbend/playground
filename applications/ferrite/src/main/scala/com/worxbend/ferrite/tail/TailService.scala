@@ -21,6 +21,7 @@
 
 package com.worxbend.ferrite.tail
 
+import com.typesafe.scalalogging.StrictLogging
 import com.worxbend.ferrite.search.SearchExecutionContext
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.search.Filter
@@ -108,7 +109,7 @@ final case class TailBatch(cursor: TailCursor, rows: Vector[EventSummary])
 @Singleton
 final class TailService @Inject() (repository: EventRepository, clock: Clock, telemetry: Telemetry)(using
   ec: SearchExecutionContext
-):
+) extends StrictLogging:
 
   import TailService.*
 
@@ -126,7 +127,7 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     * A gauge over the same `AtomicInteger` the cap already reads, so there is one counter and no way for the meter and
     * the admission check to disagree.
     */
-  private val connections =
+  private val _ =
     Gauge
       .builder(Meters.TailConnections, open, (value: AtomicInteger) => value.get().toDouble)
       .register(telemetry.registry)
@@ -136,7 +137,7 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
   /** Rows pushed to a live-tail client. The tail's own throughput, independent of ingest — a tail delivering nothing
     * while ingest is healthy is a cursor that has stopped advancing.
     */
-  def deliver(rows: Int): Unit = if rows > 0 then delivered.increment(rows.toDouble)
+  private def deliver(rows: Int): Unit = if rows > 0 then delivered.increment(rows.toDouble)
 
   /** Whether another tail may be admitted.
     *
@@ -164,10 +165,10 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
   def closed(): Unit =
     val _ = open.decrementAndGet()
 
-  /** Tails currently connected. Exposed for tests; the meter is [[connections]] above. */
-  def openTails: Int =
-    val _ = connections
-    open.get()
+  /** Tails currently connected. Exposed for tests; the meter is [[com.worxbend.observability.Meters.TailConnections]],
+    * registered above.
+    */
+  def openTails: Int = open.get()
 
   /** Where a tail with no client-supplied position should start: after the newest row matching the filter *now*.
     *
@@ -179,7 +180,9 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     */
   def head(filter: Option[Filter]): Future[TailCursor] =
     SearchRequest.first(filter, SortDirection.Newest, 1) match
-      case Left(_)        => Future.successful(TailCursor(OffsetDateTime.now(clock), NilUid))
+      case Left(reason) =>
+        logger.warn(s"Tail head query could not be built, starting at the clock: $reason")
+        Future.successful(TailCursor(OffsetDateTime.now(clock), NilUid))
       case Right(request) =>
         repository
           .search(request)
@@ -198,7 +201,9 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     */
   def poll(filter: Option[Filter], cursor: TailCursor): Future[TailBatch] =
     request(filter, cursor) match
-      case Left(_)      => Future.successful(TailBatch(cursor, Vector.empty))
+      case Left(reason) =>
+        logger.warn(s"Tail poll could not be built, degrading to a heartbeat: $reason")
+        Future.successful(TailBatch(cursor, Vector.empty))
       case Right(built) =>
         repository.search(built).map { page =>
           // Counted here, where the rows are produced, rather than where they are framed: one site, and a future
