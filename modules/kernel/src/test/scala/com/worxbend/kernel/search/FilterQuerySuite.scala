@@ -146,9 +146,11 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assertEquals(FilterQuery.severityParam(Severity.Warn), ">=warn")
     assertEquals(FilterQuery.parseSeverityParam(">= warn "), Right(Severity.Warn))
     assertEquals(FilterQuery.parseSeverityParam(" warn "), Right(Severity.Warn))
-    assert(FilterQuery.parseSeverityParam(" >=warn").isLeft)
+    val unknown = FilterQuery.parseSeverityParam(" >=warn")
+    assert(unknown.left.exists(_.startsWith("unknown severity '>=warn'")), unknown)
     assertEquals(FilterQuery.parseSeverityParam("warning"), Right(Severity.Warn))
-    assert(FilterQuery.parseSeverityParam(">=low").isLeft)
+    val low = FilterQuery.parseSeverityParam(">=low")
+    assert(low.left.exists(_.startsWith("unknown severity 'low'")), low)
 
   test("repeated dimension parameters union into one leaf"):
     assertEquals(
@@ -213,7 +215,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
         force(Filter.occurred(None, Some(OffsetDateTime.parse("2026-08-01T00:00:00Z"))))
       )
     )
-    assert(FilterQuery.encode(split.toOption).isLeft)
+    val splitEncoded = FilterQuery.encode(split.toOption)
+    assert(splitEncoded.left.exists { case FilterError.NotPermalinkable(_) => true; case _ => false }, splitEncoded)
     // Two equalities on one extension name collide; two names are an ordinary conjunction and still encode.
     val sameName = Filter.and(
       Vector(
@@ -262,8 +265,9 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("a filter with Or or Not has no permalink and says so"):
     val a = force(Filter.typeIn(Vector("a")))
     val b = force(Filter.deviceIn(Vector("b")))
-    assert(FilterQuery.encode(Filter.or(Vector(a, b)).toOption).isLeft)
-    assert(FilterQuery.encode(Some(Filter.not(a))).isLeft)
+    val notFlat = Left(FilterError.NotPermalinkable("only a flat conjunction of leaves has a query-string form"))
+    assertEquals(FilterQuery.encode(Filter.or(Vector(a, b)).toOption), notFlat)
+    assertEquals(FilterQuery.encode(Some(Filter.not(a))), notFlat)
 
   test("payload containment survives as compact JSON"):
     val filter = force(
@@ -390,7 +394,7 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assertEquals(FilterQuery.decode("v=&type=a"), Left(Vector(FilterError.MissingVersion)))
     // And a value the user actually typed still gets its error, whitespace included. Only the empty string is a
     // form saying nothing; "  " is a mistake, and telling them so is more use than ignoring it.
-    assert(FilterQuery.decode("v=1&from=%20").isLeft)
+    assertEquals(invalidKeys("v=1&from=%20"), Some(Vector("from")))
 
   test("an unknown parameter is still unknown when its value is empty"):
     // The guard on the guard. Dropping empty values is scoped to what a parameter SAYS; it must not decide whether
@@ -410,6 +414,6 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("a comparison value no smart constructor would accept never reaches the AST"):
     // `1E+2000000000` is a valid BigDecimal with one significant digit. Rendering it as a jsonpath literal allocates
     // two gigabytes, and the only thing standing between a permalink and that allocation is `NumLit`.
-    assert(FilterQuery.decode("v=1&data.t=%3E1E%2B2000000000").isLeft)
-    assert(FilterQuery.decode(s"v=1&data.t=%3E${"1" * (NumLit.MaxPrecision + 1)}").isLeft)
-    assert(FilterQuery.decode(s"v=1&ext.tenantid=${"a" * (ExtValue.MaxLength + 1)}").isLeft)
+    assertEquals(invalidKeys("v=1&data.t=%3E1E%2B2000000000"), Some(Vector("data.t")))
+    assertEquals(invalidKeys(s"v=1&data.t=%3E${"1" * (NumLit.MaxPrecision + 1)}"), Some(Vector("data.t")))
+    assertEquals(invalidKeys(s"v=1&ext.tenantid=${"a" * (ExtValue.MaxLength + 1)}"), Some(Vector("ext.tenantid")))

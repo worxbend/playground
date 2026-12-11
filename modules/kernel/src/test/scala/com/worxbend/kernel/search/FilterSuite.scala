@@ -39,7 +39,7 @@ final class FilterSuite extends munit.ScalaCheckSuite:
   private val t0 = OffsetDateTime.parse("2026-07-01T00:00:00Z")
   private val t1 = OffsetDateTime.parse("2026-08-01T00:00:00Z")
 
-  private def refusedWith(result: Either[String, Filter], prefix: String): Unit =
+  private def refusedWith[A](result: Either[String, A], prefix: String): Unit =
     assert(result.left.exists(_.startsWith(prefix)), clue(result))
 
   test("a time range with no bounds is rejected"):
@@ -68,9 +68,9 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assert(Filter.occurred(Some(t0), Some(OffsetDateTime.parse("9999-12-31T23:59:59Z"))).isRight)
 
   test("empty and blank value lists are rejected"):
-    assert(Filter.typeIn(Nil).isLeft)
-    assert(Filter.deviceIn(Vector("a", " ")).isLeft)
-    assert(Filter.roomIn(Vector("")).isLeft)
+    assertEquals(Filter.typeIn(Nil), Left("at least one value is required"))
+    assertEquals(Filter.deviceIn(Vector("a", " ")), Left("values must not be blank"))
+    assertEquals(Filter.roomIn(Vector("")), Left("values must not be blank"))
 
   test("value lists are deduplicated and sorted so the AST is canonical"):
     assertEquals(Filter.typeIn(Vector("b", "a", "b")), Filter.typeIn(Vector("a", "b")))
@@ -79,48 +79,64 @@ final class FilterSuite extends munit.ScalaCheckSuite:
       case other                    => fail(s"expected a TypeIn, got $other")
 
   test("tags are validated element by element"):
-    assert(Filter.tagsAll(Nil).isLeft)
-    assert(Filter.tagsAll(Vector("ok", "not ok")).isLeft)
+    assertEquals(Filter.tagsAll(Nil), Left("at least one tag is required"))
+    assertEquals(Filter.tagsAll(Vector("ok", "not ok")), Left("'not ok' is not a tag"))
     assert(Filter.tagsAll(Vector("ok", "floor-1", "hvac:zone")).isRight)
 
   test("a tag is capped at 64 characters, at the bound and not only far past it"):
     assert(Filter.tagsAll(Vector("a" * 64)).isRight)
-    assert(Filter.tagsAll(Vector("a" * 65)).isLeft)
+    assertEquals(Filter.tagsAll(Vector("a" * 65)), Left(s"'${"a" * 65}' is not a tag"))
 
   test("extension names must obey the CloudEvents rule and carry a value"):
     assert(Filter.extensionEq("tenantid", "acme").isRight)
-    assert(Filter.extensionEq("TenantId", "acme").isLeft)
-    assert(Filter.extensionEq("tenant-id", "acme").isLeft)
-    assert(Filter.extensionEq("thisnameiswaytoolongforacloudevent", "acme").isLeft)
-    assert(Filter.extensionEq("tenantid", "").isLeft)
+    refusedWith(Filter.extensionEq("TenantId", "acme"), "'TenantId' is not a CloudEvents extension name")
+    refusedWith(Filter.extensionEq("tenant-id", "acme"), "'tenant-id' is not a CloudEvents extension name")
+    refusedWith(
+      Filter.extensionEq("thisnameiswaytoolongforacloudevent", "acme"),
+      "'thisnameiswaytoolongforacloudevent' is not a CloudEvents extension name"
+    )
+    assertEquals(Filter.extensionEq("tenantid", ""), Left("an extension filter needs a value"))
 
   test("an extension value is length-capped, because it arrives from a URL"):
     assert(Filter.extensionEq("tenantid", "a" * ExtValue.MaxLength).isRight)
-    assert(Filter.extensionEq("tenantid", "a" * (ExtValue.MaxLength + 1)).isLeft)
+    assertEquals(
+      Filter.extensionEq("tenantid", "a" * (ExtValue.MaxLength + 1)),
+      Left(s"an extension value must be at most ${ExtValue.MaxLength} characters")
+    )
     // A `traceparent` — the longest value any spec-defined extension carries — must fit with room to spare.
     assert(Filter.extensionEq("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").isRight)
 
   test("payload paths reject anything that is not an identifier segment"):
     assert(Filter.payloadCmp("temperature", NumOp.Gt, BigDecimal(21)).isRight)
     assert(Filter.payloadCmp("sensor.temperature", NumOp.Gt, BigDecimal(21)).isRight)
-    assert(Filter.payloadCmp("", NumOp.Gt, BigDecimal(21)).isLeft)
-    assert(Filter.payloadCmp("a b", NumOp.Gt, BigDecimal(21)).isLeft)
-    assert(Filter.payloadCmp("1st", NumOp.Gt, BigDecimal(21)).isLeft)
-    assert(Filter.payloadCmp("a'; DROP TABLE events.cloud_event; --", NumOp.Gt, BigDecimal(21)).isLeft)
-    assert(Filter.payloadCmp("a.b.c.d.e.f.g.h.i", NumOp.Gt, BigDecimal(21)).isLeft)
+    assertEquals(Filter.payloadCmp("", NumOp.Gt, BigDecimal(21)), Left("'' is not a payload path segment"))
+    assertEquals(Filter.payloadCmp("a b", NumOp.Gt, BigDecimal(21)), Left("'a b' is not a payload path segment"))
+    assertEquals(Filter.payloadCmp("1st", NumOp.Gt, BigDecimal(21)), Left("'1st' is not a payload path segment"))
+    assertEquals(
+      Filter.payloadCmp("a'; DROP TABLE events.cloud_event; --", NumOp.Gt, BigDecimal(21)),
+      Left("'a'; DROP TABLE events' is not a payload path segment")
+    )
+    assertEquals(
+      Filter.payloadCmp("a.b.c.d.e.f.g.h.i", NumOp.Gt, BigDecimal(21)),
+      Left(s"a payload path may have at most ${JsonPath.MaxSegments} segments")
+    )
     assert(Filter.payloadCmp(Vector.fill(JsonPath.MaxSegments)("a").mkString("."), NumOp.Gt, BigDecimal(21)).isRight)
 
   test("a comparison value is bounded in both directions, so its rendered form is bounded too"):
     // Neither bound can be reached by a sensor reading. Both can be reached by a hand-edited permalink, and the
     // rendered length is `precision + |scale|`, so an unbounded scale is a multi-gigabyte string built out of a URL.
     assert(NumLit(BigDecimal("21.5")).isRight)
-    assert(NumLit(BigDecimal("1E+2000000000")).isLeft)
-    assert(NumLit(BigDecimal("1E-2000000000")).isLeft)
+    val tooManyPlaces = s"a payload comparison value may have at most ${NumLit.MaxScale} decimal places"
+    assertEquals(NumLit(BigDecimal("1E+2000000000")), Left(tooManyPlaces))
+    assertEquals(NumLit(BigDecimal("1E-2000000000")), Left(tooManyPlaces))
     // `BigDecimal(String)` is exact in Scala 2.13+ — it does not round to the default MathContext — so a 39-digit
     // literal from a URL really does arrive with 39 significant digits and really is rejected here.
-    assert(NumLit(BigDecimal("1" * (NumLit.MaxPrecision + 1))).isLeft)
+    assertEquals(
+      NumLit(BigDecimal("1" * (NumLit.MaxPrecision + 1))),
+      Left(s"a payload comparison value may have at most ${NumLit.MaxPrecision} significant digits")
+    )
     assert(NumLit(BigDecimal("1" * NumLit.MaxPrecision)).isRight)
-    assert(Filter.payloadCmp("t", NumOp.Gt, BigDecimal("1E+2000000000")).isLeft)
+    assertEquals(Filter.payloadCmp("t", NumOp.Gt, BigDecimal("1E+2000000000")), Left(tooManyPlaces))
     // The widest accepted value still renders short enough to read.
     val widest = force(NumLit(BigDecimal("1E-18")))
     assertEquals(widest.bigDecimal.toPlainString, "0.000000000000000001")
@@ -144,16 +160,23 @@ final class FilterSuite extends munit.ScalaCheckSuite:
 
   test("payload containment must be a bounded JSON object"):
     assert(Filter.payloadContains(Json.obj("room" -> Json.fromString("kitchen"))).isRight)
-    assert(Filter.payloadContains(Json.fromString("kitchen")).isLeft)
-    assert(Filter.payloadContains(Json.arr(Json.fromInt(1))).isLeft)
+    val notAnObject = Left("a payload containment filter must be a JSON object")
+    assertEquals(Filter.payloadContains(Json.fromString("kitchen")), notAnObject)
+    assertEquals(Filter.payloadContains(Json.arr(Json.fromInt(1))), notAnObject)
     def nested(depth: Int): Json = (0 until depth).foldLeft(Json.obj())((acc, _) => Json.obj("n" -> acc))
     assert(Filter.payloadContains(nested(JsonLit.MaxDepth)).isRight)
-    assert(Filter.payloadContains(nested(JsonLit.MaxDepth + 1)).isLeft)
+    assertEquals(
+      Filter.payloadContains(nested(JsonLit.MaxDepth + 1)),
+      Left(s"a payload containment filter may nest at most ${JsonLit.MaxDepth} deep")
+    )
 
   test("free text is trimmed, must be non-blank, and is length-capped"):
-    assert(Filter.fullText("   ").isLeft)
+    assertEquals(Filter.fullText("   "), Left("search text must not be blank"))
     assert(Filter.fullText("a" * UserText.MaxLength).isRight)
-    assert(Filter.fullText("a" * (UserText.MaxLength + 1)).isLeft)
+    assertEquals(
+      Filter.fullText("a" * (UserText.MaxLength + 1)),
+      Left(s"search text must be at most ${UserText.MaxLength} characters")
+    )
     assertEquals(Filter.fullText("  kitchen  "), Filter.fullText("kitchen"))
 
   test("operators the user would actually type are accepted"):
@@ -167,7 +190,7 @@ final class FilterSuite extends munit.ScalaCheckSuite:
     assertEquals(Severity.parse("emergency"), Right(Severity.Fatal))
     assertEquals(Severity.rank("crit"), Some(60))
     assertEquals(Severity.rank("nonsense"), None)
-    assert(Severity.parse("nonsense").isLeft)
+    refusedWith(Severity.parse("nonsense"), "unknown severity 'nonsense'")
 
   test("severity ranks match the SQL function in ADR §5"):
     val ddl = Map(
@@ -186,8 +209,8 @@ final class FilterSuite extends munit.ScalaCheckSuite:
 
   test("boolean nodes collapse their degenerate cases"):
     val leaf = Filter.severityAtLeast(Severity.Warn)
-    assert(Filter.and(Nil).isLeft)
-    assert(Filter.or(Nil).isLeft)
+    assertEquals(Filter.and(Nil), Left("and requires at least one filter"))
+    assertEquals(Filter.or(Nil), Left("or requires at least one filter"))
     assertEquals(Filter.and(Vector(leaf)), Right(leaf))
     assertEquals(Filter.or(Vector(leaf)), Right(leaf))
     assertEquals(Filter.and(Vector(leaf, leaf)), Right(leaf))
@@ -217,7 +240,7 @@ final class FilterSuite extends munit.ScalaCheckSuite:
       Filter.leaves(filter).forall(leaf => leaf.ordinal >= 3)
 
   test("JsonLit parsing rejects text that is not JSON"):
-    assert(JsonLit.parse("{oops").isLeft)
+    refusedWith(JsonLit.parse("{oops"), "not JSON: ")
     assert(JsonLit.parse("""{"a":1}""").isRight)
     assertEquals(JsonLit.parse("""{"a":1}""").map(_.noSpaces), Right("""{"a":1}"""))
     assert(parser.parse("""{"a":1}""").toOption.flatMap(j => JsonLit(j).toOption).isDefined)
