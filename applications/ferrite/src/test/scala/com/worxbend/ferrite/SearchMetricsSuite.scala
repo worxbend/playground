@@ -41,7 +41,7 @@ import scala.concurrent.duration.DurationInt
   */
 final class SearchMetricsSuite extends FunSuite:
 
-  private def shapeOf(queryString: String): String =
+  private def shapeOf(queryString: String): SearchShape.Shape =
     SearchShape.of(SearchQuery.parse(queryString).getOrElse(fail(s"unparseable: $queryString")).filter)
 
   test("the empty filter has its own shape, because it is the baseline query"):
@@ -63,7 +63,7 @@ final class SearchMetricsSuite extends FunSuite:
         )
       )
       .getOrElse(fail("unusable filter"))
-    assertEquals(SearchShape.of(Some(filter)), s"${SearchShape.Time}+${SearchShape.Text}")
+    assertEquals[String, String](SearchShape.of(Some(filter)), s"${SearchShape.Time}+${SearchShape.Text}")
 
   test("every shape a filter can produce is in the enumerated set"):
     val queries = Vector(

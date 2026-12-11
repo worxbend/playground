@@ -52,16 +52,22 @@ import java.util.concurrent.TimeUnit
   */
 object SearchShape:
 
+  /** One of the sixteen tag values. Opaque so that only this object can mint one: [[SearchMetrics]] takes a `Shape`,
+    * not a `String`, so no caller can pass it a value outside [[all]]. Bounded by `String` so it still goes straight
+    * into Micrometer's `Tags`.
+    */
+  opaque type Shape <: String = String
+
   /** The filter-free landing query. Named `Unfiltered` rather than `None` so it cannot shadow `scala.None` inside this
     * object, and a distinct tag value rather than an empty string because "no filter" is the single most-run query on
     * the service — its latency is the closest thing this system has to a baseline.
     */
-  val Unfiltered: String = "none"
+  val Unfiltered: Shape = "none"
 
-  val Time: String = Token.Time.tag
-  val Text: String = Token.Text.tag
-  val Payload: String = Token.Payload.tag
-  val Attrs: String = Token.Attrs.tag
+  val Time: Shape = Token.Time.tag
+  val Text: Shape = Token.Text.tag
+  val Payload: Shape = Token.Payload.tag
+  val Attrs: Shape = Token.Attrs.tag
 
   /** The four plan-changing decisions, declared in tag order so `time+text` and `text+time` cannot both exist. An enum
     * rather than strings so the tag set is closed in the type, not only in the comment above.
@@ -88,7 +94,7 @@ object SearchShape:
   /** Every value [[of]] can return. Enumerated so a panel author knows the whole set up front and a property test can
     * assert no input escapes it.
     */
-  val all: Set[String] =
+  val all: Set[Shape] =
     val subsets = (0 until (1 << Order.size)).map { mask =>
       Order.zipWithIndex.collect { case (token, index) if (mask & (1 << index)) != 0 => token.tag }.mkString("+")
     }
@@ -100,7 +106,7 @@ object SearchShape:
     * into `attrs`. That is the right answer rather than a gap — a disjunction's cost is dominated by whichever branch
     * is most expensive, and this tag is not fine-grained enough to say which.
     */
-  def of(filter: Option[Filter]): String =
+  def of(filter: Option[Filter]): Shape =
     val leaves = filter.toVector.flatMap(Filter.leaves)
     val present = leaves.map(tokenOf).toSet
     val tokens = Order.filter(present)
@@ -128,7 +134,7 @@ final class SearchMetrics(registry: MeterRegistry):
   /** One completed search, tagged by [[SearchShape]]. Recorded for failures too: a search that times out is the slowest
     * search there is, and excluding it would make the p99 improve as the service got worse.
     */
-  def searched(shape: String, elapsedNanos: Long): Unit =
+  def searched(shape: SearchShape.Shape, elapsedNanos: Long): Unit =
     registry
       .timer(Meters.SearchQueryDuration, Tags.of(Meters.TagKeys.Shape, shape))
       .record(elapsedNanos, TimeUnit.NANOSECONDS)
@@ -145,7 +151,7 @@ final class SearchMetrics(registry: MeterRegistry):
     * continuations to first pages is the signal that *is* knowable, and it says how often the first page failed to
     * answer the question.
     */
-  def returned(shape: String, rows: Int, continuation: Boolean): Unit =
+  def returned(shape: SearchShape.Shape, rows: Int, continuation: Boolean): Unit =
     registry.summary(Meters.SearchResults, Tags.of(Meters.TagKeys.Shape, shape)).record(rows.toDouble)
     val page = if continuation then Meters.Pages.Continuation else Meters.Pages.First
     registry.counter(Meters.SearchPages, Tags.of(Meters.TagKeys.Page, page)).increment()
