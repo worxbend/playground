@@ -512,12 +512,6 @@ object JwtVerifier:
   */
 final class AdminAuth(verifier: JwtVerifier, config: AuthConfig):
 
-  /** Whether this deployment is verifying anything, for the boot log line. */
-  def enabled: Boolean = config.enabled
-
-  /** The scope an operation class demands here, for the boot log line and for the OpenAPI description. */
-  def scopeFor(scope: AdminScope): Option[String] = config.scopeFor(scope)
-
   /** Authorises a request, or produces the refusal to send back.
     *
     * Takes the header map rather than a `cask.Request` so the decision is testable without Undertow — the same split

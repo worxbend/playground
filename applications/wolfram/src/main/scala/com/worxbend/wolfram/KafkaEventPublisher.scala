@@ -171,9 +171,9 @@ final class KafkaEventPublisher(
         .setAllAttributes(KafkaEventPublisher.attributesOf(topic, record.key))
         .startSpan()
 
-      /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the record
-        * is not durable, so both close the span, count, mark the broker down and answer 503 identically. The answer is
-        * in `finally` so a throwing side effect cannot leave the request hanging.
+      /** The one way a produce fails, whether the broker refused it asynchronously or `send` threw: both mean the
+        * record is not durable, so both close the span, count, mark the broker down and answer 503 identically. The
+        * answer is in `finally` so a throwing side effect cannot leave the request hanging.
         */
       def fail(error: Throwable, what: String): Unit =
         val elapsed = System.nanoTime() - started

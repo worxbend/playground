@@ -68,11 +68,7 @@ import scala.util.control.NonFatal
   * Closing telemetry first is the common mistake, and it makes the drain — the one part of shutdown that can lose data
   * — the one part with no metrics and no spans.
   */
-final class CobaltApp private (
-  val adminServer: AdminServer,
-  val supervisor: ConsumerSupervisor,
-  system: ActorSystem
-):
+final class CobaltApp private (adminServer: AdminServer, system: ActorSystem):
 
   /** The port the admin listener actually bound. */
   def port: Int = adminServer.boundPort
@@ -276,7 +272,7 @@ object CobaltApp extends StrictLogging:
       val adminServer = AdminServer(routes, config.server.host, config.server.port)
       bindAdmin(adminServer, shutdown, blockingIo)
       logger.info(config.auth.summary)
-      CobaltApp(adminServer, supervisor, system)
+      CobaltApp(adminServer, system)
     catch case NonFatal(error) => abortStart(openedSystem.get(), () => closeOpened(), error)
 
   /** Binds the admin listener and registers its stop on `shutdown`.
