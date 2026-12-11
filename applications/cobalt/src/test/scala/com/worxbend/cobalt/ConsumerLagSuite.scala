@@ -53,10 +53,6 @@ final class ConsumerLagSuite extends munit.FunSuite, TelemetryFixture:
     val lags = ConsumerLag.lags(Map(partition(0) -> 5L, partition(1) -> 7L), Map(partition(0) -> 9L))
     assertEquals(lags.keySet, Set(partition(0)))
 
-  test("the total is the sum across partitions"):
-    assertEquals(ConsumerLag.total(Map(partition(0) -> 3L, partition(1) -> 4L)), 7L)
-    assertEquals(ConsumerLag.total(Map.empty), 0L)
-
   withTelemetry.test("the gauge publishes one series per partition, tagged group/topic/partition"): telemetry =>
     val gauge = ConsumerLagGauge(telemetry.registry, Fixtures.GroupId)
     gauge.update(Map(partition(0) -> 12L, partition(3) -> 0L))

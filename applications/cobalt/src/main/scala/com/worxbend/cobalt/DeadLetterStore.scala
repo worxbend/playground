@@ -218,9 +218,8 @@ final class KafkaDeadLetterStore(
       if batch.isEmpty then idle += 1
       else
         idle = 0
-        batch.iterator.asScala.foreach: record =>
-          collected += record
-          seen += 1
+        collected ++= batch.asScala
+        seen += batch.count()
     collected.result()
 
   /** Sorts raw records so only the `limit` kept are decoded, not `limit × partitions`. A missing timestamp sorts as

@@ -62,11 +62,6 @@ object ConsumerLag:
     */
   def lag(committed: Long, end: Long): Long = math.max(0L, end - committed)
 
-  /** Total lag across the group. The number an alert threshold is actually written against — per-partition lag answers
-    * "which one", but only the sum answers "is the consumer falling behind".
-    */
-  def total(lags: Map[TopicPartition, Long]): Long = lags.valuesIterator.sum
-
 /** Publishes [[ConsumerLag]] as a Micrometer `MultiGauge`, fed from a single reused `AdminClient`.
   *
   * **An `AdminClient` and not the consumer's own `records-lag-max`** (ADR §7.1). The client metric only covers
