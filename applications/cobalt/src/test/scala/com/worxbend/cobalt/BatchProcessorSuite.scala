@@ -81,7 +81,8 @@ final class BatchProcessorSuite extends munit.FunSuite:
       Fixtures.source,
       attempts,
       () => Future.unit,
-      checkpoint = Some(BatchProcessor.Checkpointing(Fixtures.GroupId, Some("replica-1")))
+      checkpoint =
+        Some(BatchProcessor.Checkpointed(repository, BatchProcessor.Checkpointing(Fixtures.GroupId, Some("replica-1"))))
     )
 
   private def idOf(event: NewEvent): String = event.raw.hcursor.get[String]("id").getOrElse("?")

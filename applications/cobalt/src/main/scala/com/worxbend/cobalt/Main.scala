@@ -196,7 +196,10 @@ object CobaltApp extends StrictLogging:
         // The externalised offsets. `owner` is the container id, so a checkpoint that stops advancing names the
         // replica that owned the partition when it did — the first thing worth knowing after a rebalance.
         checkpoint = Some(
-          BatchProcessor.Checkpointing(config.consumer.groupId, sys.env.get("HOSTNAME").filter(_.nonEmpty))
+          BatchProcessor.Checkpointed(
+            repository,
+            BatchProcessor.Checkpointing(config.consumer.groupId, sys.env.get("HOSTNAME").filter(_.nonEmpty))
+          )
         )
       )
 

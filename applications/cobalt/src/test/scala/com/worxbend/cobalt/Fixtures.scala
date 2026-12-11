@@ -260,9 +260,9 @@ object Fixtures:
   /** Records every batch it was handed and answers with `respond`.
     *
     * A [[com.worxbend.persistence.repository.CheckpointingWriter]] as well, because the production repository is one
-    * and [[BatchProcessor]] picks its write path by matching on that type. A double that were not one would exercise
-    * the fallback branch in every test and leave the checkpointed path — the one carrying the at-least-once invariant —
-    * covered nowhere.
+    * and [[BatchProcessor.Checkpointed]] demands one. A double that were not one could not be handed to the
+    * checkpointed path — the one carrying the at-least-once invariant — and every suite would exercise only the
+    * fallback.
     */
   final class RecordingRepository(respond: Vector[NewEvent] => Future[Long])
       extends WriteOnlyRepository

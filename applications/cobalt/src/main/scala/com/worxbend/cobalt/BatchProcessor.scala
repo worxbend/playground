@@ -87,31 +87,9 @@ final class BatchProcessor(
   source: Source,
   attempts: Int,
   backoff: () => Future[Unit],
-  checkpoint: Option[BatchProcessor.Checkpointing] = None
+  checkpoint: Option[BatchProcessor.Checkpointed] = None
 )(using ec: ExecutionContext)
     extends StrictLogging:
-
-  /** The writer and the group to externalise offsets for, resolved once.
-    *
-    * `None` means this processor externalises nothing — either it was built without a [[BatchProcessor.Checkpointing]]
-    * or its repository cannot honour one. Deciding it here rather than at each write keeps the two conditions from
-    * drifting apart, and gives [[write]] a single question to ask about whether a rowless batch has anything to do.
-    *
-    * **A requested checkpoint the repository cannot honour is logged, once, here.** The type test cannot be lifted into
-    * the signature without breaking the suites that pass a plain `EventRepository`, so the mismatch is a runtime fact;
-    * left silent it reads as working while `events.consumer_checkpoint` never advances and `restart?target=stored`
-    * rewinds to a stale position.
-    */
-  private val checkpointing: Option[(CheckpointingWriter, BatchProcessor.Checkpointing)] =
-    (repository, checkpoint) match
-      case (writer: CheckpointingWriter, Some(group)) => Some((writer, group))
-      case (_, Some(group))                           =>
-        logger.warn(
-          s"checkpointing requested for group ${group.groupId} but ${repository.getClass.getName} is not a " +
-            "CheckpointingWriter; offsets will not be externalised"
-        )
-        None
-      case (_, None) => None
 
   /** Processes one batch and yields the offsets it earned, in arrival order. */
   def process(batch: Vector[DecodedRecord]): Future[Vector[Committable]] =
@@ -148,7 +126,7 @@ final class BatchProcessor(
     * checkpoint store — and skipping that spares them a round trip that could only insert zero rows.
     */
   private def write(pending: Vector[PendingWrite], accounted: BatchProcessor.Accounted): Future[Unit] =
-    if pending.isEmpty && checkpointing.isEmpty then Future.unit else attempt(pending, accounted, attempts)
+    if pending.isEmpty && checkpoint.isEmpty then Future.unit else attempt(pending, accounted, attempts)
 
   /** One whole-batch insert, retried while the failure still looks transient. */
   private def attempt(
@@ -211,18 +189,19 @@ final class BatchProcessor(
   /** The single insert, timed and counted. Never retries — that is [[attempt]]'s job.
     *
     * **The only place an offset reaches the database, which is what makes the invariant checkable in one spot.** When a
-    * [[BatchProcessor.Checkpointing]] is configured and the repository can honour it, the offsets and the events commit
-    * in one transaction — the entire reason `events.consumer_checkpoint` exists rather than a Redis key — and `pending`
-    * may be empty, because a checkpoint with no rows is how a poll that only dead-lettered records still moves. Falling
-    * back to a plain insert when checkpointing is absent keeps this class usable by the suites that have no checkpoint
-    * store, and the fallback is *silent about offsets* rather than writing them separately: a second transaction would
-    * reintroduce exactly the window the table removes, while looking like it worked.
+    * [[BatchProcessor.Checkpointed]] is configured, the offsets and the events commit in one transaction — the entire
+    * reason `events.consumer_checkpoint` exists rather than a Redis key — and `pending` may be empty, because a
+    * checkpoint with no rows is how a poll that only dead-lettered records still moves. Falling back to a plain insert
+    * when checkpointing is absent keeps this class usable by the suites that have no checkpoint store, and the fallback
+    * is *silent about offsets* rather than writing them separately: a second transaction would reintroduce exactly the
+    * window the table removes, while looking like it worked.
     */
   private def insert(pending: Vector[PendingWrite], accounted: BatchProcessor.Accounted): Future[Unit] =
     val started = System.nanoTime()
-    val written = checkpointing match
-      case Some((writer, group)) => writer.insertAllCheckpointed(pending.map(_.event), group.commit(accounted))
-      case None                  => repository.insertAll(pending.map(_.event))
+    val written = checkpoint match
+      case Some(BatchProcessor.Checkpointed(writer, group)) =>
+        writer.insertAllCheckpointed(pending.map(_.event), group.commit(accounted))
+      case None => repository.insertAll(pending.map(_.event))
     written
       .transform:
         case Success(written) =>
@@ -306,6 +285,15 @@ object BatchProcessor:
       */
     def commit(accounted: Accounted): CheckpointCommit =
       CheckpointCommit(groupId, owner, accounted.positions)
+
+  /** The writer that can externalise offsets, paired with the group to externalise them for.
+    *
+    * **A type, so a repository that cannot checkpoint cannot be asked to.** Taking a group id alone and testing the
+    * repository for [[com.worxbend.persistence.repository.CheckpointingWriter]] at runtime made the mismatch a state
+    * that compiled and read as working while `events.consumer_checkpoint` never advanced and `restart?target=stored`
+    * rewound to a stale position. Demanding the writer here turns that state into a compile error at the call site.
+    */
+  final case class Checkpointed(writer: CheckpointingWriter, group: Checkpointing)
 
   /** SQLSTATE classes that mean "this row, not this database".
     *
