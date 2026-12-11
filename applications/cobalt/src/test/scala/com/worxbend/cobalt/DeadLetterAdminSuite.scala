@@ -43,7 +43,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
 
   private def admin(
     store: DeadLetterStore,
-    registry: MeterRegistry,
+    registry: MeterRegistry = SimpleMeterRegistry(),
     settings: ReplayConfig = config
   ): DeadLetterAdmin =
     DeadLetterAdmin(store, ReplayMetrics(registry), settings, Fixtures.Topic)
@@ -84,7 +84,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     val store = Fixtures.StubDeadLetterStore(
       partitions = Vector(DlqPartitionDepth(0, 10L, 14L), DlqPartitionDepth(1, 0L, 3L))
     )
-    val reply = admin(store, SimpleMeterRegistry()).summary()
+    val reply = admin(store).summary()
     assertEquals(reply.status, 200)
     val body = json(reply)
     assertEquals(body.get[Long]("outstanding").toOption, Some(7L))
@@ -94,19 +94,19 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
   test("the summary answers 503 when the broker is unreachable, not 500"):
     // 500 says this endpoint is broken and there is nothing to do; 503 says the dependency is down and the same
     // request will work when it is back. On an admin surface consulted during an incident that is most of the value.
-    val reply = admin(Fixtures.StubDeadLetterStore(unreachable = true), SimpleMeterRegistry()).summary()
+    val reply = admin(Fixtures.StubDeadLetterStore(unreachable = true)).summary()
     assertEquals(reply.status, 503)
     assert(json(reply).get[String]("error").toOption.exists(_.contains("unreachable")))
 
   test("the listing is bounded by the configured ceiling, and the bound reaches the store"):
     val store = Fixtures.StubDeadLetterStore(records = (1 to 20).toVector.map(i => dlq(s"e$i", i.toLong, i.toLong)))
-    val reply = admin(store, SimpleMeterRegistry()).records(5, "")
+    val reply = admin(store).records(5, "")
     assertEquals(reply.status, 200)
     assertEquals(json(reply).get[Int]("returned").toOption, Some(5))
     assertEquals(store.limits.peek(), 5, "an unbounded fetch is how the listing endpoint OOMs the service")
 
   test("a listing over the ceiling is refused rather than trimmed"):
-    val reply = admin(Fixtures.StubDeadLetterStore(), SimpleMeterRegistry()).records(11, "")
+    val reply = admin(Fixtures.StubDeadLetterStore()).records(11, "")
     assertEquals(reply.status, 400)
     assert(json(reply).get[String]("error").toOption.exists(_.contains("10")))
 
@@ -121,7 +121,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
         )
       )
     )
-    val body = json(admin(store, SimpleMeterRegistry()).records(10, "unconvertible"))
+    val body = json(admin(store).records(10, "unconvertible"))
     assertEquals(body.get[Int]("scanned").toOption, Some(2))
     assertEquals(body.get[Int]("returned").toOption, Some(1))
 
@@ -131,7 +131,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     // unconvertible dead letters" — and the operator stops looking.
     val newest = (1 to 8).toVector.map(i => malformed(s"m$i", i.toLong + 100L))
     val store = Fixtures.StubDeadLetterStore(records = newest ++ Vector(dlq("u1", 2L, 2L), dlq("u2", 1L, 1L)))
-    val body = json(admin(store, SimpleMeterRegistry()).records(3, "unconvertible"))
+    val body = json(admin(store).records(3, "unconvertible"))
     assertEquals(body.get[Int]("returned").toOption, Some(2))
     assertEquals(store.limits.peek(), config.maxRecords, "a filtered read is bounded by the ceiling, not by the page")
 
@@ -139,14 +139,14 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     // "we looked at ten and found none" is honest; "0 records" is not, and the difference is what decides whether an
     // operator reaches for kcat or closes the tab.
     val store = Fixtures.StubDeadLetterStore(records = (1 to 12).toVector.map(i => malformed(s"m$i", i.toLong)))
-    val body = json(admin(store, SimpleMeterRegistry()).records(3, "unconvertible"))
+    val body = json(admin(store).records(3, "unconvertible"))
     assertEquals(body.get[Int]("returned").toOption, Some(0))
     assertEquals(body.get[Int]("scanned").toOption, Some(config.maxRecords))
     assertEquals(body.get[Boolean]("truncated").toOption, Some(true))
 
   test("a read that saw the whole DLQ is not reported as truncated"):
     val store = Fixtures.StubDeadLetterStore(records = Vector(malformed("m", 2L), dlq("u", 1L, 1L)))
-    val body = json(admin(store, SimpleMeterRegistry()).records(3, "unconvertible"))
+    val body = json(admin(store).records(3, "unconvertible"))
     assertEquals(body.get[Int]("returned").toOption, Some(1))
     assertEquals(body.get[Boolean]("truncated").toOption, Some(false))
 
@@ -155,7 +155,7 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     // fewer records than it was asked for and reported that as a success.
     val newest = (1 to 8).toVector.map(i => malformed(s"m$i", i.toLong + 100L))
     val store = Fixtures.StubDeadLetterStore(records = newest ++ Vector(dlq("u1", 2L, 200L), dlq("u2", 1L, 100L)))
-    val body = json(admin(store, SimpleMeterRegistry()).replay(2, "unconvertible", "", dryRun = false))
+    val body = json(admin(store).replay(2, "unconvertible", "", dryRun = false))
     assertEquals(body.get[Int]("published").toOption, Some(2))
     assertEquals(store.published.size, 2)
 
@@ -180,8 +180,8 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     // The dry run is only worth running if it is the same computation. Asserting the two plans field for field is what
     // stops them drifting into "approximately what would happen".
     val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L), dlq("b", 2L, 2L)))
-    val planned = json(admin(store, SimpleMeterRegistry()).replay(10, "", "", dryRun = true))
-    val committed = json(admin(store, SimpleMeterRegistry()).replay(10, "", "", dryRun = false))
+    val planned = json(admin(store).replay(10, "", "", dryRun = true))
+    val committed = json(admin(store).replay(10, "", "", dryRun = false))
     assertEquals(planned.get[Json]("plan").toOption, committed.get[Json]("plan").toOption)
 
   withTelemetry.test("a commit publishes every replayable record, oldest first, and counts them"): telemetry =>
@@ -238,24 +238,30 @@ final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
     assertEquals(counter(registry, Meters.DlqReplayRecords, Meters.Outcomes.Failure), 1.0d)
     assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Failure), 1.0d)
 
-  test("an over-limit replay is a 400 and never reaches the broker"):
-    val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L)))
-    val reply = admin(store, SimpleMeterRegistry()).replay(999, "", "", dryRun = false)
-    assertEquals(reply.status, 400)
-    assertEquals(store.limits.size, 0, "a request that will be refused must not cost a fetch")
+  withTelemetry.test("an over-limit replay is a 400, never reaches the broker, and counts a failed operation"):
+    telemetry =>
+      val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L)))
+      val registry = telemetry.registry
+      val reply = admin(store, registry).replay(999, "", "", dryRun = false)
+      assertEquals(reply.status, 400)
+      assertEquals(store.limits.size, 0, "a request that will be refused must not cost a fetch")
+      assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Failure), 1.0d)
 
   // --- the off switch ------------------------------------------------------------------------------------------
 
-  test("with replay disabled a commit is refused but a dry run still works"):
+  withTelemetry.test("with replay disabled a commit is refused but a dry run still works"): telemetry =>
     // Switching replay off must not also blind the operator; that would only send them back to the console consumer
     // this surface exists to replace.
     val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L)))
-    val disabled = admin(store, SimpleMeterRegistry(), config.copy(enabled = false))
+    val registry = telemetry.registry
+    val disabled = admin(store, registry, config.copy(enabled = false))
     assertEquals(disabled.replay(10, "", "", dryRun = false).status, 403)
     assertEquals(store.published, Vector.empty)
+    assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Failure), 1.0d)
     assertEquals(disabled.replay(10, "", "", dryRun = true).status, 200)
+    assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Skipped), 1.0d)
 
   test("a broker that cannot be read is 503 on the replay path too"):
     val reply =
-      admin(Fixtures.StubDeadLetterStore(unreachable = true), SimpleMeterRegistry()).replay(10, "", "", dryRun = true)
+      admin(Fixtures.StubDeadLetterStore(unreachable = true)).replay(10, "", "", dryRun = true)
     assertEquals(reply.status, 503)
