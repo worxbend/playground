@@ -31,6 +31,7 @@ import com.worxbend.ferrite.web.MetricsFilter
 import com.worxbend.ferrite.web.Query
 import com.worxbend.ferrite.web.view.Format
 import com.worxbend.ferrite.web.view.Presenter
+import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
 import com.worxbend.observability.Meters
@@ -383,6 +384,19 @@ final class PresentationSuite extends FunSuite:
     val until = OffsetDateTime.parse("2026-07-02T00:00:00Z")
     val bounded = com.worxbend.kernel.search.Filter.occurred(Some(from), Some(until)).getOrElse(fail("filter"))
     assertEquals(service.windowOf(Some(bounded)), TimeWindow(from, until, endsNow = false))
+
+  test("a derived window endpoint stays inside the years RFC 3339 can spell"):
+    val service = Fixtures.service(Fixtures.StubRepository())
+    val late = OffsetDateTime.parse("9999-12-31T12:00:00Z")
+    val fromOnly = com.worxbend.kernel.search.Filter.occurred(Some(late), None).getOrElse(fail("filter"))
+    val window = service.windowOf(Some(fromOnly))
+    assertEquals(window.from, late)
+    assertEquals(window.until, OffsetDateTime.parse("9999-12-31T23:59:59.999999999Z"))
+    assertEquals(Rfc3339.render(window.until), "9999-12-31T23:59:59.999999999Z")
+
+    val early = OffsetDateTime.parse("0000-01-01T06:00:00Z")
+    val untilOnly = com.worxbend.kernel.search.Filter.occurred(None, Some(early)).getOrElse(fail("filter"))
+    assertEquals(service.windowOf(Some(untilOnly)), TimeWindow(OffsetDateTime.parse("0000-01-01T00:00:00Z"), early))
 
   test("facet dimension keys cover every dimension the repository can return"):
     assertEquals(Presenter.FacetKeys.map((dimension, _) => dimension).toSet, FacetDimension.values.toSet)

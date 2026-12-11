@@ -21,6 +21,8 @@
 
 package com.worxbend.ferrite.search
 
+import com.typesafe.scalalogging.StrictLogging
+import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.EventRef
@@ -87,7 +89,7 @@ final case class TimeWindow(from: OffsetDateTime, until: OffsetDateTime, endsNow
 @Singleton
 final class SearchService @Inject() (repository: EventRepository, metrics: SearchMetrics, clock: Clock)(using
   ec: SearchExecutionContext
-):
+) extends StrictLogging:
 
   import SearchService.*
 
@@ -106,8 +108,16 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
         val shape = SearchShape.of(query.filter)
 
         val pageF = repository.search(request)
-        val facetsF = facetRequest.fold(_ => Future.successful(EmptyFacets), repository.facets)
-        val histogramF = histogramRequest.fold(_ => Future.successful(Vector.empty), repository.histogram)
+        val facetsF = facetRequest match
+          case Left(reason) =>
+            logger.warn(s"Search facets degraded to empty: $reason")
+            Future.successful(EmptyFacets)
+          case Right(facets) => repository.facets(facets)
+        val histogramF = histogramRequest match
+          case Left(reason) =>
+            logger.warn(s"Search histogram degraded to empty: $reason")
+            Future.successful(Vector.empty)
+          case Right(histogram) => repository.histogram(histogram)
         val totalF = repository.countAtMost(query.filter, TotalCap)
         val width = histogramRequest.map(_.width).getOrElse(DefaultBucketWidth)
 
@@ -148,6 +158,10 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
     * The bounds are re-checked rather than trusted: `Filter.occurred` already rejects an inverted range, but a filter
     * could reach here with only one bound set and a `from` in the future, and `HistogramRequest.of` would then refuse
     * the whole chart. Falling back keeps the page rendering.
+    *
+    * An endpoint this method derives is clamped to `Rfc3339.MinYear`–`Rfc3339.MaxYear`. The user's own bounds are
+    * already inside that range, but a day added to `from=9999-12-31T12:00:00Z` is not, and the empty state's widen link
+    * would then throw from `Rfc3339.render` instead of rendering.
     */
   def windowOf(filter: Option[Filter]): TimeWindow =
     val now = OffsetDateTime.now(clock)
@@ -155,8 +169,10 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
       (from, until)
     }
     val (from, until) = bounds.getOrElse((None, None))
-    val start = from.getOrElse(until.getOrElse(now).minusSeconds(DefaultWindow.toSeconds))
-    val end = until.getOrElse(if start.isAfter(now) then start.plusSeconds(DefaultWindow.toSeconds) else now)
+    val start = from.getOrElse(atOrAfterMinYear(until.getOrElse(now).minusSeconds(DefaultWindow.toSeconds)))
+    val end = until.getOrElse(
+      if start.isAfter(now) then atOrBeforeMaxYear(start.plusSeconds(DefaultWindow.toSeconds)) else now
+    )
     val endsNow = until.isEmpty && !start.isAfter(now)
     if start.isBefore(end) then TimeWindow(start, end, endsNow)
     else TimeWindow(end.minusSeconds(DefaultWindow.toSeconds), end, endsNow)
@@ -164,6 +180,14 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
 object SearchService:
 
   import scala.concurrent.duration.DurationInt
+
+  private def atOrAfterMinYear(value: OffsetDateTime): OffsetDateTime =
+    val floor = OffsetDateTime.of(Rfc3339.MinYear, 1, 1, 0, 0, 0, 0, value.getOffset)
+    if value.isBefore(floor) then floor else value
+
+  private def atOrBeforeMaxYear(value: OffsetDateTime): OffsetDateTime =
+    val ceiling = OffsetDateTime.of(Rfc3339.MaxYear, 12, 31, 23, 59, 59, 999_999_999, value.getOffset)
+    if value.isAfter(ceiling) then ceiling else value
 
   /** ADR §6.3: result totals are never `COUNT(*)`. At the cap the UI renders "10,000+", which is what Kibana and GitHub
     * ship and is honest — an exact total over a partitioned fact table is a full scan nobody reads the end of.

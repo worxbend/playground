@@ -234,6 +234,12 @@ final class EventsControllerSuite extends FunSuite:
     assertEquals(header(Hx.Vary, page), Some(Hx.RequestHeader))
     assert(body(page).contains("<html"), "a browser navigation still gets a document")
 
+  test("an empty search starting late in year 9999 renders its empty state, not the unavailable page"):
+    // The derived end is a day after `from`; unclamped it lands in year 10000, which the widen link cannot render.
+    val controller = Fixtures.controller(Fixtures.StubRepository(rows = Vector.empty))
+    val result = Helpers.call(controller.list, get(Urls.events("v=1&from=9999-12-31T12:00:00Z")))
+    assertEquals(status(result), Status.OK, body(result))
+
   test("a detail lookup that fails is the same rendered failure, not an unhandled exception"):
     val controller = Fixtures.controller(Fixtures.FailingRepository())
     val url = Urls.event(Fixtures.Now, Fixtures.FirstUid, "")
