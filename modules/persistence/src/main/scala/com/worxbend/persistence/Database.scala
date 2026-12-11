@@ -92,7 +92,11 @@ object HikariPool:
     * `None` is a real option and not a degenerate default: `MigrationIT` and the repository suites open pools with no
     * process-wide registry to publish into, and a pool that insisted on one would make them construct telemetry.
     */
-  def open(database: DatabaseConfig, pool: PoolConfig, metrics: Option[MetricsTrackerFactory] = None): HikariPool =
+  private[persistence] def open(
+    database: DatabaseConfig,
+    pool: PoolConfig,
+    metrics: Option[MetricsTrackerFactory] = None
+  ): HikariPool =
     val config = HikariConfig()
     config.setJdbcUrl(database.jdbcUrl)
     config.setUsername(database.username)

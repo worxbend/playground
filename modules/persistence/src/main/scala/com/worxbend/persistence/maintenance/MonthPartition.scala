@@ -93,20 +93,20 @@ final case class MonthPartition(month: YearMonth):
 object MonthPartition:
 
   /** The schema `V1__events.sql` creates. */
-  val Schema: String = "events"
+  private[persistence] val Schema: String = "events"
 
   /** The partitioned parent. */
-  val Parent: String = "cloud_event"
+  private[persistence] val Parent: String = "cloud_event"
 
   /** Qualified parent, as it appears in every statement this package emits. */
-  val QualifiedParent: String = s"$Schema.$Parent"
+  private[persistence] val QualifiedParent: String = s"$Schema.$Parent"
 
   /** The catch-all partition. Named here because two different jobs need to talk about it and a re-typed string is how
     * the detach path would one day detach the safety net.
     */
-  val DefaultPartition: String = s"${Parent}_default"
+  private[persistence] val DefaultPartition: String = s"${Parent}_default"
 
-  val QualifiedDefaultPartition: String = s"$Schema.$DefaultPartition"
+  private[persistence] val QualifiedDefaultPartition: String = s"$Schema.$DefaultPartition"
 
   private val TablePrefix: String = s"${Parent}_"
 
@@ -114,7 +114,7 @@ object MonthPartition:
     * that is itself UTC, no amount of boundary testing can distinguish "uses UTC" from "uses the ambient zone", and
     * pinning the constant is the assertion that stays true anyway.
     */
-  val Zone: ZoneOffset = ZoneOffset.UTC
+  private[persistence] val Zone: ZoneOffset = ZoneOffset.UTC
 
   /** Matches `V1__events.sql`'s hand-written bounds — `2026-08-01 00:00:00+00`. Lower-case `x` renders a zero offset as
     * `+00`; upper-case `X` would render it as `Z`, which PostgreSQL also accepts but which would make the generated DDL
@@ -129,10 +129,10 @@ object MonthPartition:
   private def literal(instant: Instant): String = Bound.format(instant)
 
   /** The partition an instant belongs to. */
-  def of(instant: Instant): MonthPartition = MonthPartition(monthOf(instant))
+  private[persistence] def of(instant: Instant): MonthPartition = MonthPartition(monthOf(instant))
 
   /** The UTC calendar month an instant falls in. */
-  def monthOf(instant: Instant): YearMonth = YearMonth.from(instant.atOffset(Zone))
+  private[persistence] def monthOf(instant: Instant): YearMonth = YearMonth.from(instant.atOffset(Zone))
 
   /** Reads a leaf table name back into a month.
     *
@@ -140,7 +140,7 @@ object MonthPartition:
     * retention path is structurally incapable of detaching the clock-skew safety net: the catch-all never parses, so it
     * is never a candidate.
     */
-  def parse(name: String): Option[MonthPartition] =
+  private[persistence] def parse(name: String): Option[MonthPartition] =
     name match
       case NameRegex(year, month) => Try(YearMonth.of(year.toInt, month.toInt)).toOption.map(MonthPartition.apply)
       case _                      => None
@@ -201,4 +201,4 @@ private[persistence] object PartitionCalendar:
   /** Bound on [[headroom]]'s scan so a database with a decade of pre-created partitions cannot turn a gauge into a long
     * loop. Well above any sane `monthsAhead`.
     */
-  val MaxHeadroom: Int = 240
+  private[persistence] val MaxHeadroom: Int = 240

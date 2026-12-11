@@ -69,7 +69,7 @@ object Migrations:
   /** Migrations ship inside this module's jar, so the schema and the code that queries it version together and there is
     * no separate artefact to forget to deploy.
     */
-  val Location: String = "classpath:db/migration"
+  private[persistence] val Location: String = "classpath:db/migration"
 
   /** Applies every pending migration. Idempotent: a second call on an up-to-date database executes nothing and reports
     * `executed = 0`, which is what makes it safe to run on every boot of every replica.

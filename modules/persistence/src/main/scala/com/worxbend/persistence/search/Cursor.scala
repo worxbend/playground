@@ -60,7 +60,7 @@ object Fingerprint:
     * accidental collision between two filters a user might plausibly switch between vanishingly unlikely, while staying
     * short enough that the encoded cursor is a reasonable URL component.
     */
-  val Length: Int = 12
+  private[persistence] val Length: Int = 12
 
   private val Pattern = s"^[0-9a-f]{$Length}$$".r
 

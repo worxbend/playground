@@ -48,9 +48,6 @@ final class Binary private (private val repr: Array[Byte]):
   def copyPrefix(limit: Int): Array[Byte] =
     java.util.Arrays.copyOf(repr, math.min(math.max(limit, 0), repr.length))
 
-  /** The ADR's `IArray[Byte]` view. */
-  private[kernel] def toIArray: IArray[Byte] = IArray.unsafeFromArray(repr.clone())
-
   /** RFC 4648 §4 base64 with padding — the encoding CloudEvents JSON Format 1.0 mandates for `data_base64`. */
   def base64: String = Base64.getEncoder.encodeToString(repr)
 
