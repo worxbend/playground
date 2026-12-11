@@ -315,7 +315,7 @@ object Presenter extends StrictLogging:
       severities = severities(query),
       hidden = hidden,
       chips = chips(query),
-      predicates = predicateChips(hidden, permalink),
+      predicates = predicateChips(hidden, query.permalink),
       problems = problems(errors),
       permalink = permalink,
       clearUrl = Urls.Events
@@ -352,17 +352,14 @@ object Presenter extends StrictLogging:
     * honest for a value the codec rejected — `data.temperature=warm` still shows what was typed.
     *
     * Not a [[ChipKeys]] entry, because their parameter names are invented by the user. `hidden` already carries exactly
-    * the pairs with no input, and `permalink` is this search as a URL, so removing one pair from it is the whole of the
-    * edit — the same `Query.remove` [[com.worxbend.ferrite.search.SearchQuery.without]] performs, applied to the
-    * rendered link.
+    * the pairs with no input, and `queryString` is this search's permalink, so removing one pair from it is the whole
+    * of the edit — the same `Query.remove` [[com.worxbend.ferrite.search.SearchQuery.without]] performs.
     */
-  private def predicateChips(hidden: Vector[(String, String)], permalink: String): Vector[Chip] =
-    val (path, queryString) = permalink.span(_ != '?')
+  private def predicateChips(hidden: Vector[(String, String)], queryString: String): Vector[Chip] =
     val pairs = Query.parse(queryString)
     hidden.collect {
       case (key, value) if key.startsWith(SearchQuery.PathPrefix) || key.startsWith(SearchQuery.ExtensionPrefix) =>
-        val remaining = Query.render(Query.remove(pairs, key, value))
-        Chip(key, value, if remaining.isEmpty then path else s"$path?$remaining")
+        Chip(key, value, Urls.events(Query.render(Query.remove(pairs, key, value))))
     }
 
   /** Errors, positioned on the parameter that caused them.

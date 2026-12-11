@@ -256,7 +256,7 @@ object SearchQuery:
         l <- limit
         c <- cursor
         f <- filter
-      yield SearchQuery(f, s, l, c.filter(_.nonEmpty), filterPairs)
+      yield SearchQuery(f, s, l, c, filterPairs) // `stated` already dropped an empty cursor
 
   /** The same query string with every failure ignored: no filter, the controls it could read, the raw pairs preserved.
     *
