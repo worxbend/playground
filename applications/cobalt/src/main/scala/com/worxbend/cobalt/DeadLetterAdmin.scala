@@ -200,28 +200,13 @@ final class DeadLetterAdmin(
       body(plan, ReplayOutcome(Vector.empty, None)).deepMerge(AdminRoutes.errorBody(problem))
     )
 
-  /** Publishes the plan, one record at a time, stopping at the first refusal.
-    *
-    * A `while` and not a `foldLeft` because stopping early is the point: every record after a broker refusal would be
-    * another produce at a broker that has just said no, and the operator needs the boundary — "37 published, stopped at
-    * this ref" — rather than a list of fifty failures.
-    */
+  /** Publishes the plan and reports what happened: metrics, a log line, and 200 or 500. */
   private def commit(plan: ReplayPlan): AdminReply =
-    val published = Vector.newBuilder[String]
-    var failure: Option[ReplayFailure] = None
-    val pending = plan.replays.iterator
-    while failure.isEmpty && pending.hasNext do
-      val decision = pending.next()
-      try
-        store.publish(DeadLetterReplay.producerRecord(decision))
-        val _ = published += decision.source.ref
-      catch
-        case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, Throwables.describe(error)))
-    val outcome = ReplayOutcome(published.result(), failure)
+    val outcome = publishUntilRefused(plan.replays)
     val count = outcome.published.size
     metrics.records(Meters.Outcome.Success, count)
     metrics.records(Meters.Outcome.Skipped, plan.skips.size)
-    failure match
+    outcome.failure match
       case None =>
         metrics.operation(Meters.Outcome.Success)
         logger.info(s"replayed $count dead letter(s) onto $ownTopic; ${plan.skips.size} skipped")
@@ -233,6 +218,25 @@ final class DeadLetterAdmin(
           s"a dead-letter replay stopped after $count record(s) at ${problem.ref}: ${problem.detail}"
         )
         AdminRoutes.json(500, body(plan, outcome))
+
+  /** Publishes the replays, one record at a time, stopping at the first refusal.
+    *
+    * A `while` and not a `foldLeft` because stopping early is the point: every record after a broker refusal would be
+    * another produce at a broker that has just said no, and the operator needs the boundary — "37 published, stopped at
+    * this ref" — rather than a list of fifty failures.
+    */
+  private def publishUntilRefused(replays: Vector[ReplayDecision.Replay]): ReplayOutcome =
+    val published = Vector.newBuilder[String]
+    var failure: Option[ReplayFailure] = None
+    val pending = replays.iterator
+    while failure.isEmpty && pending.hasNext do
+      val decision = pending.next()
+      try
+        store.publish(DeadLetterReplay.producerRecord(decision))
+        val _ = published += decision.source.ref
+      catch
+        case NonFatal(error) => failure = Some(ReplayFailure(decision.source.ref, Throwables.describe(error)))
+    ReplayOutcome(published.result(), failure)
 
   /** The response body, identical in shape for every outcome.
     *
@@ -266,7 +270,7 @@ final class DeadLetterAdmin(
             "ref" -> Json.fromString(decision.source.ref),
             "attempt" -> Json.fromInt(decision.attempt),
             "reason" -> Json.fromString(decision.deadLetter.reason),
-            "event" -> DeadLetterReplay.identityJson(decision.deadLetter)
+            "event" -> DeadLetterReplay.cloudEventIdentityJson(decision.deadLetter)
           )
         }*
       ),

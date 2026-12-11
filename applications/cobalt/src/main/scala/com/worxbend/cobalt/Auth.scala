@@ -412,8 +412,8 @@ object JwtVerifier:
   /** Whether this verifier checks tokens at all, and with which key.
     *
     * "Disabled" is a case rather than a fake key, and it is split from [[SigningKey]] so the signature path matches
-    * only real keys: a disabled verifier answers before any token is read, and no code after that point has to
-    * pretend it could be reached without one.
+    * only real keys: a disabled verifier answers before any token is read, and no code after that point has to pretend
+    * it could be reached without one.
     */
   private enum Keying:
     case Disabled

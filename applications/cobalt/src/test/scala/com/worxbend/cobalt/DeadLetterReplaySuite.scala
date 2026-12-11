@@ -340,7 +340,7 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     assertEquals(json.get[String]("text").toOption.map(_.length), Some(DeadLetterReplay.PreviewBytes))
 
   test("the CloudEvents identity comes from the headers of a binary record"):
-    val identity = DeadLetterReplay.identity(letter("evt-id"))
+    val identity = DeadLetterReplay.cloudEventIdentity(letter("evt-id"))
     assertEquals(identity.get("id"), Some("evt-id"))
     assertEquals(identity.get("type"), Some("com.worxbend.test.telemetry"))
     assertEquals(identity.get("source"), Some("urn:worxbend:test:gateway"))
@@ -349,7 +349,7 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     val envelope = Fixtures.envelope("evt-structured")
     val produced = Fixtures.force(KafkaCodecs.producerRecord(Fixtures.Topic, envelope, ContentMode.Structured))
     val consumed = Fixtures.consumerRecord(produced.key, produced.value, produced.headers, 0, 0L)
-    val identity = DeadLetterReplay.identity(Fixtures.deadLetter(consumed, DecodeFailure.Unconvertible("x")))
+    val identity = DeadLetterReplay.cloudEventIdentity(Fixtures.deadLetter(consumed, DecodeFailure.Unconvertible("x")))
     assertEquals(identity.get("id"), Some("evt-structured"))
 
   test("an unreadable DLQ record is listed with its problem rather than dropped"):
@@ -371,12 +371,12 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     val longId = "i" * over
     val fromHeader = letter("short").copy(headers = Map(CloudEventHeaders.attribute("id") -> longId))
     assertEquals(
-      DeadLetterReplay.identity(fromHeader).get("id").map(_.length),
+      DeadLetterReplay.cloudEventIdentity(fromHeader).get("id").map(_.length),
       Some(DeadLetterReplay.PreviewBytes)
     )
     val late = (" " * DeadLetterReplay.PreviewBytes) + """{"id":"late","source":"/x","type":"t"}"""
     val structured = letter("ignored").copy(headers = Map.empty, payload = Some(Binary.copyOf(late.getBytes(UTF_8))))
-    assertEquals(DeadLetterReplay.identity(structured).get("id"), None)
+    assertEquals(DeadLetterReplay.cloudEventIdentity(structured).get("id"), None)
 
   test("a listing entry carries the reason, the origin and the replay generation"):
     val letters = letter("evt-render", partition = 3, offset = 42L)

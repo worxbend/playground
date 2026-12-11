@@ -418,7 +418,7 @@ object DeadLetterReplay:
     * reported with an empty object rather than omitted — "a dead letter whose id is unknowable" is itself the
     * diagnosis, and hiding it would make the listing shorter than the DLQ.
     */
-  def identity(deadLetter: DeadLetter): Map[String, String] =
+  def cloudEventIdentity(deadLetter: DeadLetter): Map[String, String] =
     val fromHeaders = Attributes.flatMap: name =>
       deadLetter.headers.get(CloudEventHeaders.attribute(name)).filter(_.nonEmpty).map(name -> listed(_))
     if fromHeaders.nonEmpty then fromHeaders.toMap
@@ -430,9 +430,11 @@ object DeadLetterReplay:
           Attributes.flatMap(name => obj(name).flatMap(_.asString).filter(_.nonEmpty).map(name -> listed(_))).toMap
         .getOrElse(Map.empty)
 
-  /** [[identity]] as the JSON object both the listing and the replay plan report, keys sorted so the two agree. */
-  def identityJson(deadLetter: DeadLetter): Json =
-    val sorted = identity(deadLetter).toVector.sortBy((name, _) => name)
+  /** [[cloudEventIdentity]] as the JSON object both the listing and the replay plan report, keys sorted so the two
+    * agree.
+    */
+  def cloudEventIdentityJson(deadLetter: DeadLetter): Json =
+    val sorted = cloudEventIdentity(deadLetter).toVector.sortBy((name, _) => name)
     Json.fromFields(sorted.map((name, value) => name -> Json.fromString(value)))
 
   /** The first [[PreviewBytes]] of the payload as text, plus its true length.
@@ -478,7 +480,7 @@ object DeadLetterReplay:
               "offset" -> Json.fromLong(deadLetter.origin.offset),
               "key" -> deadLetter.origin.key.fold(Json.Null)(key => Json.fromString(listed(key)))
             ),
-            "event" -> identityJson(deadLetter),
+            "event" -> cloudEventIdentityJson(deadLetter),
             "replayAttempts" -> ReplayHeaders.attemptsOf(deadLetter.headers).fold(_ => Json.Null, Json.fromInt),
             "payload" -> preview(deadLetter)
           )

@@ -307,7 +307,9 @@ object CobaltApiDocs:
       .in("dlq" / "records")
       .in(query[Int](
         "limit"
-      ).default(0).description("Bounded by `REPLAY_MAX_RECORDS`; an over-limit request is refused, never clamped."))
+      ).default(
+        ReplayRequest.UnspecifiedLimit
+      ).description("Bounded by `REPLAY_MAX_RECORDS`; an over-limit request is refused, never clamped."))
       .in(query[String]("reason").default("").description(
         "Filter by the dead letter's `reason` — `DecodeFailure`'s closed vocabulary. An unpersistable record is " +
           "stored as `unconvertible`, though `consume_records_poison_total` counts it as `unpersistable`."
@@ -324,7 +326,9 @@ object CobaltApiDocs:
   val dlqReplay: Endpoint[Option[String], (Int, String, String, Boolean), ErrorDoc, Json, Any] =
     admin.post
       .in("dlq:replay")
-      .in(query[Int]("limit").default(0).description("How many to replay. Refused above `REPLAY_MAX_RECORDS`."))
+      .in(query[Int](
+        "limit"
+      ).default(ReplayRequest.UnspecifiedLimit).description("How many to replay. Refused above `REPLAY_MAX_RECORDS`."))
       .in(query[String]("reason").default("").description("Replay only dead letters with this reason."))
       .in(query[String](
         "refs"

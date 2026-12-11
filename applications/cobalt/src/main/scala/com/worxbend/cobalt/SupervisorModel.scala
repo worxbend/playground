@@ -41,22 +41,22 @@ import java.time.Instant
 enum RunState(val name: String, val consuming: Boolean):
 
   /** A stream is being materialised. Transient; if it persists, the broker is unreachable. */
-  case Starting extends RunState("starting", true)
+  case Starting extends RunState("starting", consuming = true)
 
   /** Consuming. The only state in which lag should be shrinking. */
-  case Running extends RunState("running", true)
+  case Running extends RunState("running", consuming = true)
 
   /** Deliberately not consuming. The stream is torn down, not merely idle — see `ConsumerSupervisor.pause`. */
-  case Paused extends RunState("paused", false)
+  case Paused extends RunState("paused", consuming = false)
 
   /** A drain is in flight: the fetcher is stopped, the in-flight batch is finishing and its offsets will commit. */
-  case Stopping extends RunState("stopping", false)
+  case Stopping extends RunState("stopping", consuming = false)
 
   /** Not consuming, by request, and nothing is wrong. */
-  case Stopped extends RunState("stopped", false)
+  case Stopped extends RunState("stopped", consuming = false)
 
   /** Not consuming because the stream died and the restart policy gave up. Always carries the cause. */
-  case Failed extends RunState("failed", false)
+  case Failed extends RunState("failed", consuming = false)
 
 object RunState:
 
