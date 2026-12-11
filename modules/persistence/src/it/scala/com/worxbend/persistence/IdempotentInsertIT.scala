@@ -63,19 +63,7 @@ final class IdempotentInsertIT extends PostgresSuite:
   private def timeOf(id: String): OffsetDateTime = at.plusSeconds((id.hashCode & 0xffff).toLong)
 
   private def batch(ids: Vector[String], source: String = "/gateways/1"): Vector[NewEvent] =
-    ids.map: id =>
-      val envelope = Envelope(
-        id = force(EventId(id)),
-        source = force(Source(source)),
-        eventType = force(EventType("com.worxbend.iot.telemetry")),
-        time = Some(timeOf(id)),
-        subject = None,
-        dataContentType = None,
-        schema = None,
-        extensions = Map.empty,
-        payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("kitchen-0")))
-      )
-      force(NewEvent.from(envelope))
+    ids.map(id => newEvent(id, timeOf(id), Json.obj("deviceId" -> Json.fromString("kitchen-0")), source = source))
 
   test("replaying an identical batch writes nothing and changes no counts"):
     val events = batch(Vector("a", "b", "c"))
@@ -102,23 +90,8 @@ final class IdempotentInsertIT extends PostgresSuite:
     // the partition key, so the dedup key is (occurred_at, ce_source, ce_id) and not (ce_source, ce_id). Redelivery
     // is therefore free only for a producer that resends the *same* event; one that re-emits an old id with a new
     // `time` gets two rows, and `payload_sha256` is what a cross-partition duplicate hunt would key on instead.
-    val first = force(EventId("shifted"))
     def sample(time: OffsetDateTime): NewEvent =
-      force(
-        NewEvent.from(
-          Envelope(
-            id = first,
-            source = force(Source("/gateways/1")),
-            eventType = force(EventType("com.worxbend.iot.telemetry")),
-            time = Some(time),
-            subject = None,
-            dataContentType = None,
-            schema = None,
-            extensions = Map.empty,
-            payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("kitchen-0")))
-          )
-        )
-      )
+      newEvent("shifted", time, Json.obj("deviceId" -> Json.fromString("kitchen-0")))
     assertEquals(await(repository.insertAll(Vector(sample(at)))), 1L)
     assertEquals(await(repository.insertAll(Vector(sample(at.plusSeconds(1))))), 1L)
     assertEquals(await(repository.countAtMost(None, 100)), 2L)

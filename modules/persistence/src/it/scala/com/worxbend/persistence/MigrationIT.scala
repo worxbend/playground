@@ -128,9 +128,9 @@ final class MigrationIT extends PostgresSuite:
         s"$partition is missing the insert-driven vacuum threshold; has: ${options.mkString(", ")}"
       )
 
-  test("the hourly rollup is populated and can be refreshed concurrently"):
-    // CONCURRENTLY is only legal because of the unique index; if that index is ever dropped the refresh silently
-    // becomes an ACCESS EXCLUSIVE lock that blocks every dashboard for its duration.
+  test("the hourly rollup has the unique index REFRESH ... CONCURRENTLY requires"):
+    // The throw is the assertion: PostgreSQL rejects CONCURRENTLY on a materialized view with no unique index, and the
+    // only other way to refresh it takes an ACCESS EXCLUSIVE lock that blocks every dashboard for its duration.
     execute("REFRESH MATERIALIZED VIEW CONCURRENTLY events.event_rollup_hourly")
 
   test("severity_rank agrees with the kernel for every spelling the kernel accepts"):

@@ -22,13 +22,6 @@
 package com.worxbend.persistence
 
 import com.worxbend.kernel.event.AttrValue
-import com.worxbend.kernel.event.ContentType
-import com.worxbend.kernel.event.Envelope
-import com.worxbend.kernel.event.EventId
-import com.worxbend.kernel.event.EventType
-import com.worxbend.kernel.event.Payload
-import com.worxbend.kernel.event.Source
-import com.worxbend.kernel.event.Subject
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.NumOp
 import com.worxbend.kernel.search.Severity
@@ -59,8 +52,9 @@ final class EventRepositoryIT extends PostgresSuite:
 
   override def beforeEach(context: BeforeEach): Unit = truncateEvents()
 
-  /** Builds a real [[Envelope]] rather than hand-writing the jsonb, so the round trip covers the kernel's encoder as
-    * well as the DDL's extraction paths — the two things that have to agree and are written in different languages.
+  /** Seeds through [[newEvent]], a real `Envelope`, rather than hand-writing the jsonb, so the round trip covers the
+    * kernel's encoder as well as the DDL's extraction paths — the two things that have to agree and are written in
+    * different languages.
     */
   private def event(
     index: Int,
@@ -69,42 +63,29 @@ final class EventRepositoryIT extends PostgresSuite:
     value: Double,
     at: OffsetDateTime
   ): NewEvent =
-    val envelope = Envelope(
-      id = force(EventId(s"evt-$index")),
-      source = force(Source("/gateways/1")),
-      eventType = force(EventType("com.worxbend.iot.telemetry")),
-      time = Some(at),
-      subject = Some(force(Subject(device))),
-      dataContentType = Some(ContentType("application/json").getOrElse(ContentType.OctetStream)),
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Structured(
-        Json.obj(
-          "deviceId" -> Json.fromString(device),
-          "roomId" -> Json.fromString("kitchen"),
-          "severity" -> Json.fromString(severity),
-          "value" -> Json.fromDoubleOrNull(value),
-          "tags" -> Json.arr(Json.fromString("indoor"), Json.fromString("hvac")),
-          "message" -> Json.fromString("temperature reading taken")
-        )
-      )
+    newEvent(
+      s"evt-$index",
+      at,
+      Json.obj(
+        "deviceId" -> Json.fromString(device),
+        "roomId" -> Json.fromString("kitchen"),
+        "severity" -> Json.fromString(severity),
+        "value" -> Json.fromDoubleOrNull(value),
+        "tags" -> Json.arr(Json.fromString("indoor"), Json.fromString("hvac")),
+        "message" -> Json.fromString("temperature reading taken")
+      ),
+      subject = Some(device),
+      contentType = Some("application/json")
     )
-    force(NewEvent.from(envelope))
 
   /** An event carrying CloudEvents extension attributes, which the seed events deliberately do not. */
   private def tenanted: NewEvent =
-    val envelope = Envelope(
-      id = force(EventId("evt-tenanted")),
-      source = force(Source("/gateways/1")),
-      eventType = force(EventType("com.worxbend.iot.telemetry")),
-      time = Some(base.plusHours(1)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map("tenantid" -> AttrValue.Text("acme"), "sequence" -> AttrValue.Num(7)),
-      payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("kitchen-9")))
+    newEvent(
+      "evt-tenanted",
+      base.plusHours(1),
+      Json.obj("deviceId" -> Json.fromString("kitchen-9")),
+      extensions = Map("tenantid" -> AttrValue.Text("acme"), "sequence" -> AttrValue.Num(7))
     )
-    force(NewEvent.from(envelope))
 
   private def seed(count: Int): Long =
     val events = (0 until count).toVector.map: index =>

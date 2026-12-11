@@ -21,11 +21,6 @@
 
 package com.worxbend.persistence
 
-import com.worxbend.kernel.event.Envelope
-import com.worxbend.kernel.event.EventId
-import com.worxbend.kernel.event.EventType
-import com.worxbend.kernel.event.Payload
-import com.worxbend.kernel.event.Source
 import com.worxbend.persistence.maintenance.PartitionMaintenance
 import com.worxbend.persistence.maintenance.PartitionPolicy
 import com.worxbend.persistence.maintenance.RollupRefresh
@@ -71,23 +66,15 @@ final class OverviewRepositoryIT extends PostgresSuite:
   private val hour: OffsetDateTime = now.truncatedTo(ChronoUnit.HOURS)
 
   private def event(id: String, source: String, severity: Option[String], minute: Int): NewEvent =
-    val envelope = Envelope(
-      id = force(EventId(id)),
-      source = force(Source(source)),
-      eventType = force(EventType("com.worxbend.iot.telemetry")),
-      time = Some(hour.plusMinutes(minute.toLong)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Structured(
-        Json.obj(
-          "deviceId" -> Json.fromString("kitchen-1"),
-          "value" -> Json.fromDoubleOrNull(21.5)
-        ).deepMerge(severity.fold(Json.obj())(level => Json.obj("severity" -> Json.fromString(level))))
-      )
+    newEvent(
+      id,
+      hour.plusMinutes(minute.toLong),
+      Json.obj(
+        "deviceId" -> Json.fromString("kitchen-1"),
+        "value" -> Json.fromDoubleOrNull(21.5)
+      ).deepMerge(severity.fold(Json.obj())(level => Json.obj("severity" -> Json.fromString(level)))),
+      source = source
     )
-    force(NewEvent.from(envelope))
 
   /** Five events in the current hour: three from one gateway (one of them an error), two from another, and one of those
     * carrying no severity at all — which is the row that proves the view's `coalesce(severity, 'none')`.

@@ -23,11 +23,6 @@ package com.worxbend.persistence
 
 import com.augustnagro.magnum.Frag
 import com.worxbend.kernel.event.AttrValue
-import com.worxbend.kernel.event.Envelope
-import com.worxbend.kernel.event.EventId
-import com.worxbend.kernel.event.EventType
-import com.worxbend.kernel.event.Payload
-import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.NumOp
 import com.worxbend.kernel.search.Severity
@@ -91,63 +86,42 @@ final class FilterAccessPathIT extends PostgresSuite:
     * "the jsonpath works" apart from "the jsonpath works at depth one".
     */
   private def reading(index: Int): NewEvent =
-    val envelope = Envelope(
-      id = force(EventId(s"reading-$index")),
-      source = force(Source("/gateways/1")),
-      eventType = force(EventType("com.worxbend.iot.telemetry")),
-      time = Some(base.plusSeconds(index.toLong)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Structured(
-        Json.obj(
-          "deviceId" -> Json.fromString(s"kitchen-${index % 3}"),
-          "value" -> Json.fromInt(index),
-          "sensor" -> Json.obj("temperature" -> Json.fromBigDecimal(BigDecimal(index) / 10))
-        )
+    newEvent(
+      s"reading-$index",
+      base.plusSeconds(index.toLong),
+      Json.obj(
+        "deviceId" -> Json.fromString(s"kitchen-${index % 3}"),
+        "value" -> Json.fromInt(index),
+        "sensor" -> Json.obj("temperature" -> Json.fromBigDecimal(BigDecimal(index) / 10))
       )
     )
-    force(NewEvent.from(envelope))
 
   /** An event carrying extensions, including one whose value is a JSON *number* rather than a string. That is the case
     * `extensions @> jsonb_build_object(?, ?)` would silently stop matching, and the reason the compiler keeps `->>`.
     */
   private def tenant(index: Int): NewEvent =
-    val envelope = Envelope(
-      id = force(EventId(s"tenanted-$index")),
-      source = force(Source("/gateways/2")),
-      eventType = force(EventType("com.worxbend.iot.telemetry")),
-      time = Some(base.plusHours(1).plusSeconds(index.toLong)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
+    newEvent(
+      s"tenanted-$index",
+      base.plusHours(1).plusSeconds(index.toLong),
+      Json.obj("deviceId" -> Json.fromString("gateway-2")),
+      source = "/gateways/2",
       extensions = Map(
         "tenantid" -> AttrValue.Text(if index == 0 then "acme" else "globex"),
         "sequence" -> AttrValue.Num(index)
-      ),
-      payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("gateway-2")))
+      )
     )
-    force(NewEvent.from(envelope))
 
   /** An event at `critical`, which `events.severity_rank()` maps to 70 — inside the `>= 50` partial index. Carries no
     * `value`, so it does not disturb the payload-comparison counts above.
     */
   private def alert(index: Int): NewEvent =
-    val envelope = Envelope(
-      id = force(EventId(s"alert-$index")),
-      source = force(Source("/gateways/3")),
-      eventType = force(EventType("com.worxbend.iot.alarm")),
-      time = Some(base.plusHours(2).plusSeconds(index.toLong)),
-      subject = None,
-      dataContentType = None,
-      schema = None,
-      extensions = Map.empty,
-      payload = Payload.Structured(
-        Json.obj("deviceId" -> Json.fromString("smoke-1"), "severity" -> Json.fromString("critical"))
-      )
+    newEvent(
+      s"alert-$index",
+      base.plusHours(2).plusSeconds(index.toLong),
+      Json.obj("deviceId" -> Json.fromString("smoke-1"), "severity" -> Json.fromString("critical")),
+      source = "/gateways/3",
+      eventType = "com.worxbend.iot.alarm"
     )
-    force(NewEvent.from(envelope))
 
   private def matching(filter: Filter): Vector[String] =
     await(repository.search(force(SearchRequest.first(Some(filter), SortDirection.Newest, 500)))).rows.map(_.ceId)

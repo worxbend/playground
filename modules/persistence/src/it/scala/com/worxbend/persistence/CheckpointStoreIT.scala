@@ -21,11 +21,6 @@
 
 package com.worxbend.persistence
 
-import com.worxbend.kernel.event.Envelope
-import com.worxbend.kernel.event.EventId
-import com.worxbend.kernel.event.EventType
-import com.worxbend.kernel.event.Payload
-import com.worxbend.kernel.event.Source
 import com.worxbend.persistence.repository.CheckpointCommit
 import com.worxbend.persistence.repository.CheckpointWrite
 import com.worxbend.persistence.repository.NewEvent
@@ -55,21 +50,7 @@ final class CheckpointStoreIT extends PostgresSuite:
     val _ = await(store.clear(group))
 
   private def event(id: String, at: OffsetDateTime): NewEvent =
-    force(
-      NewEvent.from(
-        Envelope(
-          id = force(EventId(id)),
-          source = force(Source("/gateways/checkpoint")),
-          eventType = force(EventType("com.worxbend.iot.telemetry")),
-          time = Some(at),
-          subject = None,
-          dataContentType = None,
-          schema = None,
-          extensions = Map.empty,
-          payload = Payload.Structured(Json.obj("deviceId" -> Json.fromString("cp-1")))
-        )
-      )
-    )
+    newEvent(id, at, Json.obj("deviceId" -> Json.fromString("cp-1")), source = "/gateways/checkpoint")
 
   private def positions(offsets: (Int, Long)*): Vector[CheckpointWrite] =
     offsets.toVector.map((partition, next) => CheckpointWrite(topic, partition, next, 1L))

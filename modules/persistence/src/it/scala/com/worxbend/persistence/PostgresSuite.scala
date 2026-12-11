@@ -22,7 +22,18 @@
 package com.worxbend.persistence
 
 import com.dimafeng.testcontainers.PostgreSQLContainer
+import com.worxbend.kernel.event.AttrValue
+import com.worxbend.kernel.event.ContentType
+import com.worxbend.kernel.event.Envelope
+import com.worxbend.kernel.event.EventId
+import com.worxbend.kernel.event.EventType
+import com.worxbend.kernel.event.Payload
+import com.worxbend.kernel.event.Source
+import com.worxbend.kernel.event.Subject
+import com.worxbend.persistence.repository.NewEvent
+import io.circe.Json
 import java.sql.Connection
+import java.time.OffsetDateTime
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import org.testcontainers.utility.DockerImageName
@@ -114,6 +125,33 @@ abstract class PostgresSuite extends munit.FunSuite:
 
   /** Unwraps a smart-constructor result, failing the test with the constructor's own message. */
   protected def force[A](result: Either[String, A]): A = result.fold(fail(_), identity)
+
+  /** A real [[Envelope]] taken through [[NewEvent.from]], so a row seeded here passes the kernel's encoder and the
+    * DDL's extraction paths exactly as a consumed event does. Every attribute goes through [[force]]: a typo in a
+    * fixture fails the test that wrote it instead of quietly becoming some other, valid value.
+    */
+  protected def newEvent(
+    id: String,
+    time: OffsetDateTime,
+    payload: Json,
+    source: String = "/gateways/1",
+    eventType: String = "com.worxbend.iot.telemetry",
+    subject: Option[String] = None,
+    contentType: Option[String] = None,
+    extensions: Map[String, AttrValue] = Map.empty
+  ): NewEvent =
+    val envelope = Envelope(
+      id = force(EventId(id)),
+      source = force(Source(source)),
+      eventType = force(EventType(eventType)),
+      time = Some(time),
+      subject = subject.map(raw => force(Subject(raw))),
+      dataContentType = contentType.map(raw => force(ContentType(raw))),
+      schema = None,
+      extensions = extensions,
+      payload = Payload.Structured(payload)
+    )
+    force(NewEvent.from(envelope))
 
   override def beforeAll(): Unit =
     val _ = PostgresSuite.migrated

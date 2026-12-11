@@ -89,12 +89,7 @@ final class RepositorySqlSuite extends munit.ScalaCheckSuite:
         Filters.force(SearchRequest.first(Some(generated), SortDirection.Newest, 10)).fingerprint
       )
       val paged = force(SearchRequest.of(Some(generated), SortDirection.Newest, 10, Some(cursor.encode)))
-      val frag = PostgresEventRepository.searchSql(paged)
-      val (next, bindings) = Recording.bind(frag)
-      SqlText.placeholders(frag.sqlString) == frag.params.size &&
-      bindings.positions == (1 to frag.params.size).toVector &&
-      next == frag.params.size + 1 &&
-      !frag.sqlString.contains('\'')
+      wellFormed(PostgresEventRepository.searchSql(paged))
 
   test("the keyset predicate is a row-value comparison, not two independent column seeks"):
     // `a < x AND b < y` is a different predicate: it skips every row with a smaller timestamp but a larger uid, which
