@@ -22,6 +22,7 @@
 package com.worxbend.eventing
 
 import com.worxbend.kernel.event.Envelope
+import com.worxbend.kernel.event.Source
 import com.worxbend.kernel.event.Topics
 import java.util as ju
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -89,13 +90,24 @@ object KafkaCodecs:
   ): Either[String, ProducerRecord[String, Array[Byte]]] =
     producerRecord(topic, deadLetter.toEnvelope, ContentMode.Structured, Some(deadLetter.origin.dlqKey))
 
+  /** Reads a DLQ record back into a dead letter: the inverse of [[deadLetterRecord]], kept beside it so the two halves
+    * of the DLQ wire format cannot drift apart.
+    */
+  def readDeadLetter(headers: Headers, value: Option[Array[Byte]]): Either[String, DeadLetter] =
+    ContentMode.read(headers, value).left.map(_.message).flatMap(DeadLetter.fromEnvelope)
+
   /** Decodes a consumed record. Total — see the object Scaladoc for why that is not negotiable. */
   def decode(record: ConsumerRecord[String, Array[Byte]]): Decoded =
     ContentMode.read(record.headers, Option(record.value))
 
-  /** Decodes a consumed record, turning a failure into everything needed to dead-letter and later replay it. */
-  def decodeOrDeadLetter(record: ConsumerRecord[String, Array[Byte]]): Either[DeadLetter, Envelope] =
-    decode(record).left.map(failure => DeadLetter.of(record, failure))
+  /** Decodes a consumed record, turning a failure into everything needed to dead-letter and later replay it. `source`
+    * names the consumer that gave up on it.
+    */
+  def decodeOrDeadLetter(
+    record: ConsumerRecord[String, Array[Byte]],
+    source: Source = DeadLetter.DefaultSource
+  ): Either[DeadLetter, Envelope] =
+    decode(record).left.map(failure => DeadLetter.of(record, failure, source))
 
   /** A `Serializer` for the producer's value slot, for a plain `KafkaProducer[String, Envelope]` client — a tool or a
     * test — that should never name an SDK type. The services build byte records with [[producerRecord]] instead.

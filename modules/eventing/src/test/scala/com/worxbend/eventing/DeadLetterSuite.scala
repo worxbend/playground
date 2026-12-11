@@ -44,13 +44,9 @@ class DeadLetterSuite extends ScalaCheckSuite:
 
   property("a dead letter survives the full DLQ round trip: wrapper, envelope, record bytes, and back"):
     forAll(WireGenerators.genDeadLetter): deadLetter =>
-      val headers = RecordHeaders()
-      val recovered = ContentMode
-        .write(ContentMode.Structured, deadLetter.toEnvelope, headers)
-        .left
-        .map(DecodeFailure.MalformedStructured.apply)
-        .flatMap(value => ContentMode.read(headers, value))
-        .flatMap(envelope => DeadLetter.fromEnvelope(envelope).left.map(DecodeFailure.Unconvertible.apply))
+      val recovered = KafkaCodecs
+        .deadLetterRecord(deadLetter)
+        .flatMap(record => KafkaCodecs.readDeadLetter(record.headers, Option(record.value)))
       recovered == Right(deadLetter)
 
   property("the DLQ record is keyed on the origin coordinates so a replay overwrites"):

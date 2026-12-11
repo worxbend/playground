@@ -96,9 +96,9 @@ final class RecordDecoder(source: Source, tracer: Tracer, metrics: Option[Consum
   /** The pure part: no span, no offset, no Pekko. Kept separate so its totality is testable on its own. */
   def decodeRecord(record: ConsumerRecord[String, Array[Byte]]): Either[DeadLetter, PendingWrite] =
     try
-      KafkaCodecs.decode(record) match
-        case Left(failure)   => Left(DeadLetter.of(record, failure, source))
-        case Right(envelope) =>
+      KafkaCodecs
+        .decodeOrDeadLetter(record, source)
+        .flatMap: envelope =>
           NewEvent
             .from(envelope)
             .fold(

@@ -22,8 +22,8 @@
 package com.worxbend.cobalt
 
 import com.worxbend.eventing.CloudEventHeaders
-import com.worxbend.eventing.ContentMode
 import com.worxbend.eventing.DeadLetter
+import com.worxbend.eventing.KafkaCodecs
 import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.Throwables
 import io.circe.Json
@@ -492,5 +492,5 @@ object DeadLetterReplay:
     * seventeen would lose the other ninety-nine — including, quite possibly, the one the operator is looking for.
     */
   def readDeadLetter(headers: Headers, value: Option[Array[Byte]]): Either[String, DeadLetter] =
-    try ContentMode.read(headers, value).left.map(_.message).flatMap(DeadLetter.fromEnvelope)
+    try KafkaCodecs.readDeadLetter(headers, value)
     catch case NonFatal(error) => Left(Throwables.describe(error))
