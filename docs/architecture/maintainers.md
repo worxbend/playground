@@ -100,6 +100,8 @@ flowchart LR
    is the same on ten rows and ten million.
 5. `FilterSqlInjectionSuite` — add the adversarial case.
 6. ferrite's `SearchQuery.scala` and `fragments/filterbar.scala.html` — so a user can see and remove it.
+7. ferrite's `SearchMetrics.scala` — `SearchShape.tokenOf` lists every case, so the build fails until the leaf is
+   given a `shape` token. Pick the one whose index it uses; `attrs` only if it is cheap btree or GIN equality.
 
 > Three predicates already have no index path — a payload *range* comparison, `severity>=warn` and below, and an
 > unfiltered `/events`. They are listed in [Known limitations](../operations.md#8-known-limitations). Do not add a

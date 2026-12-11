@@ -74,12 +74,16 @@ object SearchShape:
 
   private val Order: Vector[Token] = Token.values.toVector
 
-  /** Every leaf lands in exactly one token; `attrs` is the remainder by definition, which is why it is the default. */
+  /** Every case lands in exactly one token. `attrs` is listed case by case rather than left as a wildcard, so a new
+    * [[Filter]] leaf fails exhaustivity under `-Werror` until someone decides which access path it takes.
+    */
   private def tokenOf(leaf: Filter): Token = leaf match
     case _: Filter.Occurred                              => Token.Time
     case _: Filter.FullText                              => Token.Text
     case _: (Filter.PayloadContains | Filter.PayloadCmp) => Token.Payload
-    case _                                               => Token.Attrs
+    case _: (Filter.TypeIn | Filter.SourceIn | Filter.DeviceIn | Filter.RoomIn | Filter.PersonIn |
+          Filter.SeverityAtLeast | Filter.TagsAll | Filter.ExtensionEq | Filter.And | Filter.Or | Filter.Not) =>
+      Token.Attrs
 
   /** Every value [[of]] can return. Enumerated so a panel author knows the whole set up front and a property test can
     * assert no input escapes it.
