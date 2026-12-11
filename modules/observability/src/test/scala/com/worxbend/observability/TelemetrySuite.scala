@@ -223,12 +223,12 @@ final class TelemetrySuite extends munit.FunSuite:
       // nanoseconds, i.e. 5e-12, and this count would be zero.
       telemetry.registry.timer(Meters.HttpServerRequests).record(1L, TimeUnit.MILLISECONDS)
       val exposition = telemetry.scrape()
-      val firstBucket = exposition.linesIterator
+      val bucket = exposition.linesIterator
         .filter(_.startsWith("http_server_requests_seconds_bucket"))
         .find(_.contains("""le="0.005""""))
-      assert(firstBucket.isDefined, s"no le=0.005 bucket among:\n$exposition")
-      val counted = firstBucket.get.trim.split(' ').last.toDouble
-      assertEquals(counted, 1.0d, s"the 1ms sample did not land in the 5ms bucket: ${firstBucket.get}")
+        .getOrElse(fail(s"no le=0.005 bucket among:\n$exposition"))
+      val counted = bucket.trim.split(' ').last.toDouble
+      assertEquals(counted, 1.0d, s"the 1ms sample did not land in the 5ms bucket: $bucket")
     }
 
   test("every declared ladder registers on the real registry, not just on a SimpleMeterRegistry"):

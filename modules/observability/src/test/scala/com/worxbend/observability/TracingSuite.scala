@@ -123,8 +123,8 @@ final class TracingSuite extends munit.FunSuite:
         assertEquals(MDC.get(LogContext.TraceIdKey), span.getSpanContext.getTraceId)
         assertEquals(MDC.get(LogContext.SpanIdKey), span.getSpanContext.getSpanId)
       }
-      assert(MDC.get(LogContext.TraceIdKey) == null, "trace_id survived the span")
-      assert(MDC.get(LogContext.SpanIdKey) == null, "span_id survived the span")
+      assertEquals(Option(MDC.get(LogContext.TraceIdKey)), None, "trace_id survived the span")
+      assertEquals(Option(MDC.get(LogContext.SpanIdKey)), None, "span_id survived the span")
     }
 
   // --- carrier propagation ----------------------------------------------------------------------------------------

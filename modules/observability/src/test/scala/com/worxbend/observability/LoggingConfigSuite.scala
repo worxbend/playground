@@ -62,10 +62,9 @@ final class LoggingConfigSuite extends munit.FunSuite:
     context
 
   private def rootAppender(context: LoggerContext): ConsoleAppender[ILoggingEvent] =
-    context
-      .getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)
-      .getAppender("JSON")
-      .asInstanceOf[ConsoleAppender[ILoggingEvent]]
+    context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).getAppender("JSON") match
+      case console: ConsoleAppender[ILoggingEvent @unchecked] => console
+      case other => fail(s"root appender JSON is ${Option(other).map(_.getClass)}, not a ConsoleAppender")
 
   test("the fragment is on the classpath under the path services are told to include"):
     assert(getClass.getClassLoader.getResource(Resource) != null, s"$Resource is not a resource of this module")
@@ -85,8 +84,9 @@ final class LoggingConfigSuite extends munit.FunSuite:
     try
       val appenders = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).iteratorForAppenders.asScala.toList
       assertEquals(appenders.map(_.getName), List("JSON"))
-      assert(appenders.head.isInstanceOf[ConsoleAppender[?]], s"root appender is ${appenders.head.getClass}")
-      assert(rootAppender(context).getEncoder.isInstanceOf[LogstashEncoder], "the encoder is not the logstash one")
+      rootAppender(context).getEncoder match
+        case _: LogstashEncoder => ()
+        case other => fail(s"the encoder is ${Option(other).map(_.getClass)}, not the logstash one")
     finally context.stop()
 
   test("levels default to INFO and are overridable from the environment"):

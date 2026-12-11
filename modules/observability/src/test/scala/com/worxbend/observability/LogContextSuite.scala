@@ -45,13 +45,13 @@ final class LogContextSuite extends munit.FunSuite:
     LogContext.withSpanContext(validContext):
       assertEquals(MDC.get(LogContext.TraceIdKey), TraceId)
       assertEquals(MDC.get(LogContext.SpanIdKey), SpanId)
-    assert(MDC.get(LogContext.TraceIdKey) == null)
-    assert(MDC.get(LogContext.SpanIdKey) == null)
+    assertEquals(Option(MDC.get(LogContext.TraceIdKey)), None)
+    assertEquals(Option(MDC.get(LogContext.SpanIdKey)), None)
 
   test("an invalid span context writes nothing"):
     // The all-zero trace id would render as a populated field that matches no trace — worse than an absent one.
     LogContext.withSpanContext(SpanContext.getInvalid):
-      assert(MDC.get(LogContext.TraceIdKey) == null)
+      assertEquals(Option(MDC.get(LogContext.TraceIdKey)), None)
 
   test("withSpanContext restores an outer scope's values rather than clearing them"):
     LogContext.withFields(LogContext.TraceIdKey -> "outer-trace"):
@@ -62,12 +62,12 @@ final class LogContextSuite extends munit.FunSuite:
   test("withFields restores absence for keys that were not previously set"):
     LogContext.withFields("tenant" -> "acme"):
       assertEquals(MDC.get("tenant"), "acme")
-    assert(MDC.get("tenant") == null)
+    assertEquals(Option(MDC.get("tenant")), None)
 
   test("withFields restores on the exceptional path too"):
     val _ = intercept[RuntimeException]:
       LogContext.withFields("tenant" -> "acme")(throw new RuntimeException("boom"))
-    assert(MDC.get("tenant") == null, "a thrown exception left the MDC dirty")
+    assertEquals(Option(MDC.get("tenant")), None, "a thrown exception left the MDC dirty")
 
   test("withFields returns the body's value"):
     assertEquals(LogContext.withFields("k" -> "v")(7), 7)
