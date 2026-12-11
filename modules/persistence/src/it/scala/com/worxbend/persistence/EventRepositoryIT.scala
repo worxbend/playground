@@ -115,7 +115,7 @@ final class EventRepositoryIT extends PostgresSuite:
     val _ = seed(1)
     val page = await(repository.search(force(SearchRequest.first(None, SortDirection.Newest, 1))))
     val detail = await(repository.find(page.rows.head.ref))
-    assert(detail.isDefined)
+    assertEquals(detail.map(_.summary), Some(page.rows.head))
     assertEquals(detail.map(_.raw.hcursor.get[String]("type").toOption), Some(Some("com.worxbend.iot.telemetry")))
 
   test("keyset pagination walks the whole result set exactly once"):
@@ -139,7 +139,8 @@ final class EventRepositoryIT extends PostgresSuite:
     val filter = force(Filter.deviceIn(Vector("kitchen-1")))
     val request = force(SearchRequest.first(Some(filter), SortDirection.Newest, 50))
     val page = await(repository.search(request))
-    assert(page.rows.nonEmpty)
+    // seed(10) assigns kitchen-${index % 3}: indices 1, 4 and 7.
+    assertEquals(page.rows.size, 3)
     assert(page.rows.forall(_.deviceId.contains("kitchen-1")), page.rows.map(_.deviceId).toString)
 
   test("hostile input in a filter selects nothing and does not execute anything"):

@@ -119,14 +119,21 @@ final class OverviewSqlSuite extends FunSuite:
   test("the breakdown size is bounded on both sides, and refused rather than clamped"):
     // Each breakdown is `ORDER BY count DESC LIMIT ?` over the whole window. Unbounded, it is both a slow sort and a
     // response nobody reads the end of — and the number comes off a query string.
-    assert(OverviewRequest.of(at(2026, 7, 1), at(2026, 7, 20), RollupStep.Hour, 0).isLeft)
-    assert(OverviewRequest.of(at(2026, 7, 1), at(2026, 7, 20), RollupStep.Hour, -1).isLeft)
-    assert(OverviewRequest.of(at(2026, 7, 1), at(2026, 7, 20), RollupStep.Hour, OverviewRequest.MaxTopN + 1).isLeft)
+    def refusal(topN: Int) = OverviewRequest.of(at(2026, 7, 1), at(2026, 7, 20), RollupStep.Hour, topN).swap.toOption
+    assertEquals(refusal(0), Some("overview breakdown size must be at least 1"))
+    assertEquals(refusal(-1), Some("overview breakdown size must be at least 1"))
+    assertEquals(
+      refusal(OverviewRequest.MaxTopN + 1),
+      Some(s"overview breakdown size must be at most ${OverviewRequest.MaxTopN}")
+    )
     assert(OverviewRequest.of(at(2026, 7, 1), at(2026, 7, 20), RollupStep.Hour, OverviewRequest.MaxTopN).isRight)
 
   test("an empty or inverted window is refused"):
-    assert(OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 1), RollupStep.Hour).isLeft)
-    assert(OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 20), RollupStep.Day).isLeft)
+    Vector(
+      OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 1), RollupStep.Hour),
+      OverviewRequest.of(at(2026, 7, 20), at(2026, 7, 20), RollupStep.Day)
+    ).foreach: refused =>
+      assert(refused.swap.exists(_.startsWith("overview window is empty")), refused.toString)
 
   test("a fractional second aligns onto a zero-nano stride boundary"):
     // `date_trunc('hour')` stores `.000`. Flooring the epoch second and then subtracting keeps the nano, so

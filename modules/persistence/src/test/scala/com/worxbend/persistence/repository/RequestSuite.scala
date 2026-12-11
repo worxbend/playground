@@ -42,9 +42,10 @@ final class RequestSuite extends munit.FunSuite:
   private val filter = force(Filter.typeIn(Vector("com.worxbend.iot.telemetry")))
 
   test("a page size must be positive and bounded"):
-    assert(SearchRequest.first(None, SortDirection.Newest, 0).isLeft)
-    assert(SearchRequest.first(None, SortDirection.Newest, -1).isLeft)
-    assert(SearchRequest.first(None, SortDirection.Newest, SearchRequest.MaxLimit + 1).isLeft)
+    def refusal(limit: Int) = SearchRequest.first(None, SortDirection.Newest, limit).swap
+    assertEquals(refusal(0).toOption, Some("limit must be at least 1"))
+    assertEquals(refusal(-1).toOption, Some("limit must be at least 1"))
+    assertEquals(refusal(SearchRequest.MaxLimit + 1).toOption, Some(s"limit must be at most ${SearchRequest.MaxLimit}"))
     assert(SearchRequest.first(None, SortDirection.Newest, SearchRequest.MaxLimit).isRight)
     assert(SearchRequest.first(None, SortDirection.Newest, SearchRequest.DefaultLimit).isRight)
 
@@ -93,9 +94,12 @@ final class RequestSuite extends munit.FunSuite:
     assertEquals(FacetDimension.fromMask(FacetDimension.TotalMask), None)
 
   test("facet requests are bounded on both the candidate cap and the facet size"):
-    assert(FacetRequest.of(None, 0, 10).isLeft)
-    assert(FacetRequest.of(None, FacetRequest.MaxCandidateCap + 1, 10).isLeft)
-    assert(FacetRequest.of(None, 10, 0).isLeft)
+    assertEquals(FacetRequest.of(None, 0, 10).swap.toOption, Some("candidate cap must be at least 1"))
+    assertEquals(
+      FacetRequest.of(None, FacetRequest.MaxCandidateCap + 1, 10).swap.toOption,
+      Some(s"candidate cap must be at most ${FacetRequest.MaxCandidateCap}")
+    )
+    assertEquals(FacetRequest.of(None, 10, 0).swap.toOption, Some("facet size must be at least 1"))
     assertEquals(FacetRequest.of(None).map(_.candidateCap), Right(FacetRequest.DefaultCandidateCap))
 
   test("histogram width is drawn from the ladder and keeps the bucket count in range"):
@@ -127,8 +131,9 @@ final class RequestSuite extends munit.FunSuite:
 
   test("an empty or inverted histogram window is rejected"):
     val instant = OffsetDateTime.parse("2026-07-01T00:00:00Z")
-    assert(HistogramRequest.of(None, instant, instant).isLeft)
-    assert(HistogramRequest.of(None, instant, instant.minusHours(1)).isLeft)
+    Vector(instant, instant.minusHours(1)).foreach: until =>
+      val refused = HistogramRequest.of(None, instant, until)
+      assert(refused.swap.exists(_.startsWith("histogram window is empty")), refused.toString)
 
   test("the last bucket starts before the window ends, so no trailing empty bar is emitted"):
     val from = OffsetDateTime.parse("2026-07-01T00:00:00Z")
