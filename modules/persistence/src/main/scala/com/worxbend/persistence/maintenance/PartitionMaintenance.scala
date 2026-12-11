@@ -248,7 +248,8 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
             None
 
   /** `SET LOCAL` needs a transaction to be local to, so autocommit is turned off for exactly these two statements and
-    * restored afterwards — the connection goes back to a pool that expects it the way it was lent out.
+    * restored afterwards — the connection goes back to a pool that expects it the way it was lent out. On failure the
+    * restore runs inside the preserved cleanup, so a broken connection refusing it cannot replace the detach error.
     */
   private def detach(connection: Connection, partition: MonthPartition): Unit =
     val autoCommit = connection.getAutoCommit
@@ -257,8 +258,12 @@ final class PartitionMaintenance(dataSource: DataSource, policy: PartitionPolicy
       execute(connection, PartitionDdl.lockTimeout(policy.detachLockTimeout))
       execute(connection, PartitionDdl.detach(partition))
       connection.commit()
-    catch case error: Throwable => Throwables.preserving(error)(connection.rollback())
-    finally connection.setAutoCommit(autoCommit)
+    catch
+      case error: Throwable =>
+        Throwables.preserving(error):
+          try connection.rollback()
+          finally connection.setAutoCommit(autoCommit)
+    connection.setAutoCommit(autoCommit)
 
   private def attachedPartitions(connection: Connection): Vector[MonthPartition] =
     Using.resource(connection.createStatement()): statement =>
