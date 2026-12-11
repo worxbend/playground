@@ -113,7 +113,8 @@ object CobaltIT:
       val read = pool.copy(poolName = "cobalt-it-read")
       DatabaseConfig(url, username, password, read, pool.copy(poolName = "cobalt-it-write"))
 
-  lazy val database: Option[Database] = databaseConfig.flatMap(config => Try(Database.open(config)).toOption)
+  /** Not wrapped in a `Try`: a pool that will not open is a defect this tier exists to find, not a missing Docker. */
+  lazy val database: Option[Database] = databaseConfig.map(config => Database.open(config))
 
   lazy val available: Boolean = database.isDefined && bootstrapServers.isDefined
 
