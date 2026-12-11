@@ -399,6 +399,7 @@ object Presenter extends StrictLogging:
   def results(outcome: SearchOutcome, query: SearchQuery, now: OffsetDateTime): Results =
     val rows = outcome.page.rows.map(row(_, now, query))
     val total = Format.boundedCount(outcome.total, SearchService.TotalCap.toLong)
+    val toggle = sortToggle(query.sort)
     Results(
       rows = rows,
       histogram = histogram(outcome.histogram, outcome.bucketWidth, outcome.window, query),
@@ -411,11 +412,20 @@ object Presenter extends StrictLogging:
         else s"Showing ${Format.count(rows.size.toLong)} of $total events",
       moreUrl = outcome.page.nextCursor.map(cursor => Urls.events(query.continuation(cursor))),
       emptiness = Option.when(rows.isEmpty)(emptiness(query, outcome)),
-      sortUrl = Urls.events(flippedSort(query)),
-      sortAria = if query.sort == SortDirection.Newest then "descending" else "ascending",
-      sortLabel = if query.sort == SortDirection.Newest then "Sort oldest first" else "Sort newest first",
+      sortUrl = Urls.events(flippedSort(query, toggle.flipped)),
+      sortAria = toggle.aria,
+      sortLabel = toggle.label,
       order = SearchQuery.sortLabel(query.sort)
     )
+
+  /** The sort control for the current order: the order it flips to, the `aria-sort` of the current one, and the button
+    * text. One match, so adding a direction is a compile error here rather than a silent `else` branch.
+    */
+  final private case class SortToggle(flipped: SortDirection, aria: String, label: String)
+
+  private def sortToggle(current: SortDirection): SortToggle = current match
+    case SortDirection.Newest => SortToggle(SortDirection.Oldest, "descending", "Sort oldest first")
+    case SortDirection.Oldest => SortToggle(SortDirection.Newest, "ascending", "Sort newest first")
 
   /** The same search with the time order reversed.
     *
@@ -423,10 +433,7 @@ object Presenter extends StrictLogging:
     * lives outside the filter half of the query string — `SearchQuery.link` would re-append the current sort and undo
     * the flip. Sorting is the one dimension of this UI that is not a filter, and this is where that shows.
     */
-  private def flippedSort(query: SearchQuery): String =
-    val flipped = query.sort match
-      case SortDirection.Newest => SortDirection.Oldest
-      case SortDirection.Oldest => SortDirection.Newest
+  private def flippedSort(query: SearchQuery, flipped: SortDirection): String =
     Query.render(Query.set(Query.parse(query.permalink), SearchQuery.SortKey, SearchQuery.sortLabel(flipped)))
 
   /** The empty state, phrased against what was actually searched.

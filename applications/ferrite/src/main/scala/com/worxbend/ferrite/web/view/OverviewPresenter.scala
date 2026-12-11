@@ -56,7 +56,7 @@ object OverviewPresenter:
   private def widthClass(percent: Int): String = s"bar-w-${Format.quantisedPercent(percent)}"
 
   def page(overview: Overview, now: OffsetDateTime): OverviewPage =
-    val base = windowQuery(overview.window.from, overview.window.until)
+    val base = windowQuery(overview.window)
     val alerts = alertQuery(base)
     OverviewPage(
       ranges = ranges(overview.range),
@@ -64,7 +64,7 @@ object OverviewPresenter:
       fromLabel = Format.absolute(overview.window.from),
       untilLabel = Format.absolute(overview.window.until),
       tiles = tiles(overview, base),
-      volume = volume(overview.volume, overview.range.step.width, overview.window.from, overview.window.until, base),
+      volume = volume(overview.volume, overview.range.step.width, overview.window, base),
       panels = Vector(
         panel(RollupDimension.Source, "Busiest sources", overview.sources, overview.totals.events, base),
         panel(RollupDimension.Type, "Event types", overview.types, overview.totals.events, base),
@@ -137,17 +137,16 @@ object OverviewPresenter:
     * an htmx swap of `#results`, which does not exist on this page, and pointing `hx-target` at a missing element is a
     * click that silently does nothing.
     */
-  def volume(
+  private def volume(
     points: Vector[VolumePoint],
     width: FiniteDuration,
-    from: OffsetDateTime,
-    until: OffsetDateTime,
+    window: TimeWindow,
     base: SearchQuery
   ): Histogram =
     // The rollup computed `errors` in the same pass as `events`, so the two describe the same rows. A second query
     // would be a comparison between two populations, which is what makes "3 % of traffic is errors" a lie.
     val chartPoints = points.map(p => Presenter.ChartPoint(p.bucket, p.events, Some(p.errors)))
-    Presenter.chart(chartPoints, width, TimeWindow(from, until), base)
+    Presenter.chart(chartPoints, width, window, base)
 
   /** One breakdown panel.
     *
@@ -198,12 +197,12 @@ object OverviewPresenter:
     * non-empty and refuses to carry a cursor over, and both of those are invariants no call site should be trusted to
     * remember.
     */
-  def windowQuery(from: OffsetDateTime, until: OffsetDateTime): SearchQuery =
+  private def windowQuery(window: TimeWindow): SearchQuery =
     SearchQuery.lenient(
       Query.render(
         Vector(
-          SearchQuery.FromKey -> Rfc3339.render(from),
-          SearchQuery.UntilKey -> Rfc3339.render(until)
+          SearchQuery.FromKey -> Rfc3339.render(window.from),
+          SearchQuery.UntilKey -> Rfc3339.render(window.until)
         )
       )
     )

@@ -84,9 +84,11 @@ final class EventsController @Inject() (cc: ControllerComponents, service: Searc
           Future.successful(failure(Presenter.badQuery(errors), Some(bar), request))
         case Right(query) =>
           val now = OffsetDateTime.now(clock)
+          def rejected(reason: String): Result =
+            failure(Presenter.rejected(reason, Urls.events(query.permalink)), None, request)
           if Hx.isFragment(request) && query.cursor.isDefined then
             service.page(query).map {
-              case Left(reason) => failure(Presenter.rejected(reason, Urls.events(query.permalink)), None, request)
+              case Left(reason) => rejected(reason)
               case Right(page)  =>
                 val rows = page.rows.map(Presenter.row(_, now, query))
                 val more = page.nextCursor.map(cursor => Urls.events(query.continuation(cursor)))
@@ -94,7 +96,7 @@ final class EventsController @Inject() (cc: ControllerComponents, service: Searc
             }
           else
             service.search(query).map {
-              case Left(reason)   => failure(Presenter.rejected(reason, Urls.events(query.permalink)), None, request)
+              case Left(reason)   => rejected(reason)
               case Right(outcome) =>
                 val model = EventsPage(Presenter.filterBar(query, Vector.empty), Presenter.results(outcome, query, now))
                 if Hx.isFragment(request) then
