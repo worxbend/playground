@@ -202,6 +202,19 @@ final class SupervisorSuite extends FunSuite:
     assertEquals(status.restarts, 1)
     assert(status.lastError.exists(_.contains("the broker went away for good")), status.lastError)
 
+  test("a stream that fails before its start returns is failed, not running"):
+    // Under a parasitic context the callback on an already-failed completion runs during `materialise`. Setting
+    // `Running` after arming it overwrote that `Failed`, and the consumer reported running over a dead stream.
+    val handle = Fixtures.ScriptedHandle()
+    handle.die(IllegalStateException("the stream died at once"))
+    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(handle))
+    val _ = supervisor.start()
+
+    val status = statusOf(supervisor)
+    assertEquals(status.state, RunState.Failed)
+    assert(!status.state.consuming)
+    assert(status.lastError.exists(_.contains("the stream died at once")), status.lastError)
+
   test("an explicit seek naming a topic this consumer does not own is refused before anything stops"):
     // Kafka alters offsets for any topic that exists, so without this the operator gets 200 and "committed": true
     // while the group's offsets for its own topic are untouched — the consumer resumes exactly where it was, onto the

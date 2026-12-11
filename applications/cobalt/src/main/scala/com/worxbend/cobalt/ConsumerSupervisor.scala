@@ -293,7 +293,11 @@ final class ConsumerSupervisor(
         case NonFatal(error) =>
           recordFailure("the consumer did not start", error)
           throw error
-    val started = current.updateAndGet(s => s.copy(handle = Some(handle), generation = s.generation + 1))
+    // Handle and `Running` land in one update, before the callback is armed. Setting `Running` afterwards let a stream
+    // that had already failed — its callback run at once — be overwritten and reported running forever.
+    val started = current.updateAndGet: s =>
+      s.copy(state = RunState.Running, since = clock.instant(), handle = Some(handle), generation = s.generation + 1)
+    logTransition(started)
     // The stream is watched, not awaited. `restarting` retries on failure with backoff, so this callback fires only
     // once that policy is exhausted — which is exactly the moment `failed` becomes the honest state.
     handle.completion.onComplete:
@@ -302,7 +306,6 @@ final class ConsumerSupervisor(
         // would turn every deliberate pause into a `stopped` a moment later.
         ()
       case Failure(error) => onStreamFailed(handle, started.generation, error)
-    transitionTo(RunState.Running)
 
   private def drain(into: RunState): Unit =
     transitionTo(RunState.Stopping)
@@ -323,8 +326,10 @@ final class ConsumerSupervisor(
     transitionTo(into)
 
   private def transitionTo(state: RunState): Unit =
-    val updated = current.updateAndGet(s => s.copy(state = state, since = clock.instant()))
-    logger.info(s"consumer is ${updated.state.name} (generation ${updated.generation})")
+    logTransition(current.updateAndGet(s => s.copy(state = state, since = clock.instant())))
+
+  private def logTransition(snapshot: ConsumerSupervisor.Snapshot): Unit =
+    logger.info(s"consumer is ${snapshot.state.name} (generation ${snapshot.generation})")
 
   /** Records a seek or start that failed before any stream ran, leaving the consumer `Failed` with the cause.
     *
