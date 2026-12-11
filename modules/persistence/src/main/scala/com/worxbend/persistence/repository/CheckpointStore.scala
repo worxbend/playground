@@ -108,13 +108,13 @@ trait CheckpointStore:
 
 object CheckpointStore:
 
-  /** The table, qualified. Nothing in this build reads it today; it names the table for code outside this file.
+  /** The table, qualified. Nothing in this build reads it today.
     *
     * Not interpolated into the statements below: Magnum's `sql` interpolator binds every `$value` as a parameter, and a
     * table name cannot be a parameter, so those statements spell the name as a literal. Renaming the table means
     * editing them as well as this constant.
     */
-  val Table: String = "events.consumer_checkpoint"
+  private[persistence] val Table: String = "events.consumer_checkpoint"
 
 /** The Magnum implementation.
   *

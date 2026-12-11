@@ -51,7 +51,7 @@ private[persistence] object Codecs:
     * insignificant whitespace and duplicate keys are already gone by then. That is a property of the storage decision
     * (ADR §12.4), not of this codec: `payload_sha256` exists precisely because jsonb cannot promise byte-identity.
     */
-  given jsonb: DbCodec[Json] with
+  val jsonb: DbCodec[Json] = new DbCodec[Json]:
 
     def queryRepr: String = "?"
 
