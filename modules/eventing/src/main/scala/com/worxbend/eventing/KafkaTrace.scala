@@ -56,8 +56,9 @@ import scala.util.control.NonFatal
   * record's context on that thread; inheriting it would chain every record in a batch into one ever-growing trace that
   * says nothing about any single record.
   *
-  * **`-Werror` trap (ADR §7.4).** Kafka's `Headers.add`/`remove` and every OTel builder method return `this`, so
-  * writing them as statements fails under `-Wnonunit-statement`. They are chained or bound with `val _ =` below.
+  * **`-Werror` trap (ADR §7.4).** Every OTel span and attribute builder method returns `this`, so writing one as a
+  * statement fails under `-Wnonunit-statement`. They are chained or bound with `val _ =` below. This file touches
+  * Kafka's `Headers` only through `CloudEventHeaders.put`, which owns that trap for `add`/`remove`.
   *
   * This module deliberately does not depend on `com.worxbend.observability` (ADR §3.3 lists eventing's dependencies as
   * kernel, cloudevents, kafka-clients and opentelemetry-api). [[KafkaHeaderCarrier]] therefore exposes the three

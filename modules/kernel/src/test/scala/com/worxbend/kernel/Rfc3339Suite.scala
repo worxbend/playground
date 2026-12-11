@@ -58,7 +58,7 @@ final class Rfc3339Suite extends munit.ScalaCheckSuite:
 
   test("a year outside RFC 3339's four digits is rejected, not carried on towards a timestamptz"):
     // `OffsetDateTime.parse` accepts the ISO 8601 expanded year form, RFC 3339 does not, and neither does anything
-    // downstream: `?from=%2B999999999-01-01T00:00:00Z` used to reach `occurred_at >= ?` as a bind parameter.
+    // downstream: `?from=%2B999999999-01-01T00:00:00Z` must not reach `occurred_at >= ?` as a bind parameter.
     assert(Rfc3339.parse("+999999999-01-01T00:00:00Z").isLeft)
     assert(Rfc3339.parse("+10000-01-01T00:00:00Z").isLeft)
     assert(Rfc3339.parse("-0001-01-01T00:00:00Z").isLeft)

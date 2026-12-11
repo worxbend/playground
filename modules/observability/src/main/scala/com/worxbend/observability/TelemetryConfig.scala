@@ -82,8 +82,9 @@ object TelemetryConfig:
       instanceId = env(InstanceEnv).filter(_.nonEmpty).orElse(localHostName).getOrElse("unknown")
     )
 
-  /** A reverse-DNS lookup can block for the DNS timeout on a misconfigured host, so the failure is swallowed rather
-    * than allowed to abort process startup: telemetry identity is never worth failing a boot over.
+  /** The lookup may block for the DNS timeout on a misconfigured host; that is accepted because it runs once, at boot,
+    * and only when `HOSTNAME` is unset. A failed lookup falls back to `unknown` rather than aborting startup: telemetry
+    * identity is never worth failing a boot over.
     */
   private def localHostName: Option[String] =
     Try(InetAddress.getLocalHost.getHostName).toOption.filter(_.nonEmpty)

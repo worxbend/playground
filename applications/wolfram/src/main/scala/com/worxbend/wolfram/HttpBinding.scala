@@ -209,9 +209,10 @@ object HttpBinding:
         .map(json => Some("data" -> json))
     else Right(Some("data_base64" -> Json.fromString(Base64.getEncoder.encodeToString(body))))
 
-  /** JSON by the `+json` structured-suffix rule of RFC 6839, which is what the CloudEvents spec defers to. A body with
-    * no declared type is treated as opaque: guessing JSON from the bytes would make an event's stored shape depend on
-    * whether its first byte happened to be `{`.
+  /** JSON by the `+json` structured-suffix rule of RFC 6839, which is what the CloudEvents spec defers to. This decides
+    * only the request's 400 and the envelope wolfram validates; a body with no declared type travels as `data_base64`.
+    * The stored shape is decided on publish by eventing's `CloudEventAdapter`, which does parse an undeclared body as
+    * JSON when it can.
     */
   private def isJson(contentType: Option[String]): Boolean =
     essence(contentType).exists(value => value == "application/json" || value.endsWith("+json"))

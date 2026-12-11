@@ -117,9 +117,9 @@ class ContentModeSuite extends ScalaCheckSuite:
   property("a write replaces whatever the binding had already put in the headers"):
     forAll(WireGenerators.genEnvelope, WireGenerators.genEnvelope): (previous, envelope) =>
       // A `Serializer` is handed the record's own headers, so "the carrier is empty" is the caller's habit and not a
-      // guarantee. A replayer that copies a consumed record's headers onto a new `ProducerRecord` used to get a
-      // structured record still carrying `ce_specversion` — which `of` reads as *binary*, so every attribute came from
-      // the previous event and the structured body was mistaken for its payload.
+      // guarantee. A replayer that copies a consumed record's headers onto a new `ProducerRecord` must not get a
+      // structured record still carrying `ce_specversion` — which `of` reads as *binary*, so every attribute would come
+      // from the previous event and the structured body would be mistaken for its payload.
       val binary = dirty(previous, ContentMode.Binary)
       val structured = dirty(previous, ContentMode.Structured)
       val readBinary = roundTripInto(binary, ContentMode.Binary, envelope)

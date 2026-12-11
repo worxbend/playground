@@ -136,8 +136,8 @@ final class OverviewSqlSuite extends FunSuite:
       assert(refused.swap.exists(_.startsWith("overview window is empty")), refused.toString)
 
   test("a fractional second aligns onto a zero-nano stride boundary"):
-    // `date_trunc('hour')` stores `.000`. Flooring the epoch second and then subtracting keeps the nano, so
-    // `14:23:45.250` used to become `14:00:00.250` and `bucket >= from` dropped that hour.
+    // `date_trunc('hour')` stores `.000`. Flooring the epoch second and then subtracting would keep the nano, so
+    // `14:23:45.250` would become `14:00:00.250` and `bucket >= from` would drop that hour.
     val from = OffsetDateTime.of(2026, 7, 26, 14, 23, 45, 250_000_000, ZoneOffset.UTC)
     val request = OverviewRequest.of(from, from.plusHours(2), RollupStep.Hour).fold(problem => fail(problem), identity)
     assertEquals(request.from, OffsetDateTime.of(2026, 7, 26, 14, 0, 0, 0, ZoneOffset.UTC))

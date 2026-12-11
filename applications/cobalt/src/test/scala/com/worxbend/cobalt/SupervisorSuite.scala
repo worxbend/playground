@@ -286,10 +286,10 @@ final class SupervisorSuite extends FunSuite, TelemetryFixture:
 
   withTelemetry.test("a dry run refuses the coordinate the commit would refuse"): telemetry =>
     // `dryRun` defaults to true so an operator checks before a seek costs a rebalance. That is worth nothing if the
-    // check approves what the real call rejects: the guard used to live only in `resolve`, which a dry run never
-    // reaches — it previews from the status it already holds — so `dryRun=true` echoed a foreign coordinate under
-    // `wouldSeek` and the operator learned the answer only from the call that was supposed to be safe. Worse than a
-    // missing preview, because it teaches them to skip the preview.
+    // check approves what the real call rejects. A dry run never reaches `resolve` — it previews from the status it
+    // already holds — so a guard living only there would echo a foreign coordinate under `wouldSeek`, and the operator
+    // would learn the answer only from the call that was supposed to be safe. Worse than a missing preview, because it
+    // teaches them to skip the preview.
     Fixtures.withIdleSupervisor: supervisor =>
       val admin = SupervisorAdmin(supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
       val foreign = s"${Topics.CloudEventsDlq}/0/5000"

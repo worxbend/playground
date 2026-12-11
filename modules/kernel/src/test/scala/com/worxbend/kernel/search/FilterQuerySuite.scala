@@ -202,7 +202,7 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
       )
     )
     assertEquals(FilterQuery.encode(types.toOption), Left(FilterError.NotPermalinkable(clash("type"))))
-    // Two of the same *single-valued* family used to encode into a link `decode` then refused as `Repeated` — an
+    // Two of the same *single-valued* family must not encode into a link `decode` then refuses as `Repeated` — an
     // unopenable permalink rather than a wrong one, and just as broken.
     val severities =
       Filter.and(Vector(Filter.severityAtLeast(Severity.Warn), Filter.severityAtLeast(Severity.Error)))
@@ -253,8 +253,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
     assertEquals(FilterQuery.encode(Some(filter)).map(FilterQuery.decode), Right(Right(Some(filter))))
 
   test("a time bound no timestamptz could hold is reported, not handed to the database"):
-    // The one leaf that used to have no domain bound. `OffsetDateTime.parse` accepts the expanded-year form, so this
-    // link decoded cleanly, compiled to `occurred_at >= ?` and turned a promised-total codec into a 500.
+    // `OffsetDateTime.parse` accepts the expanded-year form, so without a domain bound this link would decode
+    // cleanly, compile to `occurred_at >= ?` and turn a promised-total codec into a 500.
     val decoded = FilterQuery.decode("v=1&from=%2B999999999-01-01T00:00:00Z")
     assert(decoded.isLeft, decoded.toString)
     assert(
@@ -363,7 +363,8 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
       case FilterError.Invalid("data.temperature", _) => true; case _ => false
     })
     assert(reason("v=1&data.=>1").exists { case FilterError.Invalid("data.", _) => true; case _ => false })
-    // `String.split` drops a trailing empty segment, so `sensor.` used to parse as `sensor` and search `$.sensor`.
+    // `String.split` drops a trailing empty segment, so a naive split parses `sensor.` as `sensor` and searches
+    // `$.sensor`.
     assert(reason("v=1&data.sensor.=>1").exists {
       case FilterError.Invalid("data.sensor.", _) => true
       case _                                      => false

@@ -27,8 +27,7 @@ object BaseSettings:
 
   /** Build version.
     *
-    * Deterministic by default and overridable from CI (`BUILD_VERSION`). The previous timestamp-based scheme produced a
-    * different version on every invocation, so no two builds were comparable.
+    * Deterministic, so two builds of the same commit are comparable; CI overrides it with `BUILD_VERSION`.
     */
   val buildVersion: String = sys.env.getOrElse("BUILD_VERSION", "0.1.0-SNAPSHOT")
 
