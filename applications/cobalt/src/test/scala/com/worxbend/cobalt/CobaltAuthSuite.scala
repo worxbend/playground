@@ -127,6 +127,17 @@ final class CobaltAuthSuite extends FunSuite:
     val early = Tokens.signed(notBefore = Some(Tokens.now.plusSeconds(600)))
     assertEquals(refuse(early).detail, "the token is not valid yet")
 
+  test("an exp or nbf beyond Instant's range gets a verdict, not an exception"):
+    // 1e20 saturates to Long.MaxValue on the way in; building an Instant from that throws DateTimeException.
+    val farFuture = Json.fromBigDecimal(BigDecimal("1e20"))
+    val farPast = Json.fromBigDecimal(BigDecimal("-1e20"))
+    val distantExpiry = Tokens.signed(expiresAt = None, extraClaims = Seq("exp" -> farFuture))
+    assert(verifier.verify(Some(distantExpiry), Set.empty).isRight, "an exp past Instant.MAX has not expired")
+    val ancientStart = Tokens.signed(extraClaims = Seq("nbf" -> farPast))
+    assert(verifier.verify(Some(ancientStart), Set.empty).isRight, "an nbf before Instant.MIN has already passed")
+    val distantStart = Tokens.signed(extraClaims = Seq("nbf" -> farFuture))
+    assertEquals(refuse(distantStart).detail, "the token is not valid yet")
+
   test("leeway widens the expiry window and nothing else"):
     val justExpired = Tokens.signed(expiresAt = Some(Tokens.now.minusSeconds(10)))
     assert(verifier.verify(Some(justExpired), Set.empty).isRight, "30s of leeway should cover a 10s-old expiry")

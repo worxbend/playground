@@ -234,6 +234,14 @@ object JwtVerifier:
     case Asymmetric(algorithms: Seq[JwtAsymmetricAlgorithm], key: PublicKey)
     case Disabled
 
+    // The derived `toString` of `Hmac` prints the secret; same reasoning as `AuthConfig.toString`. An enum case cannot
+    // carry a body, so the override lives here, and a concrete `toString` inherited from the enum suppresses the
+    // derived one.
+    override def toString: String = this match
+      case Hmac(algorithms, _)         => s"Hmac($algorithms, <redacted>)"
+      case Asymmetric(algorithms, key) => s"Asymmetric($algorithms, $key)"
+      case Disabled                    => "Disabled"
+
   private val hmac: Map[String, JwtHmacAlgorithm] =
     Map("HS256" -> JwtAlgorithm.HS256, "HS384" -> JwtAlgorithm.HS384, "HS512" -> JwtAlgorithm.HS512)
 

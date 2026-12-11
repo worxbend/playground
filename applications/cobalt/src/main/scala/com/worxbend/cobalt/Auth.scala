@@ -32,7 +32,6 @@ import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.time.Clock
-import java.time.Instant
 import java.util.Base64
 import java.util.Locale
 import javax.crypto.Mac
@@ -301,17 +300,21 @@ final class JwtVerifier private (
   /** The claims a signature does not cover: when it is valid, who issued it, who it was for, and who it is about. */
   private def checkClaims(claims: Json): Either[AuthProblem, Principal] =
     val cursor = claims.hcursor
+    // Compared in epoch seconds, never as an `Instant`: `exp` and `nbf` are token input, and an `Instant` built from
+    // one outside its range throws `DateTimeException` — a 500 for a credential that deserves a verdict.
     val now = clock.instant()
+    val nowSecond = now.getEpochSecond
     val skew = config.leeway.toSeconds
     for
       expiry <- JwtVerifier
         .epochSecond(cursor, "exp")
         .toRight(unauthenticated("the token carries no exp; this service refuses credentials that never expire"))
+      deadline = JwtVerifier.saturatingAdd(expiry, skew)
       _ <-
-        if !now.isAfter(Instant.ofEpochSecond(expiry).plusSeconds(skew)) then Right(())
+        if nowSecond < deadline || (nowSecond == deadline && now.getNano == 0) then Right(())
         else Left(unauthenticated("the token is expired"))
       _ <- JwtVerifier.epochSecond(cursor, "nbf") match
-        case Some(from) if now.isBefore(Instant.ofEpochSecond(from).minusSeconds(skew)) =>
+        case Some(from) if nowSecond < JwtVerifier.saturatingAdd(from, -skew) =>
           Left(unauthenticated("the token is not valid yet"))
         case _ => Right(())
       issuer = cursor.get[String]("iss").toOption
@@ -478,6 +481,11 @@ object JwtVerifier:
   /** A numeric date, tolerating the fractional seconds some issuers emit. */
   private def epochSecond(cursor: HCursor, field: String): Option[Long] =
     cursor.downField(field).focus.flatMap(_.asNumber).map(number => number.toLong.getOrElse(number.toDouble.toLong))
+
+  /** `a + b`, clamped to the `Long` range instead of wrapping, so an extreme claim stays on its own side of "now". */
+  private def saturatingAdd(a: Long, b: Long): Long =
+    try Math.addExact(a, b)
+    catch case _: ArithmeticException => if b > 0 then Long.MaxValue else Long.MinValue
 
   /** Extracts scopes from every shape an issuer might use.
     *
