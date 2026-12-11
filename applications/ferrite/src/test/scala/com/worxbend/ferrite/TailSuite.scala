@@ -27,6 +27,7 @@ import com.worxbend.ferrite.tail.TailCursor
 import com.worxbend.ferrite.tail.TailService
 import com.worxbend.ferrite.web.Urls
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.observability.Telemetry
 import com.worxbend.persistence.search.SortDirection
 import java.util.UUID
 import munit.FunSuite
@@ -56,6 +57,8 @@ final class TailSuite extends FunSuite:
 
   private given Materializer = Materializer(Fixtures.system)
 
+  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
+
   private def get(url: String): FakeRequest[AnyContentAsEmpty.type] = FakeRequest("GET", url)
 
   private val at = Fixtures.Now.minusMinutes(1)
@@ -81,9 +84,9 @@ final class TailSuite extends FunSuite:
 
   // ------------------------------------------------------------------------------------------------- the polling
 
-  test("a poll is an ascending keyset page, capped, with the cursor in it"):
+  withTelemetry.test("a poll is an ascending keyset page, capped, with the cursor in it"): telemetry =>
     val repository = Fixtures.StubRepository()
-    val service = Fixtures.tailService(repository)
+    val service = Fixtures.tailService(telemetry, repository)
     val cursor = TailCursor(at, UUID.randomUUID())
     val _ = Await.result(service.poll(None, cursor), 5.seconds)
     val request = repository.lastSearch.get().getOrElse(fail("the tail never queried anything"))
@@ -94,33 +97,35 @@ final class TailSuite extends FunSuite:
     assertEquals(request.cursor.map(_.occurredAt), Some(cursor.occurredAt))
     assertEquals(request.cursor.map(_.eventUid), Some(cursor.eventUid))
 
-  test("the cursor advances to the last row of the batch, so no row is sent twice and none is skipped"):
-    val oldest = Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000001"), occurredAt = at)
-    val newest =
-      Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000002"), occurredAt = at.plusSeconds(30))
-    val service = Fixtures.tailService(Fixtures.StubRepository(rows = Vector(oldest, newest)))
-    val batch = Await.result(service.poll(None, TailCursor(at.minusMinutes(5), TailService.NilUid)), 5.seconds)
-    assertEquals(batch.rows.size, 2)
-    assertEquals(batch.cursor, TailCursor(newest.occurredAt, newest.eventUid))
+  withTelemetry.test("the cursor advances to the last row of the batch, so no row is sent twice and none is skipped"):
+    telemetry =>
+      val oldest = Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000001"), occurredAt = at)
+      val newest =
+        Fixtures.summary(uid = UUID.fromString("00000000-0000-4000-8000-000000000002"), occurredAt = at.plusSeconds(30))
+      val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector(oldest, newest)))
+      val batch = Await.result(service.poll(None, TailCursor(at.minusMinutes(5), TailService.NilUid)), 5.seconds)
+      assertEquals(batch.rows.size, 2)
+      assertEquals(batch.cursor, TailCursor(newest.occurredAt, newest.eventUid))
 
-  test("an empty batch leaves the cursor exactly where it was"):
-    val service = Fixtures.tailService(Fixtures.StubRepository(rows = Vector.empty))
+  withTelemetry.test("an empty batch leaves the cursor exactly where it was"): telemetry =>
+    val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector.empty))
     val cursor = TailCursor(at, UUID.randomUUID())
     assertEquals(Await.result(service.poll(None, cursor), 5.seconds), TailBatch(cursor, Vector.empty))
 
-  test("a tail with no client position starts after the newest matching row, not at the wall clock"):
-    // Starting at `now` skips every event whose occurred_at is a few seconds behind because of ingest lag, so a tail
-    // opened on a busy system shows nothing for its first seconds and looks broken.
-    val row = Fixtures.summary(occurredAt = at)
-    val repository = Fixtures.StubRepository(rows = Vector(row))
-    val service = Fixtures.tailService(repository)
-    assertEquals(Await.result(service.head(None), 5.seconds), TailCursor(row.occurredAt, row.eventUid))
-    val request = repository.lastSearch.get().getOrElse(fail("the head lookup never ran"))
-    assertEquals(request.sort, SortDirection.Newest)
-    assertEquals(request.limit, 1)
+  withTelemetry.test("a tail with no client position starts after the newest matching row, not at the wall clock"):
+    telemetry =>
+      // Starting at `now` skips every event whose occurred_at is a few seconds behind because of ingest lag, so a tail
+      // opened on a busy system shows nothing for its first seconds and looks broken.
+      val row = Fixtures.summary(occurredAt = at)
+      val repository = Fixtures.StubRepository(rows = Vector(row))
+      val service = Fixtures.tailService(telemetry, repository)
+      assertEquals(Await.result(service.head(None), 5.seconds), TailCursor(row.occurredAt, row.eventUid))
+      val request = repository.lastSearch.get().getOrElse(fail("the head lookup never ran"))
+      assertEquals(request.sort, SortDirection.Newest)
+      assertEquals(request.limit, 1)
 
-  test("a tail over an empty result set starts at the clock"):
-    val service = Fixtures.tailService(Fixtures.StubRepository(rows = Vector.empty))
+  withTelemetry.test("a tail over an empty result set starts at the clock"): telemetry =>
+    val service = Fixtures.tailService(telemetry, Fixtures.StubRepository(rows = Vector.empty))
     assertEquals(Await.result(service.head(None), 5.seconds), TailCursor(Fixtures.Now, TailService.NilUid))
 
   // -------------------------------------------------------------------------------------------------- SSE frames
@@ -164,8 +169,8 @@ final class TailSuite extends FunSuite:
 
   // ------------------------------------------------------------------------------------------------- the endpoint
 
-  test("the stream answers as an event stream that nothing is allowed to cache or buffer"):
-    val controller = Fixtures.tailController()
+  withTelemetry.test("the stream answers as an event stream that nothing is allowed to cache or buffer"): telemetry =>
+    val controller = Fixtures.tailController(Fixtures.tailService(telemetry))
     val result = Helpers.call(controller.stream, get(Urls.live("v=1&severity=%3E%3Derror")))
     assertEquals(status(result), Status.OK)
     assertEquals(contentType(result), Some("text/event-stream"))
@@ -173,20 +178,21 @@ final class TailSuite extends FunSuite:
     // nginx holds a chunked response until it ends unless told otherwise, and for a tail it never ends.
     assertEquals(header("X-Accel-Buffering", result), Some("no"))
 
-  test("the position parameters are not part of the filter grammar and must not reject the stream"):
-    val controller = Fixtures.tailController()
-    val url = Urls.live(s"v=1&after=${Rfc3339.render(at)}&afterUid=${UUID.randomUUID()}")
-    assertEquals(status(Helpers.call(controller.stream, get(url))), Status.OK)
+  withTelemetry.test("the position parameters are not part of the filter grammar and must not reject the stream"):
+    telemetry =>
+      val controller = Fixtures.tailController(Fixtures.tailService(telemetry))
+      val url = Urls.live(s"v=1&after=${Rfc3339.render(at)}&afterUid=${UUID.randomUUID()}")
+      assertEquals(status(Helpers.call(controller.stream, get(url))), Status.OK)
 
-  test("a malformed filter is a plain-text 400, because EventSource cannot render a page"):
-    val controller = Fixtures.tailController()
+  withTelemetry.test("a malformed filter is a plain-text 400, because EventSource cannot render a page"): telemetry =>
+    val controller = Fixtures.tailController(Fixtures.tailService(telemetry))
     val result = Helpers.call(controller.stream, get(Urls.live("v=1&from=yesterday")))
     assertEquals(status(result), Status.BAD_REQUEST)
     assert(contentType(result).contains("text/plain"), contentType(result).toString)
     assert(!contentAsString(result).contains("<html"), "an event-stream client has nowhere to put a document")
 
-  test("the capacity guard refuses a tail rather than letting the read pool starve search"):
-    val service = Fixtures.tailService()
+  withTelemetry.test("the capacity guard refuses a tail rather than letting the read pool starve search"): telemetry =>
+    val service = Fixtures.tailService(telemetry)
     (1 to TailService.MaxConcurrent).foreach(_ => service.opened())
     assertEquals(service.openTails, TailService.MaxConcurrent)
     assert(!service.hasCapacity)
@@ -199,10 +205,10 @@ final class TailSuite extends FunSuite:
     assert(service.hasCapacity, "closing a tail must free the slot it held")
     assertEquals(status(Helpers.call(Fixtures.tailController(service).stream, get(Urls.live("")))), Status.OK)
 
-  test("a stream that is answered but never consumed holds no slot"):
+  withTelemetry.test("a stream that is answered but never consumed holds no slot"): telemetry =>
     // The counter is kept by the materialised stream, not by the action, precisely so a client that vanishes between
     // the headers and the first byte cannot leak a slot that only a restart would reclaim.
-    val service = Fixtures.tailService()
+    val service = Fixtures.tailService(telemetry)
     val result = Helpers.call(Fixtures.tailController(service).stream, get(Urls.live("")))
     assertEquals(status(result), Status.OK)
     assertEquals(service.openTails, 0)

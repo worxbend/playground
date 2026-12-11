@@ -21,10 +21,9 @@
 
 package com.worxbend.kernel
 
-import java.time.Instant
+import com.worxbend.kernel.event.Generators
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
-import org.scalacheck.Gen
 import org.scalacheck.Prop.forAll
 
 /** RFC 3339 rendering.
@@ -33,16 +32,6 @@ import org.scalacheck.Prop.forAll
   * `OffsetDateTime.toString` gets wrong, and it is undetectable from inside a Scala-only round-trip.
   */
 final class Rfc3339Suite extends munit.ScalaCheckSuite:
-
-  private val genTimestamp: Gen[OffsetDateTime] =
-    for
-      epochSecond <- Gen.choose(0L, 4102444800L)
-      nano <- Gen.choose(0, 999999999)
-      quarters <- Gen.choose(-56, 56)
-    yield OffsetDateTime.ofInstant(
-      Instant.ofEpochSecond(epochSecond, nano.toLong),
-      ZoneOffset.ofTotalSeconds(quarters * 900)
-    )
 
   test("seconds are always rendered, unlike OffsetDateTime.toString"):
     val whole = OffsetDateTime.parse("2018-04-05T17:31:00Z")
@@ -96,10 +85,10 @@ final class Rfc3339Suite extends munit.ScalaCheckSuite:
     )
 
   property("render then parse is the identity"):
-    forAll(genTimestamp): timestamp =>
+    forAll(Generators.genTime): timestamp =>
       Rfc3339.parse(Rfc3339.render(timestamp)) == Right(timestamp)
 
   property("rendering is idempotent through a parse"):
-    forAll(genTimestamp): timestamp =>
+    forAll(Generators.genTime): timestamp =>
       val rendered = Rfc3339.render(timestamp)
       Rfc3339.parse(rendered).map(Rfc3339.render) == Right(rendered)

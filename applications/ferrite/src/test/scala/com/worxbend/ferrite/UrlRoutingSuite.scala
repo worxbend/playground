@@ -23,6 +23,7 @@ package com.worxbend.ferrite
 
 import com.worxbend.ferrite.routing.Paths
 import com.worxbend.ferrite.web.Urls
+import com.worxbend.observability.Telemetry
 import java.time.OffsetDateTime
 import munit.FunSuite
 import play.api.mvc.RequestHeader
@@ -38,6 +39,8 @@ import play.api.test.FakeRequest
   * other, which is exactly the failure mode it is supposed to prevent.
   */
 final class UrlRoutingSuite extends FunSuite:
+
+  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
 
   private def request(url: String): RequestHeader = FakeRequest("GET", url)
 
@@ -87,8 +90,8 @@ final class UrlRoutingSuite extends FunSuite:
     assert(Paths.Asset.unapplySeq(request(Urls.events(""))).isEmpty)
     assert(Paths.HealthLive.unapplySeq(request(Urls.HealthReady)).isEmpty)
 
-  test("the live web router answers every URL the helper can build"):
-    val router = Fixtures.webRouter()
+  withTelemetry.test("the live web router answers every URL the helper can build"): telemetry =>
+    val router = Fixtures.webRouter(telemetry)
     assert(router.routes.isDefinedAt(FakeRequest("GET", Urls.Root)))
     assert(router.routes.isDefinedAt(FakeRequest("GET", Urls.overview("range=30d"))))
     assert(router.routes.isDefinedAt(FakeRequest("GET", Urls.events(""))))

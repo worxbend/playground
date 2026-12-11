@@ -53,8 +53,6 @@ final class IdempotentInsertIT extends PostgresSuite:
 
   override def beforeEach(context: BeforeEach): Unit = truncateEvents()
 
-  private def force[A](result: Either[String, A]): A = result.fold(message => fail(message), identity)
-
   /** The time an event carries is a function of the event, never of where it sits in a batch.
     *
     * It has to be, because `time` becomes `occurred_at` and `occurred_at` is a third of the dedup key: a redelivered

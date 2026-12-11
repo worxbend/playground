@@ -54,8 +54,6 @@ final class CheckpointStoreIT extends PostgresSuite:
     truncateEvents()
     val _ = await(store.clear(group))
 
-  private def force[A](result: Either[String, A]): A = result.fold(message => fail(message), identity)
-
   private def event(id: String, at: OffsetDateTime): NewEvent =
     force(
       NewEvent.from(

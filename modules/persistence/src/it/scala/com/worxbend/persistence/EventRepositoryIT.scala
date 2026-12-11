@@ -59,9 +59,6 @@ final class EventRepositoryIT extends PostgresSuite:
 
   override def beforeEach(context: BeforeEach): Unit = truncateEvents()
 
-  private def force[A](result: Either[String, A]): A =
-    result.fold(message => fail(message), identity)
-
   /** Builds a real [[Envelope]] rather than hand-writing the jsonb, so the round trip covers the kernel's encoder as
     * well as the DDL's extraction paths — the two things that have to agree and are written in different languages.
     */

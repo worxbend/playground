@@ -70,8 +70,6 @@ final class OverviewRepositoryIT extends PostgresSuite:
   /** The start of the current hour: the bucket every seeded event falls into, and the grain the view groups on. */
   private val hour: OffsetDateTime = now.truncatedTo(ChronoUnit.HOURS)
 
-  private def force[A](result: Either[String, A]): A = result.fold(message => fail(message), identity)
-
   private def event(id: String, source: String, severity: Option[String], minute: Int): NewEvent =
     val envelope = Envelope(
       id = force(EventId(id)),

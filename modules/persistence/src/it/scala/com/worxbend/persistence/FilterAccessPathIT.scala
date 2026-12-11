@@ -87,8 +87,6 @@ final class FilterAccessPathIT extends PostgresSuite:
     val _ = await(repository.insertAll((0 until alerting).toVector.map(alert)))
     analyse()
 
-  private def force[A](result: Either[String, A]): A = result.fold(message => fail(message), identity)
-
   /** A telemetry event whose payload carries a nested numeric path as well as a top-level one, so the tests can tell
     * "the jsonpath works" apart from "the jsonpath works at depth one".
     */

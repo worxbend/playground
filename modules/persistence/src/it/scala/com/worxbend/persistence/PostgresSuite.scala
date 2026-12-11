@@ -24,6 +24,7 @@ package com.worxbend.persistence
 import com.dimafeng.testcontainers.PostgreSQLContainer
 import java.sql.Connection
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
 import org.testcontainers.utility.DockerImageName
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
@@ -100,16 +101,26 @@ abstract class PostgresSuite extends munit.FunSuite:
 
   protected val patience: FiniteDuration = 30.seconds
 
-  /** Sized to the pool, as ADR §0 decision 8 requires of every executor that runs blocking JDBC. */
-  protected given executionContext: ExecutionContext =
-    ExecutionContext.fromExecutorService(Executors.newFixedThreadPool(4))
+  /** Sized to the pool, as ADR §0 decision 8 requires of every executor that runs blocking JDBC. Shut down in
+    * [[afterAll]]: there is one pool per suite, and each would otherwise keep its threads until the forked JVM exits.
+    */
+  private val pool: ExecutorService = Executors.newFixedThreadPool(4)
+
+  protected given executionContext: ExecutionContext = ExecutionContext.fromExecutorService(pool)
 
   protected def database: Database = PostgresSuite.database
 
   protected def await[A](future: Future[A]): A = Await.result(future, patience)
 
+  /** Unwraps a smart-constructor result, failing the test with the constructor's own message. */
+  protected def force[A](result: Either[String, A]): A = result.fold(fail(_), identity)
+
   override def beforeAll(): Unit =
     val _ = PostgresSuite.migrated
+
+  override def afterAll(): Unit =
+    try super.afterAll()
+    finally pool.shutdown()
 
   /** Empties the fact table between suites.
     *

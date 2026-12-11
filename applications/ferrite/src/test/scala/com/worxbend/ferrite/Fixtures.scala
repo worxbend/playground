@@ -31,6 +31,9 @@ import com.worxbend.ferrite.search.SearchMetrics
 import com.worxbend.ferrite.search.SearchService
 import com.worxbend.ferrite.tail.TailService
 import com.worxbend.kernel.search.Filter
+import com.worxbend.observability.Telemetry
+import com.worxbend.observability.TelemetryConfig
+import com.worxbend.observability.Tracing
 import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.EventRef
 import com.worxbend.persistence.repository.EventRepository
@@ -272,39 +275,44 @@ object Fixtures:
 
     def freshness(): Future[Option[OffsetDateTime]] = Future.successful(newest)
 
-  /** A telemetry instance per call, so a suite asserting on a gauge sees only its own writes.
+  /** A telemetry instance per call, so a suite asserting on a gauge sees only its own writes. The caller owns it and
+    * must close it — suites take one from a `FunFixture` per test, which releases its JMX listeners and registry.
     *
     * `Tracing.noop` because none of these suites reads a span, and starting the OTel SDK per test would open a JFR
     * stream and a batch exporter for nothing.
     */
-  def telemetry(): com.worxbend.observability.Telemetry =
-    com.worxbend.observability.Telemetry.start(
-      com.worxbend.observability.TelemetryConfig("ferrite", "test", "test"),
-      com.worxbend.observability.Tracing.noop
-    )
+  def telemetry(): Telemetry = Telemetry.start(TelemetryConfig("ferrite", "test", "test"), Tracing.noop)
 
   def overviewService(
+    telemetry: Telemetry,
     rollup: OverviewRepository = StubOverviewRepository(),
     events: EventRepository = StubRepository()
   ): OverviewService =
-    OverviewService(rollup, events, clock, telemetry())(using searchExecutionContext)
+    OverviewService(rollup, events, clock, telemetry)(using searchExecutionContext)
 
   def overviewController(
+    telemetry: Telemetry,
     rollup: OverviewRepository = StubOverviewRepository(),
     events: EventRepository = StubRepository()
   ): OverviewController =
-    OverviewController(Helpers.stubControllerComponents(), overviewService(rollup, events), clock)(using
+    OverviewController(Helpers.stubControllerComponents(), overviewService(telemetry, rollup, events), clock)(using
       scala.concurrent.ExecutionContext.parasitic
     )
 
-  def tailService(repository: EventRepository = StubRepository()): TailService =
-    TailService(repository, clock, telemetry())(using searchExecutionContext)
+  def tailService(telemetry: Telemetry, repository: EventRepository = StubRepository()): TailService =
+    TailService(repository, clock, telemetry)(using searchExecutionContext)
 
-  def tailController(service: TailService = tailService()): TailController =
+  def tailController(service: TailService): TailController =
     TailController(Helpers.stubControllerComponents(), service, clock)(using
       scala.concurrent.ExecutionContext.parasitic
     )
 
-  /** The real router over stub controllers, so a routing test exercises the composition rather than a copy of it. */
-  def webRouter(repository: EventRepository = StubRepository()): routing.WebRouter =
-    routing.WebRouter(controller(repository), overviewController(events = repository), tailController())
+  /** The real router over stub controllers, so a routing test exercises the composition rather than a copy of it. Both
+    * services share one telemetry, as they do in the running application.
+    */
+  def webRouter(telemetry: Telemetry, repository: EventRepository = StubRepository()): routing.WebRouter =
+    routing.WebRouter(
+      controller(repository),
+      overviewController(telemetry, events = repository),
+      tailController(tailService(telemetry))
+    )
