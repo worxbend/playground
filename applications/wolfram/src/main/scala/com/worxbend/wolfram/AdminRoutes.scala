@@ -39,9 +39,11 @@ import io.vertx.ext.web.RoutingContext
   */
 final class AdminRoutes(telemetry: Telemetry, publisher: EventPublisher):
 
-  /** Mounts every operational route onto `router`. */
+  /** Mounts every operational route onto `router`. The scrape walks the whole registry and grows with meter count, so
+    * it runs on a worker thread; the other routes answer from constants or a flag and stay on the event loop.
+    */
   def mount(router: Router): Unit =
-    val _ = router.get(Meters.MetricsPath).handler(handler(metrics))
+    val _ = router.get(Meters.MetricsPath).blockingHandler(handler(metrics))
     val _ = router.get(AdminRoutes.LivenessPath).handler(handler(AdminRoutes.live))
     val _ = router.get(AdminRoutes.ReadinessPath).handler(handler(readiness))
     val _ = router.get(AdminRoutes.OpenApiPath).handler(handler(AdminRoutes.openApi))
