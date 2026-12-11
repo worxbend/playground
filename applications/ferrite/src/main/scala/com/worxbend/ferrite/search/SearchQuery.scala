@@ -113,9 +113,9 @@ final case class SearchQuery(
   def severityFloor: Option[Severity] =
     Query.first(raw, SearchQuery.SeverityKey).flatMap(SearchQuery.parseSeverity)
 
-  /** This query with the severity floor set. The only place `>=` is spelled outside the kernel codec. */
+  /** This query with the severity floor set, spelled by the kernel codec. */
   def withSeverity(level: Severity): String =
-    link(Query.set(_, SearchQuery.SeverityKey, s"${SearchQuery.AtLeast}${level.label}"))
+    link(Query.set(_, SearchQuery.SeverityKey, FilterQuery.severityParam(level)))
 
   /** This query with the severity floor cleared — what clicking the selected severity facet means. */
   def withoutSeverity: String = link(Query.remove(_, SearchQuery.SeverityKey))
@@ -180,7 +180,7 @@ object SearchQuery:
     * producer's spelling by accident.
     */
   def parseSeverity(value: String): Option[Severity] =
-    Severity.parse(value.stripPrefix(AtLeast).trim).toOption
+    FilterQuery.parseSeverityParam(value).toOption
 
   private val NewestLabel: String = "newest"
   private val OldestLabel: String = "oldest"

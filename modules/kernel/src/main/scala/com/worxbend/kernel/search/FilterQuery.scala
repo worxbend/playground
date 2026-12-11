@@ -135,6 +135,16 @@ object FilterQuery:
   private val Known: Set[String] =
     SingleValued ++ Set(TypeKey, SourceKey, DeviceKey, RoomKey, PersonKey, TagKey)
 
+  /** A severity floor as a permalink value spells it. One owner for the grammar, so the codec, a dropdown and a facet
+    * panel cannot drift into two spellings of one filter, which would leave a facet unable to recognise its own link.
+    */
+  def severityParam(level: Severity): String = s"${Keys.AtLeast}${level.label}"
+
+  /** A severity value as [[decode]] reads it: the `>=` prefix is optional and whitespace after it ignored. Shared for
+    * the same reason as [[severityParam]]: a web tier that re-typed this parse disagreed with the codec.
+    */
+  def parseSeverityParam(raw: String): Either[String, Severity] = Severity.parse(raw.stripPrefix(Keys.AtLeast).trim)
+
   /** Renders a filter as a permalink query string, without the leading `?`. */
   def encode(filter: Option[Filter]): Either[FilterError, String] =
     val leaves = filter.fold(Vector.empty[Filter])(Filter.leaves).sortBy(Filter.sortKey)
@@ -239,7 +249,7 @@ object FilterQuery:
     case Filter.DeviceIn(vs)             => Right(vs.map(v => DeviceKey -> v))
     case Filter.RoomIn(vs)               => Right(vs.map(v => RoomKey -> v))
     case Filter.PersonIn(vs)             => Right(vs.map(v => PersonKey -> v))
-    case Filter.SeverityAtLeast(l)       => Right(Vector(SeverityKey -> s"${Keys.AtLeast}${l.label}"))
+    case Filter.SeverityAtLeast(l)       => Right(Vector(SeverityKey -> severityParam(l)))
     case Filter.TagsAll(vs)              => Right(vs.map(v => TagKey -> (v: String)))
     case Filter.PayloadContains(js)      => Right(Vector(DataKey -> js.noSpaces))
     case Filter.PayloadCmp(p, op, value) =>
@@ -348,11 +358,7 @@ object FilterQuery:
     * `SeverityAtLeast` is the only severity predicate in the grammar, so there is nothing to be ambiguous about.
     */
   private def severityLeaf(raw: String): Result =
-    Severity
-      .parse(raw.stripPrefix(Keys.AtLeast).trim)
-      .map(Filter.severityAtLeast)
-      .left
-      .map(FilterError.Invalid(SeverityKey, _))
+    parseSeverityParam(raw).map(Filter.severityAtLeast).left.map(FilterError.Invalid(SeverityKey, _))
 
   private def containsLeaf(raw: String): Result =
     JsonLit.parse(raw).map(Filter.PayloadContains.apply).left.map(FilterError.Invalid(DataKey, _))

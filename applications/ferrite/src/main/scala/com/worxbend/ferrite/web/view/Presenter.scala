@@ -340,7 +340,7 @@ object Presenter:
     val floor = query.severityFloor
     SeverityOption("", "Any", floor.isEmpty) +:
       Severity.values.toVector.map { level =>
-        SeverityOption(s"${SearchQuery.AtLeast}${level.label}", level.label, floor.contains(level))
+        SeverityOption(FilterQuery.severityParam(level), level.label, floor.contains(level))
       }
 
   private def chips(query: SearchQuery): Vector[Chip] =

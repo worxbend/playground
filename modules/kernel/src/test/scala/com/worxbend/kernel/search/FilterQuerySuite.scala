@@ -124,6 +124,18 @@ final class FilterQuerySuite extends munit.ScalaCheckSuite:
   test("a bare severity is accepted as well as the >= spelling"):
     assertEquals(FilterQuery.decode("v=1&severity=warn"), FilterQuery.decode("v=1&severity=>=warn"))
 
+  test("the severity spelling the codec emits is the one it reads back, for every level"):
+    Severity.values.foreach: level =>
+      assertEquals(FilterQuery.parseSeverityParam(FilterQuery.severityParam(level)), Right(level))
+
+  test("a severity value tolerates the bare label and whitespace after the prefix, as decode does"):
+    assertEquals(FilterQuery.severityParam(Severity.Warn), ">=warn")
+    assertEquals(FilterQuery.parseSeverityParam(">= warn "), Right(Severity.Warn))
+    assertEquals(FilterQuery.parseSeverityParam(" warn "), Right(Severity.Warn))
+    assert(FilterQuery.parseSeverityParam(" >=warn").isLeft)
+    assertEquals(FilterQuery.parseSeverityParam("warning"), Right(Severity.Warn))
+    assert(FilterQuery.parseSeverityParam(">=low").isLeft)
+
   test("repeated dimension parameters union into one leaf"):
     assertEquals(
       FilterQuery.decode("v=1&type=a&type=b&type=a"),
