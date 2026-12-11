@@ -184,9 +184,14 @@ object Presenter:
       empty = peak == 0L
     )
 
-  /** The search narrowed to one bucket's half-open window, replacing whatever window `query` carried. */
+  /** The search narrowed to one bucket's half-open window, replacing whatever window `query` carried.
+    *
+    * The end is capped at RFC 3339's last instant: the final bucket of a window that ends there would otherwise reach
+    * into year 10000 and throw from `Rfc3339.render`.
+    */
   private[view] def bucketLink(query: SearchQuery, start: OffsetDateTime, width: FiniteDuration): String =
-    Urls.events(query.within(Rfc3339.render(start), Rfc3339.render(start.plusSeconds(width.toSeconds))))
+    val end = SearchService.atOrBeforeMaxYear(start.plusSeconds(width.toSeconds))
+    Urls.events(query.within(Rfc3339.render(start), Rfc3339.render(end)))
 
   /** The stylesheet class carrying a bar's height, on [[Format.quantisedPercent]]'s steps.
     *
@@ -453,12 +458,13 @@ object Presenter:
     *
     * `within` replaces the window with `[until - 7 days, until]`. Offering it for a wider search narrows the window,
     * and offering it for a historical `until` is not the last 7 days from now. Those cases name the real bounds, or
-    * offer nothing when the span would not grow.
+    * offer nothing when the span would not grow, or when it would reach before year 0, which RFC 3339 cannot spell and
+    * no stored event can carry.
     */
   private def widenSuggestion(query: SearchQuery, outcome: SearchOutcome): Option[Suggestion] =
     val until = outcome.window.until
     val widenedFrom = until.minusDays(7)
-    if !outcome.window.from.isAfter(widenedFrom) then None
+    if !outcome.window.from.isAfter(widenedFrom) || !Rfc3339.inRange(widenedFrom) then None
     else
       val href = Urls.events(query.within(Rfc3339.render(widenedFrom), Rfc3339.render(until)))
       val label =

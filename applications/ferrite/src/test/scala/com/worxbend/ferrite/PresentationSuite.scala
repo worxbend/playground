@@ -34,6 +34,7 @@ import com.worxbend.kernel.Rfc3339
 import com.worxbend.kernel.event.Envelope
 import com.worxbend.kernel.event.Observation
 import com.worxbend.persistence.repository.FacetDimension
+import com.worxbend.persistence.repository.HistogramBucket
 import com.worxbend.persistence.repository.SearchPage
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Clock
@@ -126,6 +127,15 @@ final class PresentationSuite extends FunSuite:
     val pairs = Query.parse(first.url.dropWhile(_ != '?').drop(1))
     assertEquals(pairs.collectFirst { case ("from", v) => v }, Some("2026-07-26T10:00:00Z"))
     assertEquals(pairs.collectFirst { case ("until", v) => v }, Some("2026-07-26T11:00:00Z"))
+
+  test("the last bucket of a window ending at year 9999 links to RFC 3339's last instant"):
+    val query = SearchQuery.parse("v=1&from=9999-12-31T12:00:00Z").getOrElse(fail("query"))
+    val from = OffsetDateTime.parse("9999-12-31T12:00:00Z")
+    val ceiling = OffsetDateTime.parse("9999-12-31T23:59:59.999999999Z")
+    val late = Vector(HistogramBucket(from, 1L), HistogramBucket(from.plusHours(6), 2L))
+    val bars = Presenter.histogram(late, 6.hours, from, ceiling, query).bars
+    val ends = bars.flatMap(bar => Query.parse(bar.url.dropWhile(_ != '?').drop(1)).toMap.get("until"))
+    assertEquals(ends, Vector("9999-12-31T18:00:00Z", "9999-12-31T23:59:59.999999999Z"))
 
   test("an all-zero window is flagged rather than drawn as 90 invisible bars"):
     val query = SearchQuery.parse("").getOrElse(fail("query"))
@@ -273,6 +283,14 @@ final class PresentationSuite extends FunSuite:
     val named = Presenter.emptiness(unfiltered, historical).suggestions.map(_.label).mkString
     assert(!named.contains("last 7 days"), named)
     assert(named.contains("Widen to "), named)
+
+  test("no widen link reaches before year 0"):
+    val query = SearchQuery.parse("v=1&until=0000-01-03T00:00:00Z").getOrElse(fail("query"))
+    val window = Fixtures.service(Fixtures.StubRepository()).windowOf(query.filter)
+    val outcome =
+      SearchOutcome(SearchPage(Vector.empty, None), SearchService.EmptyFacets, Vector.empty, 0L, window, 15.minutes)
+    val labels = Presenter.emptiness(query, outcome).suggestions.map(_.label)
+    assertEquals(labels, Vector("Clear all filters"))
 
   test("a default window still offers 'the last 7 days' when the clock has moved on since it was computed"):
     // Each read advances a second, as the controller's own `now` would lag the service's on a real clock.

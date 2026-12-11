@@ -160,8 +160,9 @@ final class SearchService @Inject() (repository: EventRepository, metrics: Searc
     * the whole chart. Falling back keeps the page rendering.
     *
     * An endpoint this method derives is clamped to `Rfc3339.MinYear`–`Rfc3339.MaxYear`. The user's own bounds are
-    * already inside that range, but a day added to `from=9999-12-31T12:00:00Z` is not, and the empty state's widen link
-    * would then throw from `Rfc3339.render` instead of rendering.
+    * already inside that range, but a day added to `from=9999-12-31T12:00:00Z` is not, and every link rendered from the
+    * window would then throw from `Rfc3339.render`. Links that step beyond the window — the widen link, a bucket's end
+    * — check their own bound.
     */
   def windowOf(filter: Option[Filter]): TimeWindow =
     val now = OffsetDateTime.now(clock)
@@ -185,7 +186,8 @@ object SearchService:
     val floor = OffsetDateTime.of(Rfc3339.MinYear, 1, 1, 0, 0, 0, 0, value.getOffset)
     if value.isBefore(floor) then floor else value
 
-  private def atOrBeforeMaxYear(value: OffsetDateTime): OffsetDateTime =
+  /** Clamps to RFC 3339's last instant. Shared with the histogram's bucket links, which step past the window. */
+  private[ferrite] def atOrBeforeMaxYear(value: OffsetDateTime): OffsetDateTime =
     val ceiling = OffsetDateTime.of(Rfc3339.MaxYear, 12, 31, 23, 59, 59, 999_999_999, value.getOffset)
     if value.isAfter(ceiling) then ceiling else value
 
