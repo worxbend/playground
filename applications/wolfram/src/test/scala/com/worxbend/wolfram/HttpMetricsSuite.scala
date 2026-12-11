@@ -36,4 +36,3 @@ final class HttpMetricsSuite extends FunSuite:
     // as its collection would merge two operations' latency into one series.
     assertEquals(HttpMetrics.route(Endpoints.batchCreateEvents), "/v1/events:batchCreate")
     assertEquals(HttpMetrics.route(Endpoints.validateEvent), "/v1/events:validate")
-

@@ -21,8 +21,11 @@
 
 package com.worxbend.persistence.repository
 
+import com.augustnagro.magnum.Frag
 import com.worxbend.kernel.search.Filter
 import com.worxbend.kernel.search.FilterQuery
+import com.worxbend.persistence.Sql
+import com.worxbend.persistence.Sql.++
 import com.worxbend.persistence.search.Cursor
 import com.worxbend.persistence.search.CursorError
 import com.worxbend.persistence.search.Fingerprint
@@ -286,9 +289,28 @@ object HistogramRequest:
     from.plusSeconds(stepsBefore(Duration.between(from, until), width.toSeconds) * width.toSeconds)
 
   /** The interval literal `generate_series` and `date_bin` are given, as a bind parameter and never as text. Both calls
-    * must receive the same literal or the skeleton and the bins land on different boundaries.
+    * must receive the same literal or the skeleton and the bins land on different boundaries, which is why
+    * [[bucketSkeleton]] is the only caller.
     */
   private[repository] def intervalLiteral(width: FiniteDuration): String = s"${width.toSeconds} seconds"
+
+  /** `generate_series(from, last, width) AS s(bucket) LEFT JOIN (SELECT date_bin(width, binned, from) AS bucket, ` —
+    * the zero-fill skeleton the histogram and the overview series share, up to the aggregate columns the caller
+    * appends. Written once so the two queries cannot drift onto different grids: both bind the one literal from
+    * [[intervalLiteral]], and both use `from` as the `date_bin` origin, which is the skeleton's first element and
+    * therefore what makes the join match.
+    */
+  private[repository] def bucketSkeleton(
+    from: OffsetDateTime,
+    last: OffsetDateTime,
+    width: FiniteDuration,
+    binned: Frag
+  ): Frag =
+    val step = intervalLiteral(width)
+    Sql.lit("generate_series(") ++ Sql.bind(from) ++ Sql.lit(", ") ++ Sql.bind(last) ++ Sql.lit(", ") ++
+      Sql.bind(step) ++ Sql.lit("::interval) AS s(bucket) LEFT JOIN (SELECT date_bin(") ++
+      Sql.bind(step) ++ Sql.lit("::interval, ") ++ binned ++ Sql.lit(", ") ++ Sql.bind(from) ++
+      Sql.lit(") AS bucket, ")
 
   private def beyondLadder(span: Long): FiniteDuration =
     val rung = Ladder.last.toSeconds

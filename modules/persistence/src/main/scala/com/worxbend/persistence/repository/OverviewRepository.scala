@@ -115,9 +115,6 @@ final case class OverviewRequest private (
     */
   def lastBucketStart: OffsetDateTime = HistogramRequest.lastBucketStart(from, until, step.width)
 
-  /** The interval literal both `generate_series` and `date_bin` are given, as a bind parameter and never as text. */
-  private[repository] def interval: String = HistogramRequest.intervalLiteral(step.width)
-
 object OverviewRequest:
 
   val MaxTopN: Int = 50
@@ -229,11 +226,9 @@ object PostgresOverviewRepository:
     * driver-dependent coercion nobody should be relying on.
     */
   private[persistence] def volumeSql(request: OverviewRequest): Frag =
-    Sql.lit("SELECT s.bucket, coalesce(v.events, 0)::bigint, coalesce(v.errors, 0)::bigint FROM generate_series(") ++
-      Sql.bind(request.from) ++ Sql.lit(", ") ++ Sql.bind(request.lastBucketStart) ++ Sql.lit(", ") ++
-      Sql.bind(request.interval) ++ Sql.lit("::interval) AS s(bucket) LEFT JOIN (SELECT date_bin(") ++
-      Sql.bind(request.interval) ++ Sql.lit("::interval, bucket, ") ++ Sql.bind(request.from) ++
-      Sql.lit(") AS bucket, sum(event_count) AS events, sum(error_count) AS errors") ++
+    Sql.lit("SELECT s.bucket, coalesce(v.events, 0)::bigint, coalesce(v.errors, 0)::bigint FROM ") ++
+      HistogramRequest.bucketSkeleton(request.from, request.lastBucketStart, request.step.width, Sql.lit("bucket")) ++
+      Sql.lit("sum(event_count) AS events, sum(error_count) AS errors") ++
       fromRollup ++
       window(request) ++
       Sql.lit(" GROUP BY 1) AS v ON v.bucket = s.bucket ORDER BY s.bucket")

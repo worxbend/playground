@@ -238,12 +238,9 @@ object PostgresEventRepository:
     * and the shape of the data becomes a lie told by omission (ADR §6.3).
     */
   private[persistence] def histogramSql(request: HistogramRequest): Frag =
-    val step = HistogramRequest.intervalLiteral(request.width)
-    Sql.lit("SELECT s.bucket, coalesce(c.n, 0) FROM generate_series(") ++
-      Sql.bind(request.from) ++ Sql.lit(", ") ++ Sql.bind(request.lastBucketStart) ++ Sql.lit(", ") ++
-      Sql.bind(step) ++ Sql.lit("::interval) AS s(bucket) LEFT JOIN (SELECT date_bin(") ++
-      Sql.bind(step) ++ Sql.lit("::interval, occurred_at, ") ++ Sql.bind(request.from) ++
-      Sql.lit(") AS bucket, count(*) AS n FROM events.cloud_event") ++
+    Sql.lit("SELECT s.bucket, coalesce(c.n, 0) FROM ") ++
+      HistogramRequest.bucketSkeleton(request.from, request.lastBucketStart, request.width, Sql.lit("occurred_at")) ++
+      Sql.lit("count(*) AS n FROM events.cloud_event") ++
       FilterSql.whereOf(request.filter) ++
       // Bounded here rather than trusted to the filter: the window is what the chart is *of*, and a caller whose
       // filter is broader would otherwise bin months of events into the first bucket.
