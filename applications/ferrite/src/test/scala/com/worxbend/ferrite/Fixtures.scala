@@ -28,6 +28,7 @@ import com.worxbend.ferrite.controllers.TailController
 import com.worxbend.ferrite.overview.OverviewService
 import com.worxbend.ferrite.search.SearchExecutionContext
 import com.worxbend.ferrite.search.SearchMetrics
+import com.worxbend.ferrite.search.SearchQuery
 import com.worxbend.ferrite.search.SearchService
 import com.worxbend.ferrite.tail.TailService
 import com.worxbend.kernel.search.Filter
@@ -53,6 +54,7 @@ import com.worxbend.persistence.repository.RollupTotals
 import com.worxbend.persistence.repository.SearchPage
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.repository.VolumePoint
+import com.worxbend.persistence.search.Cursor
 import io.circe.Json
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -81,6 +83,14 @@ object Fixtures:
   val clock: Clock = Clock.fixed(Now.toInstant, ZoneOffset.UTC)
 
   val FirstUid: UUID = UUID.fromString("0f9c1e8a-1c2b-4d3e-8f5a-6b7c8d9e0f11")
+
+  /** A keyset cursor minted for `queryString`'s own fingerprint, so paging tests exercise the real fingerprint check
+    * rather than a cursor that fails to decode before it reaches it.
+    */
+  def cursorFor(queryString: String): String =
+    val query = SearchQuery.parse(queryString).getOrElse(throw IllegalArgumentException(queryString))
+    val request = query.toRequest.getOrElse(throw IllegalArgumentException(queryString))
+    Cursor(Now, FirstUid, request.fingerprint).encode
 
   def summary(
     uid: UUID = FirstUid,

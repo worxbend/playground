@@ -27,7 +27,6 @@ import com.worxbend.kernel.search.FilterError
 import com.worxbend.kernel.search.Severity
 import com.worxbend.persistence.repository.SearchRequest
 import com.worxbend.persistence.search.SortDirection
-import java.time.OffsetDateTime
 import munit.FunSuite
 
 /** Query string in, kernel `Filter` out, repository `SearchRequest` out.
@@ -37,6 +36,8 @@ import munit.FunSuite
   * happens to a parameter, not about whether the call succeeded.
   */
 final class SearchQuerySuite extends FunSuite:
+
+  private def force(filter: Either[String, Filter]): Filter = filter.fold(message => fail(message), identity)
 
   test("an empty query string is a valid search with no filter, not an error"):
     assertEquals(SearchQuery.parse(""), Right(SearchQuery(None, SortDirection.Newest, 50, None, Vector.empty)))
@@ -61,11 +62,16 @@ final class SearchQuerySuite extends FunSuite:
 
   test("a versioned query string becomes the kernel filter it describes"):
     val parsed = SearchQuery.parse("?v=1&type=com.worxbend.iot.alarm&device=kitchen-1&severity=%3E%3Dwarn")
-    val filter = parsed.map(_.filter).getOrElse(fail("expected a parsed query"))
-    val leaves = filter.toVector.flatMap(Filter.leaves)
-    assert(leaves.exists { case Filter.TypeIn(vs) => vs.contains("com.worxbend.iot.alarm"); case _ => false })
-    assert(leaves.exists { case Filter.DeviceIn(vs) => vs.contains("kitchen-1"); case _ => false })
-    assert(leaves.contains(Filter.SeverityAtLeast(Severity.Warn)))
+    val expected = force(
+      Filter.and(
+        Vector(
+          force(Filter.typeIn(Vector("com.worxbend.iot.alarm"))),
+          force(Filter.deviceIn(Vector("kitchen-1"))),
+          Filter.severityAtLeast(Severity.Warn)
+        )
+      )
+    )
+    assertEquals(parsed.map(_.filter), Right(Some(expected)))
 
   test("control parameters are consumed here and never reach the filter codec"):
     val parsed = SearchQuery.parse("v=1&type=a&limit=25&sort=oldest&cursor=abc").getOrElse(fail("expected a query"))
@@ -91,14 +97,7 @@ final class SearchQuerySuite extends FunSuite:
     )))
 
   test("a cursor minted for a different filter is refused by the repository request, not by parsing"):
-    val other = SearchQuery.parse("v=1&type=a").getOrElse(fail("query"))
-    val cursor = com.worxbend.persistence.search
-      .Cursor(
-        OffsetDateTime.parse("2026-07-26T10:00:00Z"),
-        Fixtures.FirstUid,
-        other.toRequest.map(_.fingerprint).getOrElse(fail("fingerprint"))
-      )
-      .encode
+    val cursor = Fixtures.cursorFor("v=1&type=a")
     val changed = SearchQuery.parse(s"v=1&type=b&cursor=$cursor").getOrElse(fail("query"))
     assertEquals(
       changed.toRequest.map(_ => ()),
@@ -108,9 +107,9 @@ final class SearchQuerySuite extends FunSuite:
 
   test("every failure is reported, not just the first"):
     val errors = SearchQuery.parse("v=1&limit=nope&sort=sideways&from=yesterday").swap.getOrElse(Vector.empty)
-    assert(errors.exists { case FilterError.Invalid(SearchQuery.LimitKey, _) => true; case _ => false })
-    assert(errors.exists { case FilterError.Invalid(SearchQuery.SortKey, _) => true; case _ => false })
-    assert(errors.exists { case FilterError.Invalid("from", _) => true; case _ => false })
+    val keys = errors.collect { case FilterError.Invalid(key, _) => key }
+    assertEquals(errors.size, 3, errors.toString)
+    assertEquals(keys.toSet, Set(SearchQuery.LimitKey, SearchQuery.SortKey, "from"))
 
   test("a missing version is an error, so a future grammar change stays detectable"):
     assertEquals(SearchQuery.parse("type=a").swap.toOption, Some(Vector(FilterError.MissingVersion)))

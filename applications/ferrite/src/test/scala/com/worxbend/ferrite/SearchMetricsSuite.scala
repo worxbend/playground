@@ -54,6 +54,15 @@ final class SearchMetricsSuite extends FunSuite:
     assertEquals(shapeOf("?v=1&type=com.worxbend.iot.alarm"), SearchShape.Attrs)
     assertEquals(shapeOf("?v=1&device=kitchen-1&room=kitchen&severity=%3E%3Dwarn"), SearchShape.Attrs)
 
+  test("a payload comparison is its own token, because it is the jsonb_path_ops GIN index"):
+    assertEquals(shapeOf("?v=1&data.temperature=%3E21"), SearchShape.Payload)
+
+  test("a nested Or or Not is attrs whatever it contains, because leaves flattens And only"):
+    val text = Filter.FullText(UserText("boiler").getOrElse(fail("unusable text")))
+    val time = Filter.occurred(Some(OffsetDateTime.parse("2026-01-01T00:00:00Z")), None).getOrElse(fail("bad range"))
+    assertEquals(SearchShape.of(Some(Filter.not(text))), SearchShape.Attrs)
+    assertEquals(SearchShape.of(Filter.or(Vector(text, time)).toOption), SearchShape.Attrs)
+
   test("tokens are emitted in a fixed order, so one shape cannot have two spellings"):
     val filter = Filter
       .and(
@@ -65,7 +74,7 @@ final class SearchMetricsSuite extends FunSuite:
       .getOrElse(fail("unusable filter"))
     assertEquals[String, String](SearchShape.of(Some(filter)), s"${SearchShape.Time}+${SearchShape.Text}")
 
-  test("every shape a filter can produce is in the enumerated set"):
+  test("representative queries all produce a shape inside the enumerated set"):
     val queries = Vector(
       "",
       "?v=1&type=a",
@@ -120,11 +129,18 @@ final class SearchMetricsSuite extends FunSuite:
     val first = Option(registry.find(Meters.SearchPages).tag(Meters.TagKeys.Page, Meters.Pages.First).counter())
     assertEquals(first.map(_.count()), Some(1.0), "a search with no cursor is a first page")
 
+  test("a search presenting a cursor is counted as a continuation, not a first page"):
+    val registry = SimpleMeterRegistry()
+    val query = SearchQuery.parse(s"v=1&type=a&cursor=${Fixtures.cursorFor("v=1&type=a")}").getOrElse(fail("query"))
+    val service = Fixtures.service(Fixtures.StubRepository(), registry)
+    assert(Await.result(service.search(query), 5.seconds).isRight)
+
+    def pages(page: String) = Option(registry.find(Meters.SearchPages).tag(Meters.TagKeys.Page, page).counter())
+    assertEquals(pages(Meters.Pages.Continuation).map(_.count()), Some(1.0))
+    assertEquals(pages(Meters.Pages.First), None, "a continuation must not also count as a first page")
+
   test("a continuation is labelled as one, and never as a page number"):
-    // Asserted on the metrics façade rather than through the service, because a continuation needs a *real* encoded
-    // keyset cursor and the repository stub cannot mint one — `?cursor=abc` fails to decode and the search
-    // short-circuits before any metric is recorded, which is correct behaviour and a useless test. The service
-    // wiring is covered by the first-page case above; this covers the labelling.
+    // The façade's labelling, apart from the service wiring above.
     val registry = SimpleMeterRegistry()
     SearchMetrics(registry).returned(SearchShape.Unfiltered, rows = 50, continuation = true)
     val continued =

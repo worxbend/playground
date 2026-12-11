@@ -23,6 +23,7 @@ package com.worxbend.ferrite
 
 import com.worxbend.ferrite.web.Hx
 import com.worxbend.ferrite.web.Urls
+import com.worxbend.kernel.search.Filter
 import com.worxbend.persistence.repository.EventDetail
 import com.worxbend.persistence.repository.EventRef
 import munit.FunSuite
@@ -93,7 +94,7 @@ final class EventsControllerSuite extends FunSuite:
   test("an htmx request carrying a cursor gets rows only — no histogram, no facets, no count"):
     val repository = Fixtures.StubRepository(nextCursor = Some("NEXT"))
     val controller = Fixtures.controller(repository)
-    val first = SearchQueryFixtures.cursorFor("v=1&type=com.worxbend.iot.telemetry")
+    val first = Fixtures.cursorFor("v=1&type=com.worxbend.iot.telemetry")
     val request = get(Urls.events(s"v=1&type=com.worxbend.iot.telemetry&cursor=$first"), Hx.RequestHeader -> "true")
     val html = body(Helpers.call(controller.list, request))
     // Bare <tr> elements are dropped by an HTML parser outside a table, so the fragment is parsed in the context
@@ -107,7 +108,7 @@ final class EventsControllerSuite extends FunSuite:
   test("a non-htmx request carrying a cursor still gets the whole page, so the link stays shareable"):
     val repository = Fixtures.StubRepository(nextCursor = Some("NEXT"))
     val controller = Fixtures.controller(repository)
-    val cursor = SearchQueryFixtures.cursorFor("v=1&type=com.worxbend.iot.telemetry")
+    val cursor = Fixtures.cursorFor("v=1&type=com.worxbend.iot.telemetry")
     val html =
       body(Helpers.call(controller.list, get(Urls.events(s"v=1&type=com.worxbend.iot.telemetry&cursor=$cursor"))))
     assert(html.contains("<html"), "expected a full page")
@@ -146,17 +147,10 @@ final class EventsControllerSuite extends FunSuite:
     val request = repository.lastSearch.get().getOrElse(fail("the repository was never asked for a page"))
     // Everything the user had is still applied: the facet they clicked, the order they chose, and the text typed.
     assertEquals(request.sort, com.worxbend.persistence.search.SortDirection.Oldest)
-    val leaves = request.filter.toVector.flatMap(com.worxbend.kernel.search.Filter.leaves)
-    assert(
-      leaves.exists {
-        case com.worxbend.kernel.search.Filter.DeviceIn(vs) => vs.contains("kitchen-1"); case _ => false
-      },
-      leaves.toString
-    )
-    assert(
-      leaves.exists { case com.worxbend.kernel.search.Filter.FullText(_) => true; case _ => false },
-      leaves.toString
-    )
+    val expected = Filter
+      .and(Vector(Filter.deviceIn(Vector("kitchen-1")), Filter.fullText("kitchen")).map(_.fold(fail(_), identity)))
+      .fold(fail(_), identity)
+    assertEquals(request.filter, Some(expected))
 
   test("a rejected permalink is a 400 that still renders the filter bar with the offending value"):
     val controller = Fixtures.controller(Fixtures.StubRepository())
@@ -260,11 +254,3 @@ final class EventsControllerSuite extends FunSuite:
     val result = Helpers.call(controller.detail(Fixtures.FirstUid.toString), get(url))
     assertEquals(status(result), Status.NOT_FOUND)
     assert(body(result).contains("No such event"))
-
-/** Mints a cursor that belongs to a given query, so paging tests exercise the real fingerprint check. */
-object SearchQueryFixtures:
-
-  def cursorFor(queryString: String): String =
-    val query = search.SearchQuery.parse(queryString).getOrElse(throw IllegalArgumentException(queryString))
-    val request = query.toRequest.getOrElse(throw IllegalArgumentException(queryString))
-    com.worxbend.persistence.search.Cursor(Fixtures.Now, Fixtures.FirstUid, request.fingerprint).encode
