@@ -62,8 +62,8 @@ final class TimeClampSuite extends FunSuite:
   test("exactly at each boundary is still accepted"):
     val future = Fixtures.at(Duration.ofHours(24))
     val past = Fixtures.at(Duration.ofDays(-90))
-    assert(clamp.check(envelopeAt(Some(future)), Fixtures.now).isRight)
-    assert(clamp.check(envelopeAt(Some(past)), Fixtures.now).isRight)
+    assertEquals(clamp.check(envelopeAt(Some(future)), Fixtures.now), Right(future))
+    assertEquals(clamp.check(envelopeAt(Some(past)), Fixtures.now), Right(past))
 
   test("one millisecond beyond either boundary is rejected"):
     val future = Fixtures.at(Duration.ofHours(24).plusMillis(1))

@@ -67,7 +67,12 @@ final class DatabaseConfigSuite extends munit.FunSuite:
   test("a missing namespace is reported, not defaulted"):
     // Silently defaulting would give a service that starts, connects to localhost, and reports itself healthy while
     // reading an empty database.
-    assert(DatabaseConfig.load(ConfigSource.empty).isLeft)
+    val failures = DatabaseConfig
+      .load(ConfigSource.empty)
+      .swap
+      .getOrElse(fail("an empty source must not load"))
+      .prettyPrint()
+    assert(failures.contains(s"'${DatabaseConfig.Namespace}'"), failures)
 
   test("the password is redacted from toString, because that is every accidental route out of the process"):
     // One `s"…$config…"` in a log line, one assertion message in CI output, one exception built from the value.

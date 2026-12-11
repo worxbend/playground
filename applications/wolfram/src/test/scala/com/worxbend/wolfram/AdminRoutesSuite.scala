@@ -49,6 +49,7 @@ final class AdminRoutesSuite extends FunSuite:
     val routes = AdminRoutes(telemetry, Fixtures.StubPublisher())
     val reply = readiness(routes)
     assertEquals(reply.status, 200)
+    assertEquals(field(reply, "status"), Some("UP"))
     assertEquals(field(reply, "broker"), Some("reachable"))
 
   telemetryFixture.test("readiness is 503 when it is not, and says why"): telemetry =>
@@ -56,6 +57,7 @@ final class AdminRoutesSuite extends FunSuite:
     val reply = readiness(routes)
     assertEquals(reply.status, 503)
     assertEquals(field(reply, "status"), Some("OUT_OF_SERVICE"))
+    assertEquals(field(reply, "broker"), Some("unreachable"))
 
   telemetryFixture.test("the metrics route serves the shared registry's exposition verbatim"): telemetry =>
     val _ = telemetry.registry.counter(Meters.IngestRejected, Meters.TagKeys.Reason, Meters.Reasons.Malformed)

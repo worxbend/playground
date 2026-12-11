@@ -300,8 +300,10 @@ final class OverviewSuite extends FunSuite:
   // ----------------------------------------------------------------------------------------------------- honesty
 
   withTelemetry.test("the page always states how fresh the rollup is"): telemetry =>
-    val document = render(telemetry)
-    assert(document.select(".overview-freshness").text().nonEmpty)
+    // The default stub's newest bucket is `Fixtures.Now`: a populated rollup, stated plainly and not raised as an alert.
+    val note = render(telemetry).select(".overview-freshness")
+    assertEquals(note.text(), OverviewPresenter.freshness(Some(Fixtures.Now)))
+    assertEquals(note.hasAttr("role"), false)
 
   withTelemetry.test("an unrefreshed rollup is called out as an operational fact, not left to be inferred from zeroes"):
     telemetry =>

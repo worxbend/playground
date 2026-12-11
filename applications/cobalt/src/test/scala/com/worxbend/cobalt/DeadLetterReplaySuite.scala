@@ -56,8 +56,7 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     // Clamping is the failure this test exists to prevent: the operator believes 500 events are back in the pipeline
     // and finds out from a gap in a dashboard that 300 are not.
     val refused = ReplayRequest.parse(500, "", "", dryRun = false, MaxRecords)
-    assert(refused.isLeft)
-    assert(refused.left.exists(_.contains("200")), refused)
+    assertEquals(refused, Left("limit 500 exceeds the ceiling of 200 on one replay (cobalt.replay.max-records)"))
 
   test("a negative limit is refused"):
     assertEquals(
@@ -159,7 +158,11 @@ final class DeadLetterReplaySuite extends munit.FunSuite:
     val request = ReplayRequest(ReplayScope.Named(Vector(present.ref, "missing/0/9")), dryRun = false)
     val plan = planOf(Vector(present), request)
     assertEquals(plan.missing, Vector("missing/0/9"))
-    assert(plan.refusal.isDefined, "one absent ref must refuse the whole named set")
+    assertEquals(
+      plan.refusal,
+      Some("1 of 2 named dead letters are not in the fetch window; nothing was published"),
+      "one absent ref must refuse the whole named set"
+    )
 
   test("a named ref that cannot be replayed also refuses the whole operation"):
     val unreadable = Fixtures.unreadableDlqRecord(offset = 1L)

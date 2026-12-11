@@ -223,10 +223,7 @@ final class IngestionServiceSuite extends FunSuite:
 
   test("a well-formed telemetry event is not counted"):
     val h = harness()
-    val body = Fixtures.structuredBody().replace(
-      """"data":{"celsius":21.5}""",
-      """"data":{"metric":"temperature","value":21.5,"unit":"C"}"""
-    )
+    val body = Fixtures.structuredBody(data = """{"metric":"temperature","value":21.5,"unit":"C"}""")
     val result = ingest(h, Fixtures.structuredHeaders, body)
     assert(result.isRight, result.toString)
     assertEquals(h.unrecognisedCount(Meters.Reasons.InvalidPayload), 0.0)

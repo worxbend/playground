@@ -56,7 +56,8 @@ object Fixtures:
     source: String = "/gateway/kitchen",
     eventType: String = "com.worxbend.iot.telemetry",
     subject: Option[String] = Some("kitchen-thermostat"),
-    time: Option[String] = Some(eventTime)
+    time: Option[String] = Some(eventTime),
+    data: String = """{"celsius":21.5}"""
   ): String =
     val fields = Vector(
       Some(s""""specversion":"1.0""""),
@@ -66,7 +67,7 @@ object Fixtures:
       subject.map(value => s""""subject":"$value""""),
       time.map(value => s""""time":"$value""""),
       Some(s""""datacontenttype":"application/json""""),
-      Some(s""""data":{"celsius":21.5}""")
+      Some(s""""data":$data""")
     ).flatten
     fields.mkString("{", ",", "}")
 
