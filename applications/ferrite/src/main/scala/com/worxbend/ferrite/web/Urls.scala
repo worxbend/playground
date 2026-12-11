@@ -22,6 +22,7 @@
 package com.worxbend.ferrite.web
 
 import com.worxbend.kernel.Rfc3339
+import com.worxbend.observability.Meters
 import com.worxbend.observability.TelemetryConfig
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -58,11 +59,11 @@ object Urls:
     */
   val Live: String = "/live"
 
-  val Metrics: String = "/metrics"
+  val Metrics: String = Meters.MetricsPath
 
-  val HealthLive: String = "/health/live"
+  val HealthLive: String = s"${Meters.HealthPath}/live"
 
-  val HealthReady: String = "/health/ready"
+  val HealthReady: String = s"${Meters.HealthPath}/ready"
 
   val AssetsPrefix: String = "/assets"
 

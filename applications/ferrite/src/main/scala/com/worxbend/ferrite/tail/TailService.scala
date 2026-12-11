@@ -180,11 +180,14 @@ final class TailService @Inject() (repository: EventRepository, clock: Clock, te
     SearchRequest.first(filter, SortDirection.Newest, 1) match
       case Left(reason) =>
         logger.warn(s"Tail head query could not be built, starting at the clock: $reason")
-        Future.successful(EventRef(OffsetDateTime.now(clock), NilUid))
+        Future.successful(atClock)
       case Right(request) =>
         repository
           .search(request)
-          .map(page => page.rows.headOption.fold(EventRef(OffsetDateTime.now(clock), NilUid))(_.ref))
+          .map(page => page.rows.headOption.fold(atClock)(_.ref))
+
+  /** The position for a tail with nothing to be after: the wall clock, read when called. */
+  private def atClock: EventRef = EventRef(OffsetDateTime.now(clock), NilUid)
 
   /** One tick: everything strictly newer than `cursor`, oldest first, capped at [[MaxRowsPerTick]].
     *
