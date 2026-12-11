@@ -56,7 +56,7 @@ import scala.jdk.CollectionConverters.*
   * unnoticed. In particular "the committer is downstream of the write" is one line of code and one production incident,
   * so it is asserted directly, on an ordered journal, rather than inferred from the shape of the source file.
   */
-final class ConsumerStreamSuite extends munit.FunSuite:
+final class ConsumerStreamSuite extends munit.FunSuite, TelemetryFixture:
 
   given system: ActorSystem = ActorSystem("cobalt-stream-suite")
   given ExecutionContext = system.dispatcher
@@ -113,86 +113,74 @@ final class ConsumerStreamSuite extends munit.FunSuite:
       backoff = () => Future.unit
     )
 
-  test("records are grouped into batches no larger than the configured size"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val journal = ConcurrentLinkedQueue[String]()
-      val repository = Fixtures.RecordingRepository(events => Future.successful(events.size.toLong))
-      val messages = (0 until 5).map(i => message(s"e$i", i.toLong)).toVector
-      val done = Source(messages)
-        .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 2, journal))
-        .runWith(Sink.seq)
-      val _ = Await.result(done, Timeout)
-      // The *cap* and the order, not the exact grouping. `groupedWithin` also closes a batch when its 100 ms window
-      // elapses, so on a loaded CI box the same five records legitimately arrive as (2,2,1) or as (1,2,1,1) — and a
-      // test that pinned the shape would fail for a reason that has nothing to do with what it is checking.
-      assert(repository.batches.forall(_.sizeIs <= 2), s"a batch exceeded the cap: ${repository.batches.map(_.size)}")
-      assertEquals(repository.batches.flatMap(_.map(idOf)), Vector("e0", "e1", "e2", "e3", "e4"))
-    finally telemetry.close()
+  withTelemetry.test("records are grouped into batches no larger than the configured size"): telemetry =>
+    val journal = ConcurrentLinkedQueue[String]()
+    val repository = Fixtures.RecordingRepository(events => Future.successful(events.size.toLong))
+    val messages = (0 until 5).map(i => message(s"e$i", i.toLong)).toVector
+    val done = Source(messages)
+      .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 2, journal))
+      .runWith(Sink.seq)
+    val _ = Await.result(done, Timeout)
+    // The *cap* and the order, not the exact grouping. `groupedWithin` also closes a batch when its 100 ms window
+    // elapses, so on a loaded CI box the same five records legitimately arrive as (2,2,1) or as (1,2,1,1) — and a
+    // test that pinned the shape would fail for a reason that has nothing to do with what it is checking.
+    assert(repository.batches.forall(_.sizeIs <= 2), s"a batch exceeded the cap: ${repository.batches.map(_.size)}")
+    assertEquals(repository.batches.flatMap(_.map(idOf)), Vector("e0", "e1", "e2", "e3", "e4"))
 
-  test("an offset is never committed before the batch it belongs to is durable"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val journal = ConcurrentLinkedQueue[String]()
-      val repository = Fixtures.RecordingRepository: events =>
-        val _ = journal.add(s"write:${events.map(idOf).mkString(",")}")
-        Future.successful(events.size.toLong)
-      val messages = (0 until 4).map(i => message(s"e$i", i.toLong)).toVector
-      val done = Source(messages)
-        .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 2, journal))
-        .runWith(Sink.seq)
-      val _ = Await.result(done, Timeout)
+  withTelemetry.test("an offset is never committed before the batch it belongs to is durable"): telemetry =>
+    val journal = ConcurrentLinkedQueue[String]()
+    val repository = Fixtures.RecordingRepository: events =>
+      val _ = journal.add(s"write:${events.map(idOf).mkString(",")}")
+      Future.successful(events.size.toLong)
+    val messages = (0 until 4).map(i => message(s"e$i", i.toLong)).toVector
+    val done = Source(messages)
+      .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 2, journal))
+      .runWith(Sink.seq)
+    val _ = Await.result(done, Timeout)
 
-      // The invariant itself, stated as an invariant: for every commit, the write that made that offset durable
-      // appears earlier in the journal. Asserting the whole journal against one expected interleaving instead would
-      // couple this — the property that stops at-least-once from silently becoming at-most-once — to how
-      // `groupedWithin` happened to slice four records on the day it ran.
-      val entries = journal.asScala.toVector
-      val commits = entries.zipWithIndex.collect { case (entry, at) if entry.startsWith("commit:") => (entry, at) }
-      assertEquals(
-        commits.map(_._1),
-        Vector("commit:0", "commit:1", "commit:2", "commit:3"),
-        "commits are out of order"
-      )
-      commits.foreach: (entry, at) =>
-        val id = s"e${entry.stripPrefix("commit:")}"
-        val durable = entries
-          .take(at)
-          .filter(_.startsWith("write:"))
-          .exists(_.stripPrefix("write:").split(',').contains(id))
-        assert(durable, s"$entry was journalled before any write carrying $id:\n${entries.mkString("\n")}")
-    finally telemetry.close()
+    // The invariant itself, stated as an invariant: for every commit, the write that made that offset durable
+    // appears earlier in the journal. Asserting the whole journal against one expected interleaving instead would
+    // couple this — the property that stops at-least-once from silently becoming at-most-once — to how
+    // `groupedWithin` happened to slice four records on the day it ran.
+    val entries = journal.asScala.toVector
+    val commits = entries.zipWithIndex.collect { case (entry, at) if entry.startsWith("commit:") => (entry, at) }
+    assertEquals(
+      commits.map(_._1),
+      Vector("commit:0", "commit:1", "commit:2", "commit:3"),
+      "commits are out of order"
+    )
+    commits.foreach: (entry, at) =>
+      val id = s"e${entry.stripPrefix("commit:")}"
+      val durable = entries
+        .take(at)
+        .filter(_.startsWith("write:"))
+        .exists(_.stripPrefix("write:").split(',').contains(id))
+      assert(durable, s"$entry was journalled before any write carrying $id:\n${entries.mkString("\n")}")
 
-  test("a malformed record goes to the DLQ and its offset is still committed"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val journal = ConcurrentLinkedQueue[String]()
-      val repository = Fixtures.RecordingRepository(events => Future.successful(events.size.toLong))
-      val deadLetters = Fixtures.RecordingDeadLetters()
-      val messages = Vector(message("e0", 0L), malformed(1L), message("e2", 2L))
-      val done = Source(messages)
-        .via(graph(processor(repository, deadLetters, telemetry), batchSize = 10, journal))
-        .runWith(Sink.seq)
-      val _ = Await.result(done, Timeout)
-      assertEquals(deadLetters.published.map(_.origin.offset), Vector(1L))
-      assertEquals(journal.asScala.toVector.filter(_.startsWith("commit:")), Vector("commit:0", "commit:1", "commit:2"))
-      assertEquals(repository.batches.flatMap(_.map(idOf)), Vector("e0", "e2"))
-    finally telemetry.close()
+  withTelemetry.test("a malformed record goes to the DLQ and its offset is still committed"): telemetry =>
+    val journal = ConcurrentLinkedQueue[String]()
+    val repository = Fixtures.RecordingRepository(events => Future.successful(events.size.toLong))
+    val deadLetters = Fixtures.RecordingDeadLetters()
+    val messages = Vector(message("e0", 0L), malformed(1L), message("e2", 2L))
+    val done = Source(messages)
+      .via(graph(processor(repository, deadLetters, telemetry), batchSize = 10, journal))
+      .runWith(Sink.seq)
+    val _ = Await.result(done, Timeout)
+    assertEquals(deadLetters.published.map(_.origin.offset), Vector(1L))
+    assertEquals(journal.asScala.toVector.filter(_.startsWith("commit:")), Vector("commit:0", "commit:1", "commit:2"))
+    assertEquals(repository.batches.flatMap(_.map(idOf)), Vector("e0", "e2"))
 
-  test("a failing write fails the stream with the offsets uncommitted"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val journal = ConcurrentLinkedQueue[String]()
-      val repository = Fixtures.RecordingRepository(_ => Future.failed(java.sql.SQLException("down", "08006")))
-      val (source, sink) = TestSource[CommittableMessage[String, Array[Byte]]]()
-        .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 1, journal))
-        .toMat(TestSink[Done]())(Keep.both)
-        .run()
-      sink.request(1)
-      source.sendNext(message("e0", 0L))
-      val _ = sink.expectError()
-      assertEquals(journal.asScala.toVector, Vector.empty, "nothing may be committed when the write failed")
-    finally telemetry.close()
+  withTelemetry.test("a failing write fails the stream with the offsets uncommitted"): telemetry =>
+    val journal = ConcurrentLinkedQueue[String]()
+    val repository = Fixtures.RecordingRepository(_ => Future.failed(java.sql.SQLException("down", "08006")))
+    val (source, sink) = TestSource[CommittableMessage[String, Array[Byte]]]()
+      .via(graph(processor(repository, Fixtures.RecordingDeadLetters(), telemetry), batchSize = 1, journal))
+      .toMat(TestSink[Done]())(Keep.both)
+      .run()
+    sink.request(1)
+    source.sendNext(message("e0", 0L))
+    val _ = sink.expectError()
+    assertEquals(journal.asScala.toVector, Vector.empty, "nothing may be committed when the write failed")
 
   test("the restart source re-captures the consumer control on every attempt"):
     val attempts = AtomicInteger(0)

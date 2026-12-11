@@ -40,7 +40,7 @@ import scala.concurrent.duration.DurationInt
   */
 final class AdminAuthIT extends munit.FunSuite:
 
-  private val fixture = FunFixture[(AdminServer, Telemetry)](
+  private val fixture = FunFixture[(AdminServer, Telemetry, Fixtures.SupervisorLease)](
     setup = _ =>
       val telemetry = Telemetry.start(TelemetryConfig("cobalt-it", "0.0.0-it", "it"), Tracing.noop)
       val deadLetters = DeadLetterAdmin(
@@ -51,18 +51,20 @@ final class AdminAuthIT extends munit.FunSuite:
         "dlq"
       )
       given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
+      val lease = Fixtures.leaseIdleSupervisor
       val handlers = AdminHandlers(
         telemetry,
         HealthChecks.create(),
         deadLetters,
-        SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
+        SupervisorAdmin(lease.supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
       )
       val server = AdminServer(CobaltRoutes(handlers, Tokens.admin()), "127.0.0.1", 0)
       server.start()
-      (server, telemetry)
+      (server, telemetry, lease)
     ,
-    teardown = (server, telemetry) =>
+    teardown = (server, telemetry, lease) =>
       server.stop()
+      lease.close()
       telemetry.close()
   )
 
@@ -81,7 +83,7 @@ final class AdminAuthIT extends munit.FunSuite:
     // not it is guarded, so it is asserted through one of the files it actually serves.
     AdminRoutes.Access.toVector.collect { case (path, None) => path }.filter(_ != AdminRoutes.SwaggerAssetsPath).sorted
 
-  fixture.test("no credential is 401 on every guarded route, with the RFC 6750 challenge"): (server, _) =>
+  fixture.test("no credential is 401 on every guarded route, with the RFC 6750 challenge"): (server, _, _) =>
     assert(guarded.sizeIs >= 10, s"only ${guarded.size} guarded routes: $guarded")
     guarded.foreach: (path, _) =>
       val response = call(server, path, Map.empty)
@@ -90,7 +92,7 @@ final class AdminAuthIT extends munit.FunSuite:
       // The whole surface answers JSON, refusals included: a script that reads `error` does not have to branch.
       assert(response.text().contains("\"error\""), s"$path: ${response.text()}")
 
-  fixture.test("a forged token is 401 on every guarded route"): (server, _) =>
+  fixture.test("a forged token is 401 on every guarded route"): (server, _, _) =>
     // The one that matters most: "there is a check" and "the check verifies the signature" are different claims, and
     // only this distinguishes them over the wire.
     val forged = Map(
@@ -98,7 +100,7 @@ final class AdminAuthIT extends munit.FunSuite:
     )
     guarded.foreach((path, _) => assertEquals(call(server, path, forged).statusCode, 401, path))
 
-  fixture.test("a read token opens the reads and is 403 on everything that changes anything"): (server, _) =>
+  fixture.test("a read token opens the reads and is 403 on everything that changes anything"): (server, _, _) =>
     val read = Map("Authorization" -> s"Bearer ${Tokens.signed(scopes = Set(JwtVerifier.ReadScope))}")
     guarded.foreach: (path, scope) =>
       val response = call(server, path, read)
@@ -107,14 +109,14 @@ final class AdminAuthIT extends munit.FunSuite:
         // 403 and not 401: the operator's token is genuine and retrying with it cannot help.
         case AdminScope.Write => assertEquals(response.statusCode, 403, path)
 
-  fixture.test("a write token opens everything, including the reads"): (server, _) =>
+  fixture.test("a write token opens everything, including the reads"): (server, _, _) =>
     val write = Map("Authorization" -> s"Bearer ${Tokens.signed(scopes = Set(JwtVerifier.WriteScope))}")
     guarded.foreach: (path, _) =>
       // `:restart` and `:replay` default to dryRun=true, so this walk plans and publishes nothing; the lifecycle
       // routes act on the idle supervisor, which owns no broker.
       assertEquals(call(server, path, write).statusCode, 200, path)
 
-  fixture.test("the platform routes stay open, or the stack goes down"): (server, _) =>
+  fixture.test("the platform routes stay open, or the stack goes down"): (server, _, _) =>
     // Prometheus scrapes /metrics and the orchestrator probes /health/*; neither can hold a bearer token, and a
     // credential on either would show up as a permanently DOWN target and a crash-looping container.
     open.foreach: path =>
@@ -128,17 +130,16 @@ final class AdminAuthIT extends munit.FunSuite:
       200
     )
 
-  fixture.test("the DLQ payloads an anonymous caller used to get back are not in the 401 body"): (server, _) =>
+  fixture.test("the DLQ payloads an anonymous caller used to get back are not in the 401 body"): (server, _, _) =>
     val response = call(server, AdminRoutes.DlqRecordsPath, Map.empty)
     assertEquals(response.statusCode, 401)
     assert(!response.text().contains("records"), response.text())
 
-  fixture.test("with authentication disabled the surface is open, and only then"): (server, telemetry) =>
+  fixture.test("with authentication disabled the surface is open, and only then"): (server, telemetry, lease) =>
     // The escape hatch has to work, or a deployment that needs it reaches for something worse. It is a separate
     // server on its own port so the assertion cannot be confused with the fixture's.
     val _ = server
     val off = Tokens.config.copy(enabled = false, secret = None)
-    given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
     val handlers = AdminHandlers(
       telemetry,
       HealthChecks.create(),
@@ -149,7 +150,7 @@ final class AdminAuthIT extends munit.FunSuite:
         Fixtures.Topic,
         "dlq"
       ),
-      SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
+      SupervisorAdmin(lease.supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
     )
     val anonymous = AdminServer(CobaltRoutes(handlers, Tokens.admin(off)), "127.0.0.1", 0)
     anonymous.start()

@@ -35,7 +35,7 @@ import scala.concurrent.duration.DurationInt
   * interesting ones are *failure* and *repeated commands*, and neither is reachable through a real Kafka consumer in a
   * fast test. `DlqReplayIT` and `AdminServerIT` cover the wiring against a real broker; this covers the decisions.
   */
-final class SupervisorSuite extends FunSuite:
+final class SupervisorSuite extends FunSuite, TelemetryFixture:
 
   // --- operator input: the seek grammar ---------------------------------------------------------------------------
 
@@ -170,65 +170,64 @@ final class SupervisorSuite extends FunSuite:
     // another restart can clear, while lag is shrinking.
     val abandoned = Fixtures.ScriptedHandle(() => Future.failed(TimeoutException("the drain did not finish")))
     val live = Fixtures.ScriptedHandle()
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(abandoned, live))
+    Fixtures.withSupervisor(Fixtures.factoryOf(abandoned, live)): supervisor =>
+      val _ = supervisor.start()
+      val _ = supervisor.pause()
+      assertEquals(abandoned.shutdownCount, 1, "a drain that does not finish must still close the Kafka client")
+      assertEquals(live.shutdownCount, 0)
+      assertEquals(supervisor.state, RunState.Paused)
+      val _ = supervisor.resume()
+      assertEquals(supervisor.state, RunState.Running)
 
-    val _ = supervisor.start()
-    val _ = supervisor.pause()
-    assertEquals(abandoned.shutdownCount, 1, "a drain that does not finish must still close the Kafka client")
-    assertEquals(live.shutdownCount, 0)
-    assertEquals(supervisor.state, RunState.Paused)
-    val _ = supervisor.resume()
-    assertEquals(supervisor.state, RunState.Running)
+      abandoned.die(RuntimeException("the abandoned stream finally died"))
 
-    abandoned.die(RuntimeException("the abandoned stream finally died"))
-
-    val status = statusOf(supervisor)
-    assertEquals(status.state, RunState.Running, "a superseded generation must not be able to fail the live one")
-    assertEquals(status.generation, 2)
-    assertEquals(status.restarts, 0)
-    assertEquals(status.lastError, None)
+      val status = statusOf(supervisor)
+      assertEquals(status.state, RunState.Running, "a superseded generation must not be able to fail the live one")
+      assertEquals(status.generation, 2)
+      assertEquals(status.restarts, 0)
+      assertEquals(status.lastError, None)
 
   test("the live stream's own failure is still a failure"):
     // The guard must be a guard and not a mute button. When the restart policy gives up on the stream the supervisor
     // is actually running, `failed` with the cause is the honest state and the entire reason the callback exists.
     val handle = Fixtures.ScriptedHandle()
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(handle))
-    val _ = supervisor.start()
+    Fixtures.withSupervisor(Fixtures.factoryOf(handle)): supervisor =>
+      val _ = supervisor.start()
 
-    handle.die(IllegalStateException("the broker went away for good"))
+      handle.die(IllegalStateException("the broker went away for good"))
 
-    val status = statusOf(supervisor)
-    assertEquals(status.state, RunState.Failed)
-    assertEquals(status.restarts, 1)
-    assert(status.lastError.exists(_.contains("the broker went away for good")), status.lastError)
+      val status = statusOf(supervisor)
+      assertEquals(status.state, RunState.Failed)
+      assertEquals(status.restarts, 1)
+      assert(status.lastError.exists(_.contains("the broker went away for good")), status.lastError)
 
   test("a stream that fails before its start returns is failed, not running"):
     // Under a parasitic context the callback on an already-failed completion runs during `materialise`. Setting
     // `Running` after arming it overwrote that `Failed`, and the consumer reported running over a dead stream.
     val handle = Fixtures.ScriptedHandle()
     handle.die(IllegalStateException("the stream died at once"))
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(handle))
-    val _ = supervisor.start()
+    Fixtures.withSupervisor(Fixtures.factoryOf(handle)): supervisor =>
+      val _ = supervisor.start()
 
-    val status = statusOf(supervisor)
-    assertEquals(status.state, RunState.Failed)
-    assert(!status.state.consuming)
-    assert(status.lastError.exists(_.contains("the stream died at once")), status.lastError)
+      val status = statusOf(supervisor)
+      assertEquals(status.state, RunState.Failed)
+      assert(!status.state.consuming)
+      assert(status.lastError.exists(_.contains("the stream died at once")), status.lastError)
 
   test("an explicit seek naming a topic this consumer does not own is refused before anything stops"):
     // Kafka alters offsets for any topic that exists, so without this the operator gets 200 and "committed": true
     // while the group's offsets for its own topic are untouched — the consumer resumes exactly where it was, onto the
     // poison record the seek was meant to skip, and the pipeline wedges again while the seek is believed to have
     // worked. `ReplaySkip.ForeignTopic` is the same check on the DLQ's side; this path shipped without it.
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
-    val _ = supervisor.start()
+    Fixtures.withSupervisor(Fixtures.factoryOf(Fixtures.ScriptedHandle())): supervisor =>
+      val _ = supervisor.start()
 
-    // `RestartRequest.of` is the only way to build what `restart` takes, so no caller can bypass the check.
-    val refused = RestartRequest.of(SeekTarget.Explicit, s"${Topics.CloudEventsDlq}/0/5000", supervisor.topic)
+      // `RestartRequest.of` is the only way to build what `restart` takes, so no caller can bypass the check.
+      val refused = RestartRequest.of(SeekTarget.Explicit, s"${Topics.CloudEventsDlq}/0/5000", supervisor.topic)
 
-    assert(refused.swap.exists(_.contains(ReplaySkip.ForeignTopic.tag)), refused)
-    assert(refused.swap.exists(_.contains(Topics.CloudEventsDlq)), refused)
-    assertEquals(supervisor.state, RunState.Running, "a coordinate this consumer does not own must not cost a drain")
+      assert(refused.swap.exists(_.contains(ReplaySkip.ForeignTopic.tag)), refused)
+      assert(refused.swap.exists(_.contains(Topics.CloudEventsDlq)), refused)
+      assertEquals(supervisor.state, RunState.Running, "a coordinate this consumer does not own must not cost a drain")
 
   test("the status budget contains the calls it wraps, and still fits inside a poller tick"):
     // Two properties, and the defect was that they cannot both be satisfied by the same arithmetic if the reads run
@@ -246,15 +245,14 @@ final class SupervisorSuite extends FunSuite:
     // The default `lag.refresh-interval`, which is what the probe ticks on.
     assert(budget < 20.seconds, s"a tick that can outlast the gap to the next tick: $budget")
 
-  test("a dry run refuses the coordinate the commit would refuse"):
+  withTelemetry.test("a dry run refuses the coordinate the commit would refuse"): telemetry =>
     // `dryRun` defaults to true so an operator checks before a seek costs a rebalance. That is worth nothing if the
     // check approves what the real call rejects: the guard used to live only in `resolve`, which a dry run never
     // reaches — it previews from the status it already holds — so `dryRun=true` echoed a foreign coordinate under
     // `wouldSeek` and the operator learned the answer only from the call that was supposed to be safe. Worse than a
     // missing preview, because it teaches them to skip the preview.
-    val telemetry = Fixtures.telemetry()
-    try
-      val admin = SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
+    Fixtures.withIdleSupervisor: supervisor =>
+      val admin = SupervisorAdmin(supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
       val foreign = s"${Topics.CloudEventsDlq}/0/5000"
 
       val previewed = admin.restart(SeekTarget.Explicit.name, foreign, dryRun = true)
@@ -269,43 +267,41 @@ final class SupervisorSuite extends FunSuite:
       // And the consumer's own topic still gets a preview, so the guard refuses only what it is for.
       val own = admin.restart(SeekTarget.Explicit.name, s"${Fixtures.Topic}/0/7", dryRun = true)
       assert(!own.body.contains(ReplaySkip.ForeignTopic.tag), own.body)
-    finally telemetry.close()
 
   test("an explicit seek on the consumer's own topic still reaches the broker"):
     // The other half of the guard: it must refuse the foreign coordinate and only the foreign coordinate. Here the
     // resolution succeeds, the consumer is drained, and the failure that comes back is the unreachable broker's.
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
-    val _ = supervisor.start()
+    Fixtures.withSupervisor(Fixtures.factoryOf(Fixtures.ScriptedHandle())): supervisor =>
+      val _ = supervisor.start()
 
-    val own = requestOf(SeekTarget.Explicit, s"${Fixtures.Topic}/0/7", supervisor)
-    val attempted = Await.result(supervisor.restart(own), 10.seconds)
+      val own = requestOf(SeekTarget.Explicit, s"${Fixtures.Topic}/0/7", supervisor)
+      val attempted = Await.result(supervisor.restart(own), 10.seconds)
 
-    assert(attempted.swap.exists(_.startsWith("could not move offsets")), attempted)
-    assert(!supervisor.state.consuming, "the seek got as far as draining, which is what makes an alter take effect")
+      assert(attempted.swap.exists(_.startsWith("could not move offsets")), attempted)
+      assert(!supervisor.state.consuming, "the seek got as far as draining, which is what makes an alter take effect")
 
   test("a consumer start that throws leaves the supervisor failed, and a later resume starts it"):
     // `Starting` counts as consuming. Left behind by a throwing start, it made `start` and `resume` answer "already
     // running" over a consumer with no stream, and `consume_running` agreed — until a restart cleared it.
     val handle = Fixtures.ScriptedHandle()
     val attempts = Iterator[() => ConsumerHandle](() => throw IllegalStateException("no broker yet"), () => handle)
-    val supervisor = Fixtures.supervisorOver(() => attempts.next()())
+    Fixtures.withSupervisor(() => attempts.next()()): supervisor =>
+      val _ = intercept[IllegalStateException](supervisor.start())
 
-    val _ = intercept[IllegalStateException](supervisor.start())
-
-    val failed = statusOf(supervisor)
-    assertEquals(failed.state, RunState.Failed)
-    assert(failed.lastError.exists(_.contains("no broker yet")), failed.lastError)
-    val resumed = Await.result(supervisor.resume(), 10.seconds)
-    assert(resumed.changed, resumed)
-    assertEquals(supervisor.state, RunState.Running)
+      val failed = statusOf(supervisor)
+      assertEquals(failed.state, RunState.Failed)
+      assert(failed.lastError.exists(_.contains("no broker yet")), failed.lastError)
+      val resumed = Await.result(supervisor.resume(), 10.seconds)
+      assert(resumed.changed, resumed)
+      assertEquals(supervisor.state, RunState.Running)
 
   test("a restart whose consumer does not start says so, not that the seek failed"):
     // `committed` moves nothing, so the only step that can fail is the start — and blaming the offsets would send an
     // operator to retry a seek that already succeeded.
-    val supervisor = Fixtures.supervisorOver(Fixtures.factoryOf(Fixtures.ScriptedHandle()))
-    val _ = supervisor.start()
+    Fixtures.withSupervisor(Fixtures.factoryOf(Fixtures.ScriptedHandle())): supervisor =>
+      val _ = supervisor.start()
 
-    val attempted = Await.result(supervisor.restart(requestOf(SeekTarget.Committed, "", supervisor)), 10.seconds)
+      val attempted = Await.result(supervisor.restart(requestOf(SeekTarget.Committed, "", supervisor)), 10.seconds)
 
-    assert(attempted.swap.exists(_.startsWith("the consumer did not start")), attempted)
-    assertEquals(supervisor.state, RunState.Failed)
+      assert(attempted.swap.exists(_.startsWith("the consumer did not start")), attempted)
+      assertEquals(supervisor.state, RunState.Failed)

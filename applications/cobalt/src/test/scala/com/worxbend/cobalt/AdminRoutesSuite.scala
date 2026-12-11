@@ -24,7 +24,6 @@ package com.worxbend.cobalt
 import com.worxbend.observability.Meters
 import com.worxbend.observability.Telemetry
 import io.circe.parser
-import scala.concurrent.duration.DurationInt
 
 /** The operational surface, asserted without binding a socket.
   *
@@ -34,24 +33,6 @@ import scala.concurrent.duration.DurationInt
 final class AdminRoutesSuite extends munit.FunSuite:
 
   private given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
-
-  private val withTelemetry = FunFixture[Telemetry](_ => Fixtures.telemetry(), _.close())
-
-  private def handlers(health: HealthChecks, telemetry: Telemetry): AdminHandlers =
-    AdminHandlers(
-      telemetry,
-      health,
-      DeadLetterAdmin(
-        Fixtures.StubDeadLetterStore(),
-        ReplayMetrics(telemetry.registry),
-        ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-        Fixtures.Topic,
-        "dlq"
-      ),
-      // A supervisor over a handle that never starts: this suite is about *paths*, and the lifecycle decisions have
-      // their own suite. Giving it a real consumer would make three constant assertions need a broker.
-      SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
-    )
 
   test("the paths match the shared vocabulary, so one scrape config covers all three services"):
     assertEquals(Meters.MetricsPath, "/metrics")
@@ -80,35 +61,36 @@ final class AdminRoutesSuite extends munit.FunSuite:
       AdminRoutes.ConsumerClearCheckpointsPath
     ).foreach(path => assert(path.startsWith(AdminRoutes.ConsumerPath + ":"), path))
 
-  withTelemetry.test("metrics are served verbatim with the registry's own content type"): telemetry =>
-    val reply = handlers(HealthChecks.create(), telemetry).metrics()
+  test("metrics are served verbatim with the registry's own content type"):
+    val reply = Fixtures.withAdminHandlers()(_.metrics())
     assertEquals(reply.status, 200)
     assertEquals(reply.contentType, Telemetry.ContentType)
     assert(reply.body.contains("jvm_"), "the JVM binders must be in the same exposition")
 
-  withTelemetry.test("liveness consults nothing, so a broker outage cannot crash-loop every replica"): telemetry =>
+  test("liveness consults nothing, so a broker outage cannot crash-loop every replica"):
     val health = HealthChecks.create()
     health.broker.down("gone")
     health.database.down("gone")
-    assertEquals(handlers(health, telemetry).live().status, 200)
+    assertEquals(Fixtures.withAdminHandlers(health)(_.live()).status, 200)
 
-  withTelemetry.test("readiness starts out false, before anything has been probed"): telemetry =>
-    val reply = handlers(HealthChecks.create(), telemetry).ready()
+  test("readiness starts out false, before anything has been probed"):
+    val reply = Fixtures.withAdminHandlers()(_.ready())
     assertEquals(reply.status, 503)
     assert(reply.body.contains("not probed yet"))
 
-  withTelemetry.test("readiness is true only when both dependencies are reachable"): telemetry =>
+  test("readiness is true only when both dependencies are reachable"):
     val health = HealthChecks.create()
-    health.broker.up()
-    assertEquals(handlers(health, telemetry).ready().status, 503, "a consumer with no database is not ready")
-    health.database.up()
-    assertEquals(handlers(health, telemetry).ready().status, 200)
+    Fixtures.withAdminHandlers(health): handlers =>
+      health.broker.up()
+      assertEquals(handlers.ready().status, 503, "a consumer with no database is not ready")
+      health.database.up()
+      assertEquals(handlers.ready().status, 200)
 
-  withTelemetry.test("the readiness body names the failing dependency and its reason"): telemetry =>
+  test("the readiness body names the failing dependency and its reason"):
     val health = HealthChecks.create()
     health.broker.up()
     health.database.down("connection refused")
-    val json = parser.parse(handlers(health, telemetry).ready().body).toOption.get.hcursor
+    val json = parser.parse(Fixtures.withAdminHandlers(health)(_.ready()).body).toOption.get.hcursor
     assertEquals(json.get[String]("status").toOption, Some("OUT_OF_SERVICE"))
     assertEquals(json.downField("dependencies").downField("kafka").get[String]("status").toOption, Some("UP"))
     assertEquals(

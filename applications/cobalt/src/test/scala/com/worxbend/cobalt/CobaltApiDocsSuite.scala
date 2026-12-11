@@ -23,7 +23,6 @@ package com.worxbend.cobalt
 
 import io.circe.Json
 import munit.FunSuite
-import scala.concurrent.duration.DurationInt
 
 /** The document, and the one property that makes describing a Cask API with tapir values safe.
   *
@@ -46,27 +45,14 @@ final class CobaltApiDocsSuite extends FunSuite:
     * nothing — Cask's `@cask.get` is a Scala `StaticAnnotation` with no runtime retention — which is precisely the
     * vacuous-pass this suite's third test now guards against.
     *
-    * Building an instance costs a supervisor and a telemetry registry; `Fixtures.idleSupervisor` supplies one that
-    * needs no broker.
+    * Building an instance costs a supervisor and a telemetry registry; `Fixtures.withAdminHandlers` supplies both
+    * without a broker and releases them once the paths are read.
     */
   private def servedPaths: Set[String] =
-    val telemetry = Fixtures.telemetry()
-    try
-      given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
-      val handlers = AdminHandlers(
-        telemetry,
-        HealthChecks.create(),
-        DeadLetterAdmin(
-          Fixtures.StubDeadLetterStore(),
-          ReplayMetrics(telemetry.registry),
-          ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-          Fixtures.Topic,
-          "dlq"
-        ),
-        SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
-      )
+    given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
+    Fixtures.withAdminHandlers()(handlers =>
       CobaltRoutes(handlers, Tokens.admin()).caskMetadata.value.map(_.endpoint.path).toSet
-    finally telemetry.close()
+    )
 
   // --- the two directions -----------------------------------------------------------------------------------
 

@@ -37,7 +37,7 @@ import scala.concurrent.duration.DurationInt
   * replay tool is used at most a handful of times a year and every one of those times is an incident. A path that has
   * only ever been exercised by its happy case is a path nobody has tested.
   */
-final class DeadLetterAdminSuite extends munit.FunSuite:
+final class DeadLetterAdminSuite extends munit.FunSuite, TelemetryFixture:
 
   private val config: ReplayConfig = ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second)
 
@@ -161,19 +161,20 @@ final class DeadLetterAdminSuite extends munit.FunSuite:
 
   // --- the dry-run / commit split -----------------------------------------------------------------------------
 
-  test("a dry run publishes nothing, shows the whole plan, and counts as an operation that did not act"):
-    val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L), dlq("b", 2L, 2L)))
-    val registry = SimpleMeterRegistry()
-    val reply = admin(store, registry).replay(10, "", "", dryRun = true)
-    assertEquals(reply.status, 200)
-    val body = json(reply)
-    assertEquals(body.get[Boolean]("dryRun").toOption, Some(true))
-    assertEquals(body.get[Boolean]("committed").toOption, Some(false))
-    assertEquals(body.get[Int]("replayable").toOption, Some(2))
-    assertEquals(body.get[Int]("published").toOption, Some(0))
-    assertEquals(store.published, Vector.empty)
-    assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Skipped), 1.0d)
-    assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Success), 0.0d)
+  withTelemetry.test("a dry run publishes nothing, shows the whole plan, and counts as an operation that did not act"):
+    telemetry =>
+      val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("a", 1L, 1L), dlq("b", 2L, 2L)))
+      val registry = telemetry.registry
+      val reply = admin(store, registry).replay(10, "", "", dryRun = true)
+      assertEquals(reply.status, 200)
+      val body = json(reply)
+      assertEquals(body.get[Boolean]("dryRun").toOption, Some(true))
+      assertEquals(body.get[Boolean]("committed").toOption, Some(false))
+      assertEquals(body.get[Int]("replayable").toOption, Some(2))
+      assertEquals(body.get[Int]("published").toOption, Some(0))
+      assertEquals(store.published, Vector.empty)
+      assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Skipped), 1.0d)
+      assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Success), 0.0d)
 
   test("the plan a dry run shows is the plan a commit executes"):
     // The dry run is only worth running if it is the same computation. Asserting the two plans field for field is what
@@ -183,9 +184,9 @@ final class DeadLetterAdminSuite extends munit.FunSuite:
     val committed = json(admin(store, SimpleMeterRegistry()).replay(10, "", "", dryRun = false))
     assertEquals(planned.get[Json]("plan").toOption, committed.get[Json]("plan").toOption)
 
-  test("a commit publishes every replayable record, oldest first, and counts them"):
+  withTelemetry.test("a commit publishes every replayable record, oldest first, and counts them"): telemetry =>
     val store = Fixtures.StubDeadLetterStore(records = Vector(dlq("c", 3L, 300L), dlq("a", 1L, 100L)))
-    val registry = SimpleMeterRegistry()
+    val registry = telemetry.registry
     val reply = admin(store, registry).replay(10, "", "", dryRun = false)
     assertEquals(reply.status, 200)
     assertEquals(json(reply).get[Int]("published").toOption, Some(2))
@@ -198,35 +199,36 @@ final class DeadLetterAdminSuite extends munit.FunSuite:
     assertEquals(counter(registry, Meters.DlqReplayRecords, Meters.Outcomes.Success), 2.0d)
     assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Success), 1.0d)
 
-  test("a skipped record is reported with its reason and counted, and does not stop the rest"):
-    val store =
-      Fixtures.StubDeadLetterStore(records = Vector(Fixtures.unreadableDlqRecord(offset = 9L), dlq("a", 1L, 1L)))
-    val registry = SimpleMeterRegistry()
-    val body = json(admin(store, registry).replay(10, "", "", dryRun = false))
-    assertEquals(body.get[Int]("published").toOption, Some(1))
-    assertEquals(body.downField("skipped").downArray.get[String]("reason").toOption, Some("undecodable"))
-    assertEquals(counter(registry, Meters.DlqReplayRecords, Meters.Outcomes.Skipped), 1.0d)
+  withTelemetry.test("a skipped record is reported with its reason and counted, and does not stop the rest"):
+    telemetry =>
+      val store =
+        Fixtures.StubDeadLetterStore(records = Vector(Fixtures.unreadableDlqRecord(offset = 9L), dlq("a", 1L, 1L)))
+      val registry = telemetry.registry
+      val body = json(admin(store, registry).replay(10, "", "", dryRun = false))
+      assertEquals(body.get[Int]("published").toOption, Some(1))
+      assertEquals(body.downField("skipped").downArray.get[String]("reason").toOption, Some("undecodable"))
+      assertEquals(counter(registry, Meters.DlqReplayRecords, Meters.Outcomes.Skipped), 1.0d)
 
   // --- refusing rather than half-succeeding -------------------------------------------------------------------
 
-  test("a named set with one absent ref publishes nothing at all"):
+  withTelemetry.test("a named set with one absent ref publishes nothing at all"): telemetry =>
     val present = dlq("a", 1L, 1L)
     val store = Fixtures.StubDeadLetterStore(records = Vector(present))
-    val registry = SimpleMeterRegistry()
+    val registry = telemetry.registry
     val reply = admin(store, registry).replay(10, "", s"${present.ref},gone/0/0", dryRun = false)
     assertEquals(reply.status, 422)
     assertEquals(store.published, Vector.empty, "publishing the found half is the half-success this endpoint refuses")
     assertEquals(json(reply).downField("notFound").downArray.as[String].toOption, Some("gone/0/0"))
     assertEquals(counter(registry, Meters.DlqReplayOperations, Meters.Outcomes.Failure), 1.0d)
 
-  test("a produce that the broker refuses stops the replay and reports the exact boundary"):
+  withTelemetry.test("a produce that the broker refuses stops the replay and reports the exact boundary"): telemetry =>
     // Retrying from here is safe precisely because the insert is idempotent, so the response has to say how far it got
     // rather than how many failed.
     val store = Fixtures.StubDeadLetterStore(
       records = Vector(dlq("a", 1L, 100L), dlq("b", 2L, 200L), dlq("c", 3L, 300L)),
       failFrom = 1
     )
-    val registry = SimpleMeterRegistry()
+    val registry = telemetry.registry
     val reply = admin(store, registry).replay(10, "", "", dryRun = false)
     assertEquals(reply.status, 500)
     val body = json(reply)

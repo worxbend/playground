@@ -23,7 +23,6 @@ package com.worxbend.cobalt
 
 import com.worxbend.observability.Meters
 import munit.FunSuite
-import scala.concurrent.duration.DurationInt
 
 /** Which routes are guarded, checked against Cask's own dispatch table.
   *
@@ -37,25 +36,11 @@ import scala.concurrent.duration.DurationInt
 final class AdminAccessSuite extends FunSuite:
 
   private def servedRoutes: Vector[(String, Set[String])] =
-    val telemetry = Fixtures.telemetry()
-    try
-      given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
-      val handlers = AdminHandlers(
-        telemetry,
-        HealthChecks.create(),
-        DeadLetterAdmin(
-          Fixtures.StubDeadLetterStore(),
-          ReplayMetrics(telemetry.registry),
-          ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
-          Fixtures.Topic,
-          "dlq"
-        ),
-        SupervisorAdmin(Fixtures.idleSupervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
-      )
+    given scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.parasitic
+    Fixtures.withAdminHandlers(): handlers =>
       CobaltRoutes(handlers, Tokens.admin()).caskMetadata.value
         .map(entry => entry.endpoint.path -> entry.endpoint.methods.toSet)
         .toVector
-    finally telemetry.close()
 
   test("every route the router serves has an access decision, and every decision names a real route"):
     val served = servedRoutes.map((path, _) => path).toSet

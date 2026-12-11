@@ -29,7 +29,7 @@ import org.apache.kafka.common.TopicPartition
   * Lag is the number an alert fires on, so the cases that matter are the ones that would fire it spuriously: a group
   * that has never committed, and a committed offset briefly ahead of the log end.
   */
-final class ConsumerLagSuite extends munit.FunSuite:
+final class ConsumerLagSuite extends munit.FunSuite, TelemetryFixture:
 
   private def partition(n: Int): TopicPartition = TopicPartition(Fixtures.Topic, n)
 
@@ -57,28 +57,23 @@ final class ConsumerLagSuite extends munit.FunSuite:
     assertEquals(ConsumerLag.total(Map(partition(0) -> 3L, partition(1) -> 4L)), 7L)
     assertEquals(ConsumerLag.total(Map.empty), 0L)
 
-  test("the gauge publishes one series per partition, tagged group/topic/partition"):
-    val telemetry = Fixtures.telemetry()
-    try
-      val gauge = ConsumerLagGauge(telemetry.registry, Fixtures.GroupId)
-      gauge.update(Map(partition(0) -> 12L, partition(3) -> 0L))
-      val gauges = telemetry.registry.find(Meters.ConsumerLag).gauges()
-      assertEquals(gauges.size, 2)
-      val value = telemetry.registry
-        .find(Meters.ConsumerLag)
-        .tag(Meters.TagKeys.Partition, "0")
-        .tag(Meters.TagKeys.Group, Fixtures.GroupId)
-        .tag(Meters.TagKeys.Topic, Fixtures.Topic)
-        .gauge()
-      assertEquals(Option(value).map(_.value()), Some(12.0d))
-    finally telemetry.close()
+  withTelemetry.test("the gauge publishes one series per partition, tagged group/topic/partition"): telemetry =>
+    val gauge = ConsumerLagGauge(telemetry.registry, Fixtures.GroupId)
+    gauge.update(Map(partition(0) -> 12L, partition(3) -> 0L))
+    val gauges = telemetry.registry.find(Meters.ConsumerLag).gauges()
+    assertEquals(gauges.size, 2)
+    val value = telemetry.registry
+      .find(Meters.ConsumerLag)
+      .tag(Meters.TagKeys.Partition, "0")
+      .tag(Meters.TagKeys.Group, Fixtures.GroupId)
+      .tag(Meters.TagKeys.Topic, Fixtures.Topic)
+      .gauge()
+    assertEquals(Option(value).map(_.value()), Some(12.0d))
 
-  test("a partition that stops being assigned disappears instead of freezing at its last value"):
-    val telemetry = Fixtures.telemetry()
-    try
+  withTelemetry.test("a partition that stops being assigned disappears instead of freezing at its last value"):
+    telemetry =>
       val gauge = ConsumerLagGauge(telemetry.registry, Fixtures.GroupId)
       gauge.update(Map(partition(0) -> 5L, partition(1) -> 5L))
       gauge.update(Map(partition(0) -> 6L))
       val remaining = telemetry.registry.find(Meters.ConsumerLag).gauges()
       assertEquals(remaining.size, 1, "a frozen gauge is indistinguishable from a stuck consumer")
-    finally telemetry.close()

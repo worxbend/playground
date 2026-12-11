@@ -56,6 +56,7 @@ import java.time.ZoneOffset
 import java.util.Optional
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.common.header.Headers
@@ -71,6 +72,7 @@ import scala.concurrent.Promise
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 /** Hand-built doubles for everything the consumer talks to.
   *
@@ -360,31 +362,47 @@ object Fixtures:
     () =>
       Option(remaining.poll()).getOrElse(throw IllegalStateException("the supervisor asked for an unscripted stream"))
 
+  /** A supervisor together with the Kafka `Admin` client it was built over, which closing the lease releases.
+    *
+    * `Admin.create` starts a network thread and a metadata loop that run until `close`; a fixture that handed out bare
+    * supervisors leaked one of each per test, all retrying an address that never answers, for the rest of the JVM.
+    * Closing with a zero timeout is right because nothing the tests ask of the client is worth waiting for.
+    */
+  final class SupervisorLease(val supervisor: ConsumerSupervisor, admin: Admin) extends AutoCloseable:
+    def close(): Unit = admin.close(java.time.Duration.ZERO)
+
   /** A supervisor over a caller-supplied factory, with no broker and no checkpoints behind it.
     *
     * `adminTimeout` is a millisecond because every lifecycle command ends in a `status` and `status` makes three admin
     * round trips against a bootstrap address that does not answer. All three are best-effort on that path, so failing
     * them instantly changes nothing a transition can observe and saves the suite a connect timeout per command.
+    *
+    * For a fixture whose lifetime is split across setup and teardown; a test body wants [[withSupervisor]].
     */
-  def supervisorOver(
+  def leaseSupervisor(
     factory: ConsumerFactory,
     adminTimeout: FiniteDuration = 1.millisecond
-  )(using ExecutionContext): ConsumerSupervisor =
+  )(using ExecutionContext): SupervisorLease =
     val checkpoints = new com.worxbend.persistence.repository.CheckpointStore:
       def record(groupId: String, owner: Option[String], positions: Vector[CheckpointWrite])(using DbTx): Unit = ()
       def load(groupId: String): Future[Vector[com.worxbend.persistence.repository.Checkpoint]] =
         Future.successful(Vector.empty)
       def clear(groupId: String): Future[Int] = Future.successful(0)
-    ConsumerSupervisor(
+    val admin = Admin.create(java.util.Map.of("bootstrap.servers", "127.0.0.1:1"))
+    val supervisor = ConsumerSupervisor(
       factory = factory,
-      offsets = AdminOffsets(
-        org.apache.kafka.clients.admin.Admin.create(java.util.Map.of("bootstrap.servers", "127.0.0.1:1")),
-        adminTimeout
-      ),
+      offsets = AdminOffsets(admin, adminTimeout),
       checkpoints = checkpoints,
       groupId = "test-group",
       topic = Topic
     )
+    SupervisorLease(supervisor, admin)
+
+  /** [[leaseSupervisor]] for the duration of `body`, which must finish its work before it returns. */
+  def withSupervisor[A](factory: ConsumerFactory, adminTimeout: FiniteDuration = 1.millisecond)(
+    body: ConsumerSupervisor => A
+  )(using ExecutionContext): A =
+    Using.resource(leaseSupervisor(factory, adminTimeout))(lease => body(lease.supervisor))
 
   /** A supervisor whose stream never actually starts, and whose Kafka and checkpoint lookups answer nothing.
     *
@@ -392,5 +410,46 @@ object Fixtures:
     * lifecycle transitions themselves are covered in `SupervisorSuite` against the same seam, and against a real broker
     * in `CobaltIngestIT`.
     */
-  def idleSupervisor(using ExecutionContext): ConsumerSupervisor =
-    supervisorOver(() => ScriptedHandle(), 1.second)
+  def leaseIdleSupervisor(using ExecutionContext): SupervisorLease =
+    leaseSupervisor(() => ScriptedHandle(), 1.second)
+
+  /** [[leaseIdleSupervisor]] for the duration of `body`. */
+  def withIdleSupervisor[A](body: ConsumerSupervisor => A)(using ExecutionContext): A =
+    Using.resource(leaseIdleSupervisor)(lease => body(lease.supervisor))
+
+  /** The admin handlers over a fresh telemetry, a stub DLQ and an idle supervisor, all released after `body`.
+    *
+    * The route suites are about *paths* and the readiness answer; the lifecycle decisions have their own suite, and
+    * giving these a real consumer would make constant assertions need a broker.
+    */
+  def withAdminHandlers[A](health: HealthChecks = HealthChecks.create())(body: AdminHandlers => A)(using
+    ExecutionContext
+  ): A =
+    Using.resource(telemetry()): telemetry =>
+      withIdleSupervisor: supervisor =>
+        body(
+          AdminHandlers(
+            telemetry,
+            health,
+            DeadLetterAdmin(
+              StubDeadLetterStore(),
+              ReplayMetrics(telemetry.registry),
+              ReplayConfig(enabled = true, maxRecords = 10, maxAttempts = 3, 1.second),
+              Topic,
+              "dlq"
+            ),
+            SupervisorAdmin(supervisor, 5.seconds, SupervisorMetrics(telemetry.registry))
+          )
+        )
+
+/** A fresh [[Telemetry]] per test, closed after it.
+  *
+  * `FunFixture` is an inner class of munit's suite, so it cannot be a member of [[Fixtures]]; a self-typed mixin is the
+  * one place it can be declared once. Asserting on the registry production scrapes, rather than a
+  * `SimpleMeterRegistry`, puts the assertions under that registry's own naming and registration rules, which the simple
+  * registry does not apply.
+  */
+trait TelemetryFixture:
+  self: munit.FunSuite =>
+
+  protected val withTelemetry: FunFixture[Telemetry] = FunFixture(_ => Fixtures.telemetry(), _.close())
